@@ -91,6 +91,9 @@ DEFAULT_CFG = {
     'target': '',
     'name': '',
     'tables': ['unit', 'ability', 'buff', 'item', 'upgrade'],
+    # 25.10: legacy = старый stage_tables.py (эталон, по умолчанию),
+    # fast = отдельный экспериментальный stage_tables_fast.py.
+    'tables_engine': 'legacy',
     'skip_tables': ['w3i', 'misc'],
     # 21.10: повторный перенос может обновлять поля уже существующих
     # объектов приёмника (по умолчанию выключено — не затираем правки).

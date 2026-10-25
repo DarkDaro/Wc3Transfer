@@ -36,6 +36,29 @@ PROFILES = {
     'custom': None,  # по конфигу
 }
 
+# 25.10: выбор движка tables. Legacy остаётся по умолчанию и является
+# эталоном; fast это отдельный экспериментальный модуль stage_tables_fast.py.
+TABLE_ENGINES = ('legacy', 'fast')
+
+
+def tables_engine(cfg):
+    # cfg['tables'] уже занят списком типов таблиц, поэтому переключатель
+    # живёт в отдельном ключе tables_engine. Вложенный tables.engine
+    # поддержан на случай будущего перехода tables на объект.
+    eng = cfg.get('tables_engine')
+    if eng is None and isinstance(cfg.get('tables'), dict):
+        eng = cfg['tables'].get('engine')
+    if eng is None:
+        eng = 'legacy'
+    if not isinstance(eng, str):
+        raise ValueError('tables_engine=%r, допустимо: %s'
+                         % (eng, ', '.join(TABLE_ENGINES)))
+    eng = eng.strip().lower()
+    if eng not in TABLE_ENGINES:
+        raise ValueError('tables_engine=%r, допустимо: %s'
+                         % (eng, ', '.join(TABLE_ENGINES)))
+    return eng
+
 def load_cfg():
     # 18.09: читаем файл один раз (было двойное чтение)
     # 20.10: дружелюбное сообщение вместо трейсбека на свежем клоне
@@ -163,11 +186,18 @@ def run_stage(cfg, stage, dry):
         'verify': 'stage_verify.py',
     }
     log(cfg, '@@STAGE %s' % stage)
-    sp = os.path.join(HERE, scripts[stage])
+    script = scripts[stage]
+    # 25.10: tables переключается только явным tables_engine=fast;
+    # старый stage_tables.py остаётся эталоном и дефолтом.
+    if stage == 'tables':
+        script = ('stage_tables_fast.py' if tables_engine(cfg) == 'fast'
+                  else 'stage_tables.py')
+        log(cfg, 'ЭТАП tables: движок %s' % tables_engine(cfg))
+    sp = os.path.join(HERE, script)
     if not os.path.exists(sp):
-        log(cfg, 'ЭТАП %s: скрипт %s ещё не создан — пропуск' % (stage, scripts[stage]))
+        log(cfg, 'ЭТАП %s: скрипт %s ещё не создан — пропуск' % (stage, script))
         return 'skip'
-    log(cfg, 'ЭТАП %s: запуск %s%s' % (stage, scripts[stage], ' (DRY-RUN)' if dry else ''))
+    log(cfg, 'ЭТАП %s: запуск %s%s' % (stage, script, ' (DRY-RUN)' if dry else ''))
     import subprocess
     args = [sys.executable, sp, CFG_PATH] + (['--dry-run'] if dry else [])
     # 21.10: --remap пересобирает маппинг с нуля (старый уходит в архив)
@@ -269,6 +299,13 @@ def main():
         sys.exit(2)
 
     cfg = load_cfg()
+    # 25.10: неизвестный движок tables не должен молча откатываться на
+    # legacy, иначе эксперимент выглядит включённым, а работает старый код.
+    try:
+        engine = tables_engine(cfg)
+    except ValueError as e:
+        print('ОШИБКА: %s' % e)
+        sys.exit(2)
     st = load_state(cfg)
     profile = cfg.get('profile', 'custom')
     # 20.10: профиль задаёт базовый набор, галочки stage_enabled его сужают.
@@ -356,6 +393,7 @@ def main():
         print('Источник:', cfg['source'])
         print('Приёмник:', cfg['target'])
         print('Профиль:', profile, '-> этапы:', ', '.join(stages))
+        print('Движок таблиц:', engine, '(legacy = эталон, fast = эксперимент)')
         print('Таблицы:', ', '.join(cfg['tables']))
         print('Пропуск таблиц:', ', '.join(cfg['skip_tables']))
         print('Импорт:', 'вкл' if cfg['import']['enabled'] else 'выкл')
