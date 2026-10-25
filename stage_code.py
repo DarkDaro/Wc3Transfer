@@ -296,6 +296,11 @@ def main():
     # Собираю имена всех функций донора из переносимых
     # файлов, потом переименовываю объявления и вызовы.
     prefix = cfg['code'].get('func_prefix', '').strip()
+    # 25.10: галочка «Префикс функций» в GUI пишет func_prefix_enabled.
+    # Без проверки ключа снятая галочка ничего не меняла: stage_code
+    # продолжал переименовывать по непустому полю.
+    if not cfg['code'].get('func_prefix_enabled', True):
+        prefix = ''
     donor_funcs = set()
     if prefix:
         for p in files:
@@ -383,7 +388,12 @@ def main():
     # что записано в манифесте — никогда не сканируем вслепую.
     # keep = файлы, которые НОВЫЙ прогон сейчас запишет (не трогаем).
     # deploy_to/entry_name нужны purge ДО записи — определяю здесь.
-    deploy_to = cfg['code'].get('deploy_to', 'UFS')
+    deploy_to = (cfg['code'].get('deploy_to') or '').strip()
+    # 25.10: пустое поле deploy_to в GUI больше не оставляет скрытое старое
+    # имя. Для CLI пустая строка означает значение по умолчанию UFS.
+    if not deploy_to:
+        deploy_to = 'UFS'
+        print('deploy_to пуст: использую значение по умолчанию UFS')
     cat_p0 = os.path.join(tgt, 'trigger', 'catalog.lml')
     entry_name = deploy_to
     if os.path.exists(cat_p0):
@@ -530,7 +540,7 @@ def main():
             v for v in own_vals if v in ext_vals
             and re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', v))
         if cnf:
-            rp = (cfg['code'].get('func_prefix', '').strip() or deploy_to)
+            rp = (prefix or deploy_to)
             rp = re.sub(r'[^A-Za-z0-9_]', '', rp) or 'XFER'
             # 22.10: чтобы лог не «переоткрывал» решённый конфликт в
             # каждом прогоне, впервые-переименованные отделяем: если
