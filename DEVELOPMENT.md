@@ -44,7 +44,7 @@ python transfer_run.py --config X.json   # другой конфиг (друга
 (`CTkTabview`), режим структуры синхронизирован с вкладками:
 
 - **Перенос**: полный пайплайн донор к приёмнику. Две скроллируемые колонки:
-  слева этапы с галочками и опции (dry-run, раскладка кода, лимит этапа),
+  слева этапы с галочками, кнопки (план, dry-run, запись) и лимит этапа,
   справа карточки настроек (карты, таблицы, код, geometry, testspawn, линии
   конфига) и блок команд. Карточка «Пути и лимиты (Обслуживание)»
   настраивает каталоги журналов и бэкапов сервисных операций.
@@ -61,6 +61,10 @@ python transfer_run.py --config X.json   # другой конфиг (друга
 (вкладки) и Ctrl+S (сохранение конфига), звук по завершении,
 авто-открытие лога, прогресс-бар по этапам (оркестратор пишет
 `@@PROGRESS n`, каждый `@@STAGE` двигает полоску).
+
+Конфиг сохраняется атомарно: сериализация в память, запись `.tmp`,
+`os.replace`, предыдущая версия в `.bak`. Битый JSON не перезаписывается
+дефолтом без подтверждения пользователя.
 
 ## 3. Профили и этапы
 
@@ -134,9 +138,11 @@ B-литералы (баффы `'Bxxx'`) в этапе code заменяются
   только добавлять новые;
 - `import`: copy_dirs (resource/sound), exclude_paths (UI, loadingscreen,
   minimap и т.п.), check_missing_refs, allow_override;
-- `code`: deploy_to (имя папки триггеров в приёмнике), folders (раскладка
-  flat/folders), include_monolith, allow_b, only_dirs, header_mode (append),
-  func_prefix, update_catalog, null_broken_ggunit;
+- `code`: deploy_to (имя папки триггеров в приёмнике; пустое значение
+  означает UFS), folders (раскладка flat/folders), include_monolith,
+  allow_b, only_dirs, header_mode (append), func_prefix,
+  func_prefix_enabled (галочка «Префикс функций»), update_catalog,
+  null_broken_ggunit;
 - `geometry`: enabled, offset [dx,dy], recount_z;
 - `testspawn`: enabled, heroes (пусто означает все из deps), items, rect;
 - `mapping`: mode (smart/replace_std/custom_only), prebuilt_dir (обязательно
@@ -149,7 +155,7 @@ B-литералы (баффы `'Bxxx'`) в этапе code заменяются
   из закрытого графа), `exclude_triggers` (пропуск/файлов кода донора,
   .j и .lml-пары; code-split не фильтруется). Пример:
   `transfer_set.example.json`. Файл в .gitignore (личные выборки);
-- `code_cut`: entries (точки входа), auto_expand;
+- `code_cut`: enabled, entries (точки входа), auto_expand;
 - `safety`: backup_dir, state_file, dry_run_first, stop_on_error,
   stage_timeout_min (лимит этапа, минуты, 0 означает без лимита);
 - `cleanup`: log_dir, backup_dir (каталоги журналов и бэкапов чистки объектов);
@@ -157,6 +163,8 @@ B-литералы (баффы `'Bxxx'`) в этапе code заменяются
 - `repair`: log_dir, backup_dir (аналогично для починки ini);
 - `rawconv`: backup_dir (каталог бэкапов конвертера равкодов);
 - `profile` + `stage_enabled`: какие этапы включены;
+  `stage_enabled` главный, `geometry.enabled` и `testspawn.enabled`
+  только зеркалят его для CLI;
 - `gui`: тема, звук, лог, путь_история.
 
 Пустое значение пути в GUI убирает ключ из конфига, и этап берёт дефолт
@@ -203,8 +211,8 @@ B-литералы (баффы `'Bxxx'`) в этапе code заменяются
 3. **Полный прогон на свежей копии означает ВСЕ этапы**, не только
    code+globals (иначе 1000+ ошибок verify).
 4. **prebuilt_dir в конфиге обязателен** (иначе тысячи ложных «БИТЫЙ _PARENT»).
-5. **Dry-run перед записью.** Галочка «сухой пробег» в GUI должна быть снята
-   перед боевым прогоном.
+5. **Dry-run перед записью.** В GUI холостой прогон запускается только
+   кнопкой «Dry-run всего»; кнопка «ЗАПУСК (запись!)» всегда пишет.
 6. **Удаление выполняется только по подтверждённому списку** (cleanup/trigclean):
    скан, затем JSON, подтверждение человека, удаление с бэкапом.
 7. **B-литералы** (баффы) заменяются только с явного разрешения (allow_b).
