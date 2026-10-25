@@ -375,6 +375,19 @@ def main():
             if r == 'fail':
                 log(cfg, 'ОСТАНОВКА: этап %s упал' % s)
                 sys.exit(1)
+        # 25.10 (T9c): пересчёт маппинга делает старые отметки completed
+        # ложными — секции приёмника перенесены по ПРЕЖНЕМУ маппингу, а
+        # verify проверял бы новый. Сбрасываем этапы, зависящие от
+        # маппинга; registry/deps/import/geometry/testspawn остаются.
+        map_dep = ('mapping', 'tables', 'code', 'code_cut', 'globals', 'verify')
+        st['completed'] = [s for s in st.get('completed', [])
+                           if s not in map_dep]
+        st['last_ok_stage'] = st['completed'][-1] if st['completed'] else None
+        save_state(cfg, st)
+        log(cfg, 'сброшены этапы, зависящие от маппинга: %s'
+                 % ', '.join(map_dep))
+        log(cfg, 'в completed осталось: %s'
+                 % (', '.join(st['completed']) or 'нет'))
         log(cfg, 'ПЕРЕМАППИНГ ЗАВЕРШЁН')
         return
 
@@ -387,6 +400,15 @@ def main():
              'stage ' + args.stage if args.stage else 'all'),
             cfg['source'], cfg['target'],
             time.strftime('%Y-%m-%d %H:%M:%S')))
+        # 25.10 (T5): ограничение code.only_dirs раньше срабатывало тихо:
+        # code пишет и verify проверяет ТОЛЬКО выбранные папки trigger/,
+        # остальные не переносятся и не проверяются. Предупреждение идёт
+        # в журнал и на экран, в dry-run тоже (до запуска этапов).
+        only_dirs = [d.strip() for d in
+                     (cfg.get('code', {}).get('only_dirs') or []) if d.strip()]
+        if only_dirs:
+            log(cfg, 'ВНИМАНИЕ: code.only_dirs непустой: этапы code и verify '
+                     'ограничены папками: %s' % ', '.join(only_dirs))
         # 17.09: --loop = полный цикл с повторами: deps->mapping->
         # tables->import->code_cut, пока auto_expand добавляет в deps
         # (макс 5 итераций). code_cut сбрасывает completed для повтора.

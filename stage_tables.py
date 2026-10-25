@@ -188,6 +188,13 @@ def main():
 
     # маппинг
     mp_json = os.path.join(here, cfg['mapping']['pkl'].replace('.pkl', '.json'))
+    # 25.10 (T9b): раньше отсутствие файла маппинга давало трейсбек
+    # FileNotFoundError. Теперь понятное сообщение и код 2.
+    if not os.path.exists(mp_json):
+        print('ОШИБКА: файл маппинга не найден: %s' % mp_json)
+        print('Перенос таблиц невозможен без маппинга: сначала выполни '
+              'этап mapping (или transfer_run.py --remap).')
+        sys.exit(2)
     mp = json.load(io.open(mp_json, 'rb'))
     # ref_map для замен в полях: old -> new (только ability/buff/item/unit)
     ref_map = {}
