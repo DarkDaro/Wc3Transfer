@@ -486,6 +486,40 @@ def place_w3e(src_map, tgt_map, dx, dy, dry, cfg_w3e, cfgp=None):
             w3e_applied_log(cfgp, action='write', params=params, sha=self_sha)
     return merged_h
 
+
+def auto_offset(src, tgt):
+    """27.10: подбор offset автокорреляцией высот.
+    Скользим донор по приёмнику, ищем максимум совпадений высотных паттернов.
+    Возвращает (dx, dy) в юнитах, или None."""
+    try:
+        _s = parse_w3e(os.path.join(src, 'map', 'war3map.w3e'))
+        _t = parse_w3e(os.path.join(tgt, 'map', 'war3map.w3e'))
+    except Exception as _e:
+        print('auto_offset: не прочитать w3e (%s)' % _e)
+        return None
+    _sh = w3e_heights_dict(_s)
+    _th = w3e_heights_dict(_t)
+    _step = 6
+    _sample = [(i, j, round(_sh[(i, j)], 1))
+               for j in range(0, _s['My'], _step) for i in range(0, _s['Mx'], _step)]
+    from collections import Counter as _C
+    _votes = _C()
+    for _di in range(-_t['Mx'] + _s['Mx'], _t['Mx'], _step):
+        for _dj in range(-_t['My'] + _s['My'], _t['My'], _step):
+            _ok = 0
+            for (i, j, h) in _sample[:200]:
+                _ti, _tj = i + _di, j + _dj
+                if 0 <= _ti < _t['Mx'] and 0 <= _tj < _t['My'] and abs(_th[(_ti, _tj)] - h) < 0.001:
+                    _ok += 1
+            _votes[(_di, _dj)] = _ok
+    if not _votes:
+        return None
+    (_bdi, _bdj), _cnt = _votes.most_common(1)[0]
+    print('auto_offset: лучший сдвиг di=%d dj=%d (совпало %d/%d высот)' % (
+        _bdi, _bdj, _cnt, min(200, len(_sample))))
+    return (_bdi * 128, _bdj * 128)
+
+
 def main():
     cfgp = sys.argv[1]
     dry = '--dry-run' in sys.argv
@@ -499,8 +533,17 @@ def main():
         return
     offset = geo.get('offset')
     if not offset:
-        print('geometry.offset не задан (авто-подбор не реализован в v1 — задай [dx, dy] в конфиге)')
-        return
+        _ao = geo.get('auto_offset', False)
+        if _ao:
+            _res = auto_offset(src, tgt)
+            if not _res:
+                print('auto_offset: подбор не удался — задай [dx, dy] в конфиге')
+                return
+            offset = _res
+            print('auto_offset: выбраны [%g, %g] (geometry.auto_offset)' % (_res[0], _res[1]))
+        else:
+            print('geometry.offset не задан (укажи [dx, dy] или включи geometry.auto_offset = true)')
+            return
     dx, dy = offset
 
     mp = json.load(io.open(os.path.join(here, cfg['mapping']['pkl'].replace('.pkl', '.json')), 'rb'))

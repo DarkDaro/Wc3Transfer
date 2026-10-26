@@ -230,5 +230,47 @@ def main():
                     io.open(imp_p, 'wb').write(cur.encode('utf-8'))
                     print('imp.ini: добавлено %d записей' % added)
 
+    mdl_autocopy(cfg, tgt)
+
+
+def mdl_autocopy(cfg, tgt):
+    """27.10: авто-копия .mdx -> .mdl если file-путь декора/разрушаемого
+    требует .mdl, а на диске есть только .mdx (WC3 1.26 ищет модель ТОЧНО
+    по пути, sibling-перебор не делает). Опция: import.mdl_autocopy (деф. True)."""
+    imc = cfg.get('import') or {}
+    if not imc.get('mdl_autocopy', True):
+        return
+    import shutil
+    all_f = set()
+    for _rp, _d, _fs in os.walk(tgt):
+        for _f in _fs:
+            all_f.add(_f.lower())
+    fixed = 0
+    for _tbl in ('doodad.ini', 'destructable.ini'):
+        _tp = os.path.join(tgt, 'table', _tbl)
+        if not os.path.exists(_tp):
+            continue
+        _s = io.open(_tp, encoding='utf-8', errors='replace').read()
+        for _m in re.finditer(r'^file\s*=\s*"([^"\r\n]+)"', _s, re.M | re.I):
+            _raw = _m.group(1)
+            _base = os.path.basename(_raw)
+            _stem, _ext = os.path.splitext(_base)
+            if _ext.lower() == '.mdl' and _base.lower() not in all_f:
+                _src = None
+                for _rp, _d, _fs in os.walk(os.path.join(tgt, 'resource')):
+                    for _f in _fs:
+                        if _f.lower() == _stem.lower() + '.mdx':
+                            _src = os.path.join(_rp, _f)
+                            break
+                    if _src:
+                        break
+                if _src:
+                    _dst = os.path.join(tgt, 'resource', 'war3mapImported', _base)
+                    os.makedirs(os.path.dirname(_dst), exist_ok=True)
+                    shutil.copy2(_src, _dst)
+                    fixed += 1
+    print('mdl_autocopy: скопировано %d (.mdx -> .mdl)' % fixed)
+
+
 if __name__ == '__main__':
     main()
