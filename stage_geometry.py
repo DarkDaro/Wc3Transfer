@@ -6,7 +6,7 @@
 # offset null = авто-подбор по воде (как в UFS->LoW) — требует подтверждения.
 # Маппинг: transfer_mapping.json
 # Dry-run: только отчёт, файлы не пишутся.
-import io, os, sys, json, struct, re
+import io, os, sys, json, struct, re, math
 
 def parse_doo_records(d):
     cnt = int.from_bytes(d[12:16], 'little')
@@ -74,11 +74,11 @@ def terrain_z(heights, Mx, My, x, y, cx=None, cy=None):
     26.10 v5: границы из center приёмника (лево-нижний угол w3e) —
     универсально; cx None = старое поведение (симметричный центр 0,0)."""
     if cx is None:
-        tx = int((x + 16384.0) / 128.0)
-        ty = int((y + 12288.0) / 128.0)
+        tx = int(math.floor((x + 16384.0) / 128.0))
+        ty = int(math.floor((y + 12288.0) / 128.0))
     else:
-        tx = int((x - cx) / 128.0)
-        ty = int((y - cy) / 128.0)
+        tx = int(math.floor((x - cx) / 128.0))
+        ty = int(math.floor((y - cy) / 128.0))
     tx = max(0, min(Mx-1, tx))
     ty = max(0, min(My-1, ty))
     return heights.get((tx, ty), 0.0)
@@ -274,21 +274,49 @@ def terrain_tile_map(s_gt, t_gt, custom_map=None, extend_tiles=None,
             new_t_gt += name.encode('ascii')
     t_index = {n: i for i, n in enumerate(t_names)}
     custom_map = custom_map or {}
+    # 26.10: '_default' — текстура для неименованных индексов донора (idx вне списка).
+    # None/отсутствие ключа = skip (клетка остаётся приёмниковой).
+    dflt = custom_map.get('_default')
     out = []
     missing = []
     for name in s_names:
         target_name = custom_map.get(name, name)
         if target_name in t_index:
             out.append(t_index[target_name])
+        elif dflt and dflt in t_index:
+            # unnamed-индексы получают дефолт-текстуру приёмника
+            out.append(t_index[dflt])
         else:
             out.append(-1)  # клетка с этой текстурой не переносится
             missing.append(name)
     if missing:
         print('landscape ВНИМАНИЕ: текстуры донора без пары в приёмнике '
               '(клетки с ними пропускаются): %s' % ', '.join(missing))
+    if dflt:
+        print('landscape: tile_map._default = %s (неименованные индексы -> дефолт-текстура)' % dflt)
     return out, new_t_gt
 
 
+
+
+def atomic_write(path, data):
+    """26.10: атомарная запись: tmp + os.replace. io.open('wb') обнуляет
+    файл до записи, и сбой скрипта оставляет 0 байт."""
+    import tempfile
+    d = os.path.dirname(path) or '.'
+    fd, tmp = tempfile.mkstemp(prefix='_aw_', suffix='.tmp', dir=d)
+    try:
+        os.write(fd, data)
+        os.close(fd)
+        os.replace(tmp, path)
+    except Exception:
+        try:
+            os.close(fd)
+        except Exception:
+            pass
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        raise
 
 
 def _file_md5(path):
@@ -402,15 +430,57 @@ def place_w3e(src_map, tgt_map, dx, dy, dry, cfg_w3e, cfgp=None):
                if merged[k:k+7] != t['tiles'][k:k+7])
     print('landscape: заменено клеток %d из %d (сдвиг клеток tx=%d ty=%d)'
           % (repl, t['Mx'] * t['My'], tx, ty))
+    # 26.10: клиф-периметр (конфиг-ключ geometry.w3e.cliff_perimeter, default False):
+    # сглаживание стыка «уклон обрывается»: соседние родные клетки границ донор-зоны
+    # получают донорские клиф-байты (b2/b3/b6), если родная клетка НЕ клифная.
+    # Родные клифы не трогаются.
+    if cfg_w3e.get('cliff_perimeter'):
+        Mx_t, My_t = t['Mx'], t['My']
+        merged_b = bytearray(merged)
+        fixed = 0
+        for j in range(s['My']):
+            for i in range(s['Mx']):
+                so = (j * s['Mx'] + i) * 7
+                if not (s['tiles'][so + 6] & 0x40):
+                    continue
+                ti, tj = i + tx, j + ty
+                for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                    ni, nj = ti + dx, tj + dy
+                    if not (0 <= ni < Mx_t and 0 <= nj < My_t):
+                        continue
+                    in_zone = (0 <= (ni - tx) < s['Mx']) and (0 <= (nj - ty) < s['My'])
+                    if in_zone:
+                        continue
+                    o_t = (nj * Mx_t + ni) * 7
+                    if merged_b[o_t + 6] & 0x40:
+                        continue  # сосед уже клифный — не трогаем
+                    merged_b[o_t + 2] = s['tiles'][so + 2]
+                    merged_b[o_t + 3] = s['tiles'][so + 3]
+                    merged_b[o_t + 6] = s['tiles'][so + 6]
+                    fixed += 1
+        merged = bytes(merged_b)
+        print('landscape: клиф-периметр назначил %d соседних клеток' % fixed)
     merged_h = w3e_heights_dict({'Mx': t['Mx'], 'My': t['My'], 'tiles': merged})
     if dry:
         print('(dry-run: w3e не записан)')
     else:
         # 26.10: 'head' нового parse_w3e УЖЕ содержит центр (d[:o], o после cx/cy)
         out = t['head'] + merged
-        io.open(tw, 'wb').write(out)
-        # 26.10 v3: «было» честно: по факту только дельта merged и заголовка нет
+        atomic_write(tw, out)
         print('w3e записан, размер', len(out), 'байт')
+        # 26.10: размеры изменились vs родного приёмника? → shd/wpm устарели
+        # (расширение юзером до/после). shd = ПИКСЕЛИ без header, размер = (Mx-1)*4*...
+        _shd = os.path.join(os.path.dirname(tw), 'war3map.shd')
+        if os.path.exists(_shd):
+            _exp_px, _exp_py = (t['Mx'] - 1) * 4, (t['My'] - 1) * 4
+            _old_px = len(io.open(_shd, 'rb').read())
+            # ширина старого shd неизвестна (без header): сверяем ОБЩИЙ объём
+            if _old_px != _exp_px * _exp_py:
+                print('landscape ВНИМАНИЕ: war3map.shd не соответствует сетке '
+                      '(имеет %d пикселей, ожидалось %d=%dx%d) — удалите/перегенерируйте '
+                      'или откройте карту в редакторе (пересчитает)' % (
+                          _old_px, _exp_px * _exp_py, _exp_px, _exp_py))
+        # 26.10: расширение сетки утилитой не делается (юзер расширяет сам)
         if cfgp:
             self_sha = _file_md5(tw)
             w3e_applied_log(cfgp, action='write', params=params, sha=self_sha)
@@ -510,8 +580,24 @@ def main():
             t_keys = set((r['id'], round(r['x'], 1), round(r['y'], 1))
                          for r in t_recs)
             dup = 0
+            # 26.10: валидные ID приёмника (table/doodad.ini + destructable.ini +
+            # prebuilt Melee MPQ-стандарты): декор с ID вне них = краш редактора
+            # (CliffDoodad OOM на вкладке Декораций) — НЕ переносим.
+            valid_ids = set()
+            try:
+                for _t in ('doodad', 'destructable'):
+                    _fp = os.path.join(tgt_map, '..', 'table', _t + '.ini')
+                    _fp = os.path.normpath(_fp)
+                    _s = io.open(_fp, encoding='utf-8', errors='replace').read()
+                    valid_ids.update(re.findall(r'^\[([A-Za-z0-9_-]{1,7})\]', _s, re.M))
+            except Exception:
+                pass
             for r in s_recs:
                 nid = mp.get('doodad:' + r['id']) or mp.get('destructable:' + r['id']) or r['id']
+                # 26.10: skip если nid не валиден
+                if valid_ids and nid not in valid_ids:
+                    skipped += 1
+                    continue
                 nx, ny = r['x'] + dx, r['y'] + dy
                 if not (WX0 <= nx <= WX1) or not (WY0 <= ny <= WY1):
                     skipped += 1
@@ -521,7 +607,14 @@ def main():
                     dup += 1
                     continue
                 max_num += 1
-                nz = terrain_z(heights, Mx, My, nx, ny, _tgt_cx, _tgt_cy) if recount_z else r['z']
+                if recount_z:
+                    nz = terrain_z(heights, Mx, My, nx, ny, _tgt_cx, _tgt_cy)
+                    # 26.10 fix: декор на клифе должен стоять на ЦЕЛОМ уровне клифа
+                    # (WC3 1.26 клиф = 2.0 юнита): floor(h/2)*2. Иначе редактор при
+                    # загрузке декор ищет pathing по недоумённому z = CliffDoodad OOM.
+                    nz = float(math.floor(nz / 2.0) * 2.0)
+                else:
+                    nz = r['z']
                 raw = bytearray(r['raw'])
                 struct.pack_into('<f', raw, 16, nz)  # z на +16
                 new_recs.append({'raw': bytes(raw), 'new_id': nid, 'x': nx, 'y': ny, 'num': max_num})
@@ -581,7 +674,9 @@ def main():
             struct.pack_into('<f', rec, 8, nx)
             struct.pack_into('<f', rec, 12, ny)
             if recount_z:
-                struct.pack_into('<f', rec, 16, terrain_z(heights, Mx, My, nx, ny, _tgt_cx, _tgt_cy))
+                _nz_u = terrain_z(heights, Mx, My, nx, ny, _tgt_cx, _tgt_cy)
+                _nz_u = float(math.floor(_nz_u / 2.0) * 2.0)
+                struct.pack_into('<f', rec, 16, _nz_u)
             new_units += rec
             u_keys.add(key)   # повтор в доноре = одна вставка
             added_u += 1
