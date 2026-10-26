@@ -423,6 +423,8 @@ class App(ctk.CTk):
             self.mode_seg.set('Обслуживание')
             self.after(300, self._apply_mode)
         self.protocol('WM_DELETE_WINDOW', self._on_close)
+        # 26.10: автобиндинг Ctrl+A/C/V/X + Delete на все поля ввода
+        self.after(200, self._bind_all_entries)
         self.after(100, self._poll_log)
         # 22.10 (UI): горячие клавиши — вкладки и сохранение
         for i, tabname in enumerate(('Перенос', 'Обслуживание', 'Геометрия', 'Журнал'), 1):
@@ -831,6 +833,7 @@ class App(ctk.CTk):
         self.v_w3e_water = tk.BooleanVar(value=True)
         self.v_w3e_cliffs = tk.BooleanVar(value=True)
         self.v_w3e_tex = tk.BooleanVar(value=True)
+        self.v_w3e_cliff_perim = tk.BooleanVar(value=False)
         w3fr = ctk.CTkFrame(gi1, fg_color="transparent")
         w3fr.pack(anchor="w", padx=(24, 0), pady=(2, 0))
         c4ww = ctk.CTkCheckBox(w3fr, text="Вода", variable=self.v_w3e_water,
@@ -850,6 +853,13 @@ class App(ctk.CTk):
                                font=FONT_SMALL, checkbox_width=18, checkbox_height=18,
                                width=130)
         c4wt.pack(side="left")
+        c4wp = ctk.CTkCheckBox(w3fr, text="Периметр", variable=self.v_w3e_cliff_perim,
+                               font=FONT_SMALL, checkbox_width=18, checkbox_height=18,
+                               width=110)
+        c4wp.pack(side="left", padx=(8, 0))
+        Tooltip(c4wp, "Клиф-периметр: соседние родные клетки на границе зоны переноса\n"
+                      "получают донорские клиф-байты, чтобы уклон не обрывался\n"
+                      "на стыке. Родные клифы не трогаются. По умолчанию выкл.")
         Tooltip(c4wt, "Переносить ground-текстуры и вариации донора.\n"
                       "Выключено: клетки донора несут высоту, текстуры остаются\n"
                       "приёмниковые. Примечание: текстура и высота в клетке\n"
@@ -873,6 +883,25 @@ class App(ctk.CTk):
                       "force — байты копируются как есть: индексы чужих\n"
                       "текстур покажут неверную графику (визуальные глюки).\n"
                       "off — текстуры приёмниковые, высоты/вода/клифы донора.")
+
+        # 26.10: неименованные текстуры донора (idx вне списка): skip или дефолт
+        tmfr2 = ctk.CTkFrame(gi1, fg_color="transparent")
+        tmfr2.pack(anchor="w", padx=(24, 0), pady=(2, 0))
+        self.v_w3e_unnamed_skip = tk.BooleanVar(value=True)
+        c4us = ctk.CTkCheckBox(tmfr2, text="Неименованные: skip",
+                               variable=self.v_w3e_unnamed_skip,
+                               font=FONT_SMALL, checkbox_width=18, checkbox_height=18,
+                               width=200)
+        c4us.pack(side="left", padx=(0, 8))
+        Tooltip(c4us, "Неименованные текстуры донора (индексы вне ground-списка)\n"
+                      "skip = клетка остаётся приёмниковой (безопасно).\n"
+                      "Выкл = подставлять дефолт-текстуру из поля рядом.")
+        self.e_w3e_default_tex = ctk.CTkEntry(tmfr2, width=90, height=26, font=FONT_MONO)
+        self.e_w3e_default_tex.pack(side="left", padx=(0, 6))
+        self.e_w3e_default_tex.insert(0, 'Ygsb')
+        Tooltip(self.e_w3e_default_tex, "Дефолт-текстура для неименованных индексов\n"
+                                        "донора (записывается в tile_map как '_default').\n"
+                                        "Активна, когда галочка «skip» снята.")
         # 26.10: extend_tiles — дописка недостающих СТАНДАРТНЫХ тайлсетов
         # в конец списка приёмника (лимит 16, патч 1.26a). Имена через запятую.
         self.e_w3e_extend = ctk.CTkEntry(gi1, width=320, height=28, font=FONT_MONO)
@@ -883,6 +912,37 @@ class App(ctk.CTk):
                     "Лимит WC3: 16 тайлсетов. Дописка в КОНЕЦ списка:\n"
                     "конфликтов индексов нет. Пример: Yhdg, Ywmb.\n"
                     "Пусто = без расширения (непарные текстуры пропускаются).")
+        # ===== 26.10 ПОДСТАНОВКА ТАЙЛСЕТОВ (аналоги) — секция =====
+        tms_l = ctk.CTkLabel(gi1, text="Подстановка тайлсетов (аналоги)",
+                             font=("Segoe UI", 12, "bold"), anchor="w")
+        tms_l.pack(fill="x", padx=(12, 0), pady=(10, 0))
+        ttk_sep = ctk.CTkFrame(gi1, height=2, fg_color="#3a3a4a")
+        ttk_sep.pack(fill="x", padx=12, pady=(0, 6))
+        # таблица аналог: донорское имя = приёмниковое (через запятую, в порядке донора)
+        tmrow = ctk.CTkFrame(gi1, fg_color="transparent")
+        tmrow.pack(fill="x", padx=(24, 0), pady=(0, 2))
+        ctk.CTkLabel(tmrow, text="Словарь (донор=приёмник, запятая):",
+                     font=FONT_SMALL).pack(side="left")
+        self.e_w3e_tilemap = ctk.CTkEntry(tmrow, width=460, height=28, font=FONT_MONO)
+        self.e_w3e_tilemap.pack(side="left", fill="x", expand=True, padx=6)
+        self.b_tilemap_ex = ctk.CTkButton(tmrow, text="Пример", width=80, height=28)
+        self.b_tilemap_ex.pack(side="left")
+        def _tm_example():
+            self.e_w3e_tilemap.delete(0, 'end')
+            self.e_w3e_tilemap.insert(0,
+                'Cgrs=Ygsb, Cdrt=Ydrt, Cdrd=Ydrt, Clvg=Alvd, Zvin=Avin, '
+                'Cvin=Avin, Vrck=Arck, Zbks=Xwmb')
+        self.b_tilemap_ex.configure(command=_tm_example)
+        Tooltip(self.b_tilemap_ex, "Вставить пример словаря аналогов (Cityscape →\n"
+                                   "Lordaeron Summer). Редактируемый по вашей паре.")
+        Tooltip(self.e_w3e_tilemap,
+                "Словарь подстановки тайлсетов при режиме «keep»: донорская\n"
+                "текстура получает аналог приёмника. Формат:\n"
+                "  ДОНОР=ПРИЁМНИК, ДОНОР2=ПРИЁМНИК2\n"
+                "Пример: Cgrs=Ygsb (трава), Cdrt=Ydrt (дорога).\n"
+                "Специальный ключ _default=ИМЯ — текстура для неименованных\n"
+                "индексов донора (работает при снятой галочке «skip» ниже).\n"
+                "Пусто = обычная переадресация по именам (1:1, если имена есть).")
         gfr = ctk.CTkFrame(gi1, fg_color="transparent")
         gfr.pack(fill="x", pady=(6, 0))
         ctk.CTkLabel(gfr, text="Сдвиг координат offset:", font=FONT_SMALL).pack(side="left")
@@ -1208,7 +1268,7 @@ class App(ctk.CTk):
         ctk.CTkLabel(gi2, text="Раскладка папок триггеров:", font=FONT_SMALL,
                      anchor="w").pack(fill="x", pady=(8, 0))
         self.folders_seg = ctk.CTkSegmentedButton(
-            gi2, values=["Одна папка", "Папки как у донора"], height=28,
+            gi2, values=["Одна папка", "Папки как у донора", "Папки + переимен."], height=28,
             command=lambda v: None)
         self.folders_seg.set("Одна папка")
         self.folders_seg.pack(fill="x", pady=(2, 4))
@@ -1221,6 +1281,9 @@ class App(ctk.CTk):
                     "Папки как у донора — каждая папка триггеров донора получает\n"
                     "СВОЮ папку верхнего уровня trigger\\ (имя сохраняется 1:1):\n"
                     "в редакторе видно структуру, а не одна папка-свалка.\n"
+                    "Папки + переимен. — как «Папки как у донора», НО при конфликте\n"
+                    "файлов (родное имя уже занято) донорский файл переименовывается\n"
+                    "в LG_<имя> и кладётся в deploy_to, родное НЕ затирается.\n"
                     "Корень донора, code-split и монолит всегда идут в deploy_to.\n"
                     "Смена режима чистит старое по манифесту деплоя.")
         except Exception:
@@ -1612,6 +1675,7 @@ class App(ctk.CTk):
             Tooltip(e, hint_text)
         ctk.CTkButton(row, text="...", width=36, height=30,
                       command=lambda: self._pick(e, key)).pack(side="left")
+        self._bind_clipboard(e)
         if key:
             self._add_hist(e, key)
         return e
@@ -1625,7 +1689,81 @@ class App(ctk.CTk):
         e.pack(side="left", fill="x", expand=True, padx=6)
         if hint_text:
             Tooltip(e, hint_text)
+        self._bind_clipboard(e)
         return e
+
+    def _bind_all_entries(self):
+        """26.10: сканирует CTkEntry дерева виджетов, вешает биндинги
+        Ctrl+A/C/V/X + Delete там, где их ещё нет."""
+        done = getattr(self, '_bind_done_ids', set())
+        def _walk(w):
+            try:
+                kids = w.winfo_children()
+            except Exception:
+                return
+            for k in kids:
+                if 'CTkEntry' in type(k).__name__:
+                    if id(k) not in done:
+                        done.add(id(k))
+                        try:
+                            self._bind_clipboard(k)
+                        except Exception:
+                            pass
+                _walk(k)
+        _walk(self)
+        self._bind_done_ids = done
+
+    def _bind_clipboard(self, entry):
+        """26.10 (UI): Ctrl+A/C/V/X в полях пути/текста. CTkEntry не
+        пробрасывает стандартные tk-биндинги (внутренний _entry живёт в
+        canvas), поэтому явно биндим на внутренний tk-компонент."""
+        e = getattr(entry, '_entry', None)
+        if e is None:
+            return
+        def copy_(ev):
+            entry.clipboard_clear()
+            entry.clipboard_append(e.get() if not e.selection_present() else e.selection_get())
+            return 'break'
+        def cut_(ev):
+            entry.clipboard_clear()
+            entry.clipboard_append(e.selection_get() if e.selection_present() else e.get())
+            if e.selection_present():
+                e.delete('sel.first', 'sel.last')
+            else:
+                e.delete(0, 'end')
+            return 'break'
+        def paste_(ev):
+            try:
+                data = entry.clipboard_get()
+            except Exception:
+                return 'break'
+            if e.selection_present():
+                e.delete('sel.first', 'sel.last')
+            e.insert(e.index('insert'), data)
+            return 'break'
+        def select_all_(ev):
+            e.select_range(0, 'end')
+            e.icursor('end')
+            return 'break'
+        def delete_sel_(ev):
+            # Delete: убрать выделение или следующий символ
+            try:
+                if e.selection_present():
+                    e.delete('sel.first', 'sel.last')
+                elif e.index('insert') < e.index('end'):
+                    e.delete(e.index('insert'))
+            except Exception:
+                pass
+            return 'break'
+        e.bind('<Control-a>', select_all_)
+        e.bind('<Control-A>', select_all_)
+        e.bind('<Delete>', delete_sel_)
+        e.bind('<Control-c>', copy_)
+        e.bind('<Control-C>', copy_)
+        e.bind('<Control-v>', paste_)
+        e.bind('<Control-V>', paste_)
+        e.bind('<Control-x>', cut_)
+        e.bind('<Control-X>', cut_)
 
     # ---------- тема ----------
 
@@ -2100,6 +2238,36 @@ class App(ctk.CTk):
             else:
                 _w3e['water'] = _wm
                 _w3e['cliffs'] = _wc
+            # 26.10: клиф-периметр (сглаживание стыка уклона)
+            _w3e['cliff_perimeter'] = bool(self.v_w3e_cliff_perim.get())
+            # 26.10: неименованные текстуры: skip или дефолт-текстура
+            if not self.v_w3e_unnamed_skip.get():
+                _dflt = (self.e_w3e_default_tex.get() or '').strip()
+                if _dflt:
+                    if not isinstance(_w3e.get('tile_map'), dict):
+                        _w3e['tile_map'] = {}
+                    _w3e['tile_map']['_default'] = _dflt
+            # 26.10: словарь аналогов из поля GUI: 'A=B, C=D' → {'A':'B','C':'D'}
+            _tm_text = (self.e_w3e_tilemap.get() or '').strip()
+            if _tm_text:
+                _tm_dict = {}
+                for pair in _tm_text.split(','):
+                    if '=' in pair:
+                        k, v = pair.split('=', 1)
+                        k = k.strip()
+                        v = v.strip()
+                        if k and v:
+                            if k == '_default':
+                                if not self.v_w3e_unnamed_skip.get():
+                                    if not isinstance(_w3e.get('tile_map'), dict):
+                                        _w3e['tile_map'] = {}
+                                    _w3e['tile_map']['_default'] = v
+                                continue
+                            _tm_dict[k] = v
+                if _tm_dict:
+                    if not isinstance(_w3e.get('tile_map'), dict):
+                        _w3e['tile_map'] = {}
+                    _w3e['tile_map'].update(_tm_dict)
             # 26.10: extend_tiles — дописка тайлсетов (имена через запятую)
             _ext = [t.strip() for t in (self.e_w3e_extend.get() or '').split(',') if t.strip()]
             if _ext:
@@ -2164,8 +2332,14 @@ class App(ctk.CTk):
         cfg['code']['update_catalog'] = bool(self.v_updcatalog.get())
         cfg['code']['include_monolith'] = self.v_monolith.get()
         # 20.10: раскладка папок триггеров — конфиг↔UI вместе
-        cfg['code']['folders'] = 'folders' if \
-            self.folders_seg.get() == 'Папки как у донора' else 'flat'
+        # 26.10: 3 режима триггеров: flat / folders / folders_rename
+        v = self.folders_seg.get()
+        if v == 'Папки как у донора':
+            cfg['code']['folders'] = 'folders'
+        elif v == 'Папки + переимен.':
+            cfg['code']['folders'] = 'folders_rename'
+        else:
+            cfg['code']['folders'] = 'flat'
         # 21.09: null-конверт битых gg_unit — конфиг↔UI вместе
         cfg.setdefault('code', {})['null_broken_gguits'] = self.v_ggnul.get()
         # 25.10 (T5): видимое ограничение only_dirs; пусто = ключа нет
@@ -2303,11 +2477,23 @@ class App(ctk.CTk):
         self.v_w3e_water.set(bool(_w3e_cfg.get('water', True)))
         self.v_w3e_cliffs.set(bool(_w3e_cfg.get('cliffs', True)))
         self.v_w3e_tex.set(bool(_w3e_cfg.get('textures', True)))
+        self.v_w3e_cliff_perim.set(bool(_w3e_cfg.get('cliff_perimeter', False)))
         # 26.10: tile_mode — восстановление (нет ключа = keep)
         _tm = _w3e_cfg.get('tile_mode', 'keep')
         if _tm not in ('keep', 'force', 'off'):
             _tm = 'keep'
         self.v_w3e_tmode.set(_tm)
+        # 26.10: неименованные текстуры — restore
+        _tmap_cfg = _w3e_cfg.get('tile_map') or {}
+        _has_dflt = bool(_tmap_cfg.get('_default'))
+        self.v_w3e_unnamed_skip.set(not _has_dflt)
+        self.e_w3e_default_tex.delete(0, 'end')
+        self.e_w3e_default_tex.insert(0, _tmap_cfg.get('_default', 'Ygsb'))
+        # 26.10: словарь аналогов → поле GUI (без _default: он в своей строке)
+        self.e_w3e_tilemap.delete(0, 'end')
+        _pairs = ['%s=%s' % (k, v) for k, v in sorted(_tmap_cfg.items()) if k != '_default']
+        if _pairs:
+            self.e_w3e_tilemap.insert(0, ', '.join(_pairs))
         # 26.10: extend_tiles — восстановление
         self.e_w3e_extend.delete(0, 'end')
         self.e_w3e_extend.insert(0, ', '.join(_w3e_cfg.get('extend_tiles', [])))
@@ -2341,9 +2527,12 @@ class App(ctk.CTk):
         self.v_updcatalog.set(True if uc is None else bool(uc))
         self.v_monolith.set(self.cfg.get('code', {}).get('include_monolith', False))
         # 20.10: раскладка папок триггеров — восстановление из конфига
-        self.folders_seg.set('Папки как у донора' if
-            self.cfg.get('code', {}).get('folders', 'flat') == 'folders'
-            else 'Одна папка')
+        _fm = self.cfg.get('code', {}).get('folders', 'flat')
+        self.folders_seg.set({
+            'flat': 'Одна папка',
+            'folders': 'Папки как у донора',
+            'folders_rename': 'Папки + переимен.',
+        }.get(_fm, 'Одна папка'))
         # 25.10 (T5): ограничение only_dirs видно в интерфейсе
         _od = [str(x).strip() for x in (self.cfg.get('code', {}).get('only_dirs') or [])
                if str(x).strip()]
