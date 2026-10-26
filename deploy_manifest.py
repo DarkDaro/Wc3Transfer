@@ -15,13 +15,20 @@ import io, os, json, hashlib, re
 def manifest_path(cfgp):
     return os.path.join(os.path.dirname(os.path.abspath(cfgp)), 'deploy_manifest.json')
 
-def load_manifest(cfgp):
+def load_manifest(cfgp, expect_pair=None):
+    """26.10: манифест действителен только для своей пары карт.
+    expect_pair = [normcase(source), normcase(target)]. Манифест другой пары
+    не читается: purge не трогает чужое, FOREIGN-защита в stage_code
+    срабатывает как при первом прогоне. Без expect_pair поведение прежнее."""
     p = manifest_path(cfgp)
     if os.path.exists(p):
         try:
-            return json.load(io.open(p, 'rb'))
+            m = json.load(io.open(p, 'rb'))
         except (ValueError, OSError):
             return None
+        if expect_pair is not None and m.get('pair') not in (None, expect_pair):
+            return None
+        return m
     return None
 
 def save_manifest(cfgp, m):

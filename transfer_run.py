@@ -326,6 +326,14 @@ def main():
         return
 
     if args.reset:
+        # 26.10: сброс также уборочных журналов (наслоение/манифест) — без
+        # этого свежий приёмник получал старые предупреждения (или молча
+        # «наша» FOREIGN-защита от прошлого прогона)
+        for aux in ('geometry_applied.json', 'deploy_manifest.json'):
+            aux_path = os.path.join(cfg_dir(), aux)
+            if os.path.exists(aux_path):
+                os.remove(aux_path)
+                print('сброшен:', aux)
         st = {'completed': [], 'hashes': {}, 'last_ok_stage': None, 'pair': cfg.get('source', '') + '->' + cfg.get('target', '')}
         save_state(cfg, st)
         print('Прогресс сброшен для пары:', st['pair'])
