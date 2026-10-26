@@ -414,7 +414,10 @@ def main():
     # верхнего уровня trigger\<имя донора>\ (имя сохраняется 1:1);
     # корень донора / code-split / монолит идут в <entry>\ как раньше.
     # 'flat' — прежняя раскладка (по умолчанию, обратная совместимость).
+    # 26.10: 'folders_rename' — раскладка по папкам, но конфликтующий файл
+    # уходит в <entry> как '<папка> <имя>', родной файл приёмника не затирается.
     folders_mode = cfg['code'].get('folders', 'flat')
+    folders_layout = folders_mode in ('folders', 'folders_rename')
 
     def _adj_name(folder):
         # вложенные уровни донора в ИМЕНИ файла запрещены ОС
@@ -446,8 +449,8 @@ def main():
                 print('ВНИМАНИЕ: вложенная папка донора', folder,
                       '-> плоское имя с "_" (редактор не умеет вложенность)')
             folder = _adj_name(folder)
-        if folders_mode == 'folders' and folder not in FOREIGN:
-            return os.path.join('trigger', folder, base)
+        if folders_layout and folder not in FOREIGN:
+            return _folder_dst(folder, base)
         return os.path.join('trigger', entry_name, folder + ' ' + base)
 
     def _dst_gui(lml_p):
@@ -459,8 +462,8 @@ def main():
             return os.path.join('trigger', entry_name, base + '.lml')
         if os.sep in folder or '/' in folder:
             folder = _adj_name(folder)
-        if folders_mode == 'folders' and folder not in FOREIGN:
-            return os.path.join('trigger', folder, base + '.lml')
+        if folders_layout and folder not in FOREIGN:
+            return _folder_dst(folder, base + '.lml')
         return os.path.join('trigger', entry_name, folder + ' ' + base + '.lml')
 
     def _dst_txt(txt_p):
@@ -472,9 +475,19 @@ def main():
             return os.path.join('trigger', entry_name, base + '.txt')
         if os.sep in folder or '/' in folder:
             folder = _adj_name(folder)
-        if folders_mode == 'folders' and folder not in FOREIGN:
-            return os.path.join('trigger', folder, base + '.txt')
+        if folders_layout and folder not in FOREIGN:
+            return _folder_dst(folder, base + '.txt')
         return os.path.join('trigger', entry_name, folder + ' ' + base + '.txt')
+
+    def _folder_dst(folder, fname):
+        # 26.10: файл в папке донора. В folders_rename занятое чужое имя
+        # (файла нет в нашем манифесте) не затирается: файл уходит в <entry>.
+        rel = os.path.join('trigger', folder, fname)
+        if folders_mode == 'folders_rename':
+            key = rel.replace(os.sep, '/')
+            if os.path.exists(os.path.join(tgt, rel)) and key not in old_files:
+                return os.path.join('trigger', entry_name, folder + ' ' + fname)
+        return rel
 
     # 22.10: конфликты имён триггеров донора со значениями каталога
     # приёмника (донор InitTrig_CE4, приёмник тоже владеет CE4 →
@@ -489,9 +502,17 @@ def main():
         m = re.search(r'\s\d+-', x)
         return x[m.end():] if m else (x.split('-', 1)[-1] if '-' in x else x)
 
+    # 26.10: пара карт (для pair-привязки манифеста)
+    _pair = [os.path.normcase(os.path.abspath(src)),
+             os.path.normcase(os.path.abspath(tgt))]
     trig_rename = {}      # старое значение -> новое (с префиксом)
+
     trig_ident_map = {}   # InitTrig_CE4 -> InitTrig_LIA_CE4 (+ gg_trg_)
-    old_m0 = deploy_manifest.load_manifest(cfgp)
+    old_m0 = deploy_manifest.load_manifest(cfgp, expect_pair=_pair)
+    # 26.10: файлы прошлого манифеста нужны _dst уже в блоке конфликтов
+    # каталога, поэтому список читается сразу вместе с манифестом.
+    old_m = old_m0
+    old_files = set((old_m or {}).get('files') or [])
     prev_secs = {deploy_to, entry_name}
     if old_m0 and old_m0.get('catalog_entries'):
         prev_secs.update(str(e) for e in old_m0['catalog_entries'])
@@ -593,14 +614,14 @@ def main():
                 ks.add(parts[1])
         return ks
 
+    # 26.10: файлы прошлого манифеста нужны _dst уже при расчёте ключей
+    # каталога (folders_rename не затирает чужое имя).
     folder_keys = _folder_keys()
 
     # 20.10: FOREIGN — папки приёмника, имя которых совпало с папкой
     # донора, но которые утилита НЕ записывала (нативный контент).
     # Файлы такой папки донора пойдут плоско в <entry> — без подмешивания.
-    old_m = deploy_manifest.load_manifest(cfgp)
-    old_files = set((old_m or {}).get('files') or [])
-    if folders_mode == 'folders':
+    if folders_layout:
         for fk in sorted(folder_keys):
             dk = os.path.join(tgt, 'trigger', fk)
             ours = any(rel.startswith('trigger/' + fk + '/') for rel in old_files)
@@ -645,6 +666,7 @@ def main():
     written = []    # 20.09: манифест — что реально записали
     cat_added = []  # 20.09: манифест — ключи записей каталога, добавленных этим прогоном
     header_rel = None    # 20.09 fix №4: путь header-файла (file-режим) — исключение из секции каталога
+    header_block_name = None    # 20.09: имя записанного header-блока в code.j
     # 18.09 (v5-fix): шапка донора (code.j в корне trigger)
     # уходит в header-режим — из основного цикла исключаю,
     # иначе функции продублируются (<entry>_code.j + header)
@@ -1011,7 +1033,7 @@ def main():
                 # ключу 'папка запись'. В flat префикс папки уже В имени
                 # файла (совпадает с донорским ключом), в folders имя
                 # записи чистое — собираем ключ из секции+записи.
-                fkey = stem if (folders_mode != 'folders' or sec == entry_name) \
+                fkey = stem if (not folders_layout or sec == entry_name) \
                     else sec + ' ' + stem
                 groups.setdefault(sec, []).append((stem, fkey))
             if not groups:
@@ -1090,7 +1112,8 @@ def main():
             # прогона удалит их из каталога при смене режима/набора папок
             'catalog_entries': sorted(set(cat_added) | {deploy_to, entry_name}
                                       | set(folder_keys)),
-            'header_block': locals().get('header_block_name'),
+            'header_block': header_block_name,
+            'pair': _pair,
         }
         deploy_manifest.merge_section(cfgp, 'code', m)
         # хеши: по files нашей секции (merge сохранил чужие)
