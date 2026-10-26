@@ -86,6 +86,11 @@ def main():
         print('маппинг не используется (--no-map): проверяю только приёмник')
     else:
         mp = json.load(io.open(mp_p, 'rb'))
+    # 26.10: _mapping_ref для различения наших/родных битых ссылок (verify soft)
+    # mp: {'unit:Hmkg': 'H100', ...} и обратные значения; родные объекты отсутствуют.
+    _mapping_ref = dict(mp)
+    for _k, _v in mp.items():
+        _mapping_ref.setdefault(_v, _v)
     errs = warns = 0
 
     # prebuilt приёмника (стандартные ID — валидные _parent)
@@ -158,8 +163,17 @@ def main():
                 for tok in re.findall(r"'?[0-9A-Za-z]{4}'?", v):
                     tok = tok.strip("'")
                     if tok and tok not in bodies and tok not in std_ids:
-                        print('БИТАЯ ССЫЛКА %s:%s поле %s -> %s' % (t, new, key, tok))
-                        errs += 1
+                        # 26.10: если объект НЕ перенесённый (не в маппинге) — это
+                        # родной мусор приёмника: не блокируем прогон (warning).
+                        _key_id = '%s:%s' % (t, new)
+                        _is_ours = (_key_id in _mapping_ref
+                                    or _mapping_ref.get(_key_id) == tok)
+                        if _is_ours:
+                            print('БИТАЯ ССЫЛКА %s:%s поле %s -> %s' % (t, new, key, tok))
+                            errs += 1
+                        else:
+                            print('БИТАЯ ССЫЛКА (родной объект, предупреждение) %s:%s поле %s -> %s' % (t, new, key, tok))
+                            warns += 1
 
     # 4: ассеты
     # 20.09: (а) исключённые exclude_paths — не ошибки (намеренный
@@ -456,6 +470,38 @@ def main():
                               '"%s _vN" при конфликте имён — проверь замену пути в поле'
                               % c5)
                         warns += 1
+
+    # ===== 27.10: валидация декор/разрушаемых таблиц =====
+    if isinstance(cfg.get('tables'), list) and ('doodad' in cfg['tables'] or 'destructable' in cfg['tables']):
+        for _t in ('doodad', 'destructable'):
+            _fp = os.path.join(tgt, 'table', _t + '.ini')
+            if not os.path.exists(_fp):
+                continue
+            _b = io.open(_fp, 'rb').read()
+            if _b.startswith(b'\xef\xbb\xbf'):
+                warns += 1
+                print('ВНИМАНИЕ: %s: BOM в ini (w3x2lni может не принять)' % _t)
+            _s = _b.decode('utf-8', errors='replace')
+            if '\ufffd' in _s:
+                errs += 1
+                print('БИТЫЕ БАЙТЫ: %s: %d символов U+FFFD' % (_t, _s.count('\ufffd')))
+            _seen = set()
+            for _m in re.finditer(r'^\[([^\]]+)\]', _s, re.M):
+                _sid = _m.group(1)
+                if _sid in _seen:
+                    errs += 1
+                    print('DUPLICATE: %s: секция [%s] дублируется' % (_t, _sid))
+                _seen.add(_sid)
+            # file-пути: одинарные слеши в file-полях — битые escape
+            _n_bad_esc = 0
+            for _l in _s.splitlines():
+                _fm = re.match(r'^file\s*=\s*"([^"\r\n]+)"', _l)
+                if _fm and re.search(r'(?<!\\)\\(?!\\)', _fm.group(1)):
+                    _n_bad_esc += 1
+            if _n_bad_esc:
+                errs += 1
+                print('ESCAPE: %s: %d file-полей с ОДИНАРНЫМ слешем (w3x2lni упадёт)' % (_t, _n_bad_esc))
+        print('декор таблицы: проверено (doodad/destructable: escape, дубли, BOM, U+FFFD)')
 
     print('=== ВЕРИФИКАЦИЯ: ошибок %d, предупреждений %d' % (errs, warns))
     sys.exit(1 if errs else 0)
