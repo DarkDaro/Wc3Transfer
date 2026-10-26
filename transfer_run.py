@@ -21,9 +21,52 @@ if '--config' in sys.argv:
     CFG_PATH = os.path.abspath(sys.argv[i + 1])
     del sys.argv[i:i + 2]
 
+
 # 24.10: порядок — deps до mapping (mapping читает deps_result.json),
 # import до tables (renames конфликтов записаны import в deps_result,
 # tables применяет их к путям в том же прогоне)
+
+def make_test_map():
+    """27.10: --make-test-map [--no-doo] [--no-units] — диагностическая копия
+    приёмника: cfg target -> _test_<имя>; опции убирают слои, чтобы изолировать
+    краш-фактор (изоляция слоёв = прямые прогоны)."""
+    import shutil
+    cfg = json.load(io.open(CFG_PATH, 'rb'))
+    tgt = cfg['target']
+    name = '_test_' + os.path.basename(tgt)
+    if '--name' in sys.argv:
+        name = sys.argv[sys.argv.index('--name') + 1]
+    dst = os.path.join(os.path.dirname(tgt), name)
+    if os.path.exists(dst):
+        shutil.rmtree(dst)
+    shutil.copytree(tgt, dst, ignore=shutil.ignore_patterns('*.bak*', 'bak_*'))
+    mapdir = os.path.join(dst, 'map')
+    if '--no-doo' in sys.argv:
+        for f in ('war3map.doo', 'war3mapUnits.doo'):
+            fp = os.path.join(mapdir, f)
+            if os.path.exists(fp):
+                os.remove(fp)
+        print('test-map: без doo/units.doo')
+    if '--no-units' in sys.argv:
+        fp = os.path.join(mapdir, 'war3mapUnits.doo')
+        if os.path.exists(fp):
+            os.remove(fp)
+        print('test-map: без units')
+    if '--native-grid' in sys.argv:
+        # родные w3e/wpm/shd: если рядом bak — подставить
+        for f in ('war3map.w3e', 'war3map.wpm', 'war3map.shd'):
+            baks = [x for x in os.listdir(mapdir) if x.startswith(f + '.bak')]
+            if baks:
+                shutil.copy2(os.path.join(mapdir, sorted(baks)[-1]), os.path.join(mapdir, f))
+                print('test-map: %s <- %s' % (f, sorted(baks)[-1]))
+    print('ТЕСТ-КАРТА СОЗДАНА: %s' % dst)
+    print('Собери её w3x через _Собрать_карту.bat и открой в редакторе.')
+
+
+if '--make-test-map' in sys.argv:
+    make_test_map()
+    sys.exit(0)
+
 STAGES = ['registry', 'deps', 'import', 'mapping', 'tables', 'code',
           'code_cut', 'globals', 'geometry', 'testspawn', 'verify']
 

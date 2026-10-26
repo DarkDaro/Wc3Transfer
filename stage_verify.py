@@ -300,8 +300,8 @@ def main():
         # 6b: формат ID (4 символа: буква + 3 алфанумерика)
         for sid in seen:
             if not re.match(r'^[A-Za-z][A-Za-z0-9]{3}$', sid):
-                print('НЕВЕРНЫЙ ID %s: [%s] (не 4 символа A-Za-z0-9)' % (t, sid))
-                errs += 1
+                print('УРОДЛИВЫЙ ID %s: [%s] (не ASCII 4 — родной юзера, w3x2lni пропускает)' % (t, sid))
+                warns += 1
         # 6c: _parent существует (в ini ИЛИ в prebuilt — стандарт)
         bodies = parse_bodies(tp)
         pb_t = pb.get(t, set())
@@ -502,6 +502,72 @@ def main():
                 errs += 1
                 print('ESCAPE: %s: %d file-полей с ОДИНАРНЫМ слешем (w3x2lni упадёт)' % (_t, _n_bad_esc))
         print('декор таблицы: проверено (doodad/destructable: escape, дубли, BOM, U+FFFD)')
+
+
+    # JASS-баланс war3map.j (27.10)
+    _vc = (cfg.get('verify_check') or {}) if isinstance(cfg.get('verify_check'), dict) else {}
+    _jp = os.path.join(tgt, 'map', 'war3map.j')
+    if _vc.get('jass', True) and os.path.exists(_jp):
+        _jl = io.open(_jp, encoding='utf-8', errors='replace').read().splitlines()
+        _func = _endf = _ifd = _endif = 0
+        _depth = 0
+        _fnames = []
+        _extra_endf = 0
+        for _l in _jl:
+            _ls = _l.strip()
+            if (_ls.startswith('function ') or _ls.startswith('function\t')
+                    or _ls.startswith('constant function ')):
+                _depth += 1
+                _m = re.match(r'^function\s+([A-Za-z0-9_]+)', _ls)
+                if _m and _depth == 1:
+                    _fnames.append(_m.group(1))
+            elif _ls.startswith('endfunction'):
+                if _depth:
+                    _depth -= 1
+                else:
+                    _extra_endf += 1
+            if re.match(r'^if\b.*\bthen\b(?:\s*//.*)?$', _ls):
+                _ifd += 1
+            elif _ls.startswith('endif'):
+                _endif += 1
+        from collections import Counter as _C
+        _dups = [x for x, c in _C(_fnames).items() if c > 1]
+        if _depth or _extra_endf:
+            print('JASS: function/endfunction дисбаланс: depth=%d лишних endfunction=%d' % (_depth, _extra_endf))
+            errs += 1
+        if _ifd != _endif:
+            print('JASS: if/endif дисбаланс: %d/%d' % (_ifd, _endif))
+            errs += 1
+        if _dups:
+            print('JASS: дубликаты функций: %d (первые: %s)' % (len(_dups), _dups[:3]))
+            errs += 1
+        if not (_depth or _extra_endf) and _ifd == _endif and not _dups:
+            print('JASS: баланс ок (%d функций, if %d/%d)' % (len(_fnames), _ifd, _endif))
+
+
+    # Аудит trigger-папок (27.10)
+    if _vc.get('trig', True):
+        _mani_p = os.path.join(here, 'deploy_manifest.json')
+        if os.path.exists(_mani_p):
+            _mani = json.load(io.open(_mani_p, encoding='utf-8'))
+            _mf = _mani.get('files', {})
+            _miss = [k for k in _mf if not os.path.exists(os.path.join(tgt, k))]
+            if _miss:
+                print('ТРИГГЕРЫ: в манифесте %d, на диске отсутствуют %d (первые: %s)' % (
+                    len(_mf), len(_miss), _miss[:3]))
+                errs += 1
+            else:
+                print('ТРИГГЕРЫ: манифест %d, все на диске' % len(_mf))
+        # дубликаты имён файлов в trigger/
+        _seen_names = {}
+        for _rp, _d, _fs in os.walk(os.path.join(tgt, 'trigger')):
+            for _f in _fs:
+                _k = _f.lower()
+                _seen_names[_k] = _seen_names.get(_k, 0) + 1
+        _dups = [k for k, c in _seen_names.items() if c > 1]
+        if _dups:
+            print('ТРИГГЕРЫ: дубликатов имён: %d (первые: %s)' % (len(_dups), _dups[:3]))
+            warns += 1
 
     print('=== ВЕРИФИКАЦИЯ: ошибок %d, предупреждений %d' % (errs, warns))
     sys.exit(1 if errs else 0)
