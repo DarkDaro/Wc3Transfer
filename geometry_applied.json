@@ -1,0 +1,18 @@
+{
+ "w3e": {
+  "offset": [
+   -18688.0,
+   8704.0
+  ],
+  "donor_md5": "eb50b77e4372fff5c5dbe073cbc31717",
+  "target_md5": "3e0465c582917e8751b9205838383775",
+  "water": true,
+  "cliffs": true,
+  "tile_mode": "force",
+  "extend_tiles": [
+   "Cgrs",
+   "Cdrt"
+  ],
+  "sha256_after": "6e87f34cb4316e70768b7a5f558417d7"
+ }
+}

@@ -18,6 +18,12 @@ def parse_doo_records(d):
         x, y, z = struct.unpack('<3f', d[off+8:off+20])
         droplist = int.from_bytes(d[off+38:off+42], 'little', signed=True)
         count = int.from_bytes(d[off+42:off+46], 'little', signed=True)
+        # 26.10: защита от битых файлов — droplist-счётчик гигантского размера
+        # означает обрыв/порчу (реальные дроплисты единицы предметов). Без
+        # лимита парсер честно «прочитал» бы 8-МБ запись (молчаливый мусор).
+        if count > 65535:
+            raise ValueError('doo: запись %d: droplist count=%d > 65535 — файл бит'
+                             % (i, count))
         off += 46
         if droplist > 0 and count > 0:
             off += 8 * count
@@ -63,71 +69,112 @@ def read_w3e_heights(path):
             heights[(i, j)] = (gh - 8192) / 4.0
     return heights, m['Mx'], m['My']
 
-def terrain_z(heights, Mx, My, x, y):
-    """Высота рельефа в мировой точке (x, y). Тайл 128 юнитов."""
-    tx = int((x + 16384.0) / 128.0)
-    ty = int((y + 12288.0) / 128.0)
+def terrain_z(heights, Mx, My, x, y, cx=None, cy=None):
+    """Высота рельефа в мировой точке (x, y). Тайл 128 юнитов.
+    26.10 v5: границы из center приёмника (лево-нижний угол w3e) —
+    универсально; cx None = старое поведение (симметричный центр 0,0)."""
+    if cx is None:
+        tx = int((x + 16384.0) / 128.0)
+        ty = int((y + 12288.0) / 128.0)
+    else:
+        tx = int((x - cx) / 128.0)
+        ty = int((y - cy) / 128.0)
     tx = max(0, min(Mx-1, tx))
     ty = max(0, min(My-1, ty))
     return heights.get((tx, ty), 0.0)
 
-# 22.10: ===== ландшафт (war3map.w3e) — вставка со смещением =====
-# Формат (классический): 'W3E!' + version + NG + NG*4 (groundTilesets)
-# + NC + NC*4 (cliffTilesets) + Mx + My + центр (2 float) + Mx*My*7 клеток.
-# НАБЛЮДЕНИЕ на живой паре карт (ver 11): заголовок там нестандартный
-# (перед списком два целых, длины зон не сходятся с таблицей длин), поэтому
-# разбор делается перебором схем с проверкой Mx/My и длины клеток;
-# ни одна схема не подошла = ландшафт пропущен с диагностикой, файл
-# приёмника не трогается. Клетки: 7 байт (высота — первые 2 байта).
-# Вставка: в области перекрытия запись приёмника заменяется донорской;
-# за пределами донора клетки приёмника остаются. При совпадающих
-# тайлсетах байты копируются как есть. Повторы безвредны: замена
-# идемпотентна (те же байты).
-
-def _tiles_start_ok(d, tiles_start, Mx, My):
-    return (tiles_start >= 32 and 32 <= Mx <= 1024 and 32 <= My <= 1024
-            and len(d) - tiles_start == Mx * My * 7)
-
 def parse_w3e(path):
-    """Разбор заголовка с перебором схем. ValueError = непонятно,
-    ландшафт не переносится (диагностика в сообщении)."""
+    """Разбор w3e по ЕДИНОМУ формату (ver 7 и 11 одинаковы).
+    ValueError = файл не соответствует формату: ландшафт не переносится
+    (диагностика в сообщении). Никакого молчаливого мусора."""
     d = io.open(path, 'rb').read()
+    if len(d) < 40:
+        raise ValueError('w3e: файл %d байт, короче заголовка' % len(d))
     if d[0:4] != b'W3E!':
         raise ValueError('w3e magic: %s' % d[0:4])
     ver = int.from_bytes(d[4:8], 'little')
-    # схема A: ver, NG, NG*4, NC, NC*4, Mx, My, центр, клетки
-    # схема B: ver, A, B, NG, NG*4, NC, NC*4, Mx, My, центр, клетки
-    for skip in (0, 8):
-        off = 8 + skip
-        ng = int.from_bytes(d[off:off+4], 'little'); off += 4
-        if not (1 <= ng <= 64):
-            continue
-        off += ng * 4
-        nc = int.from_bytes(d[off:off+4], 'little'); off += 4
-        if not (1 <= nc <= 64):
-            continue
-        off += nc * 4
-        Mx = int.from_bytes(d[off:off+4], 'little'); off += 4
-        My = int.from_bytes(d[off:off+4], 'little'); off += 4
-        tiles_start = off + 8
-        if not _tiles_start_ok(d, tiles_start, Mx, My):
-            continue
-        return {'ver': ver, 'head': d[:tiles_start-8],
-                'cx': d[tiles_start-8:tiles_start-4],
-                'cy': d[tiles_start-4:tiles_start],
-                'Mx': Mx, 'My': My, 'tiles': d[tiles_start:],
-                'gt': d[12+skip:12+skip+ng*4],
-                'ct': d[20+skip+ng*4:20+skip+ng*4+nc*4]}
-    # диагностика честная: первые целые после magic для журнала
-    ints_after = [int.from_bytes(d[k:k+4], 'little') for k in (8, 12, 16)]
-    raise ValueError('w3e v%d: заголовок не распознан ни одной схемой '
-                     '(целые после magic: %s; длина файла %d байт)'
-                     % (ver, ints_after, len(d)))
+    if ver not in (7, 11):
+        # неизвестная версия: продолжаем по той же схеме, но предупредим
+        pass
+    base_tile = d[8:9]
+    custom = int.from_bytes(d[9:13], 'little')
+    ng = int.from_bytes(d[13:17], 'little')
+    if not (1 <= ng <= 64):
+        raise ValueError('w3e v%d: NG=%d вне диапазона 1..64 (off 13)' % (ver, ng))
+    o = 17 + ng * 4
+    if len(d) < o + 4:
+        raise ValueError('w3e v%d: файл оборван до поля NC' % ver)
+    nc = int.from_bytes(d[o:o+4], 'little'); o += 4
+    if not (1 <= nc <= 64):
+        raise ValueError('w3e v%d: NC=%d вне диапазона 1..64' % (ver, nc))
+    ct_off = o
+    o += nc * 4
+    if len(d) < o + 16:
+        raise ValueError('w3e v%d: файл оборван до Mx/My' % ver)
+    Mx = int.from_bytes(d[o:o+4], 'little'); o += 4
+    My = int.from_bytes(d[o:o+4], 'little'); o += 4
+    if not (32 <= Mx <= 1024 and 32 <= My <= 1024):
+        raise ValueError('w3e v%d: Mx=%d My=%d вне диапазона 32..1024' % (ver, Mx, My))
+    cx, cy = struct.unpack('<2f', d[o:o+8]); o += 8
+    if len(d) - o != Mx * My * 7:
+        raise ValueError('w3e v%d: клетки не сходятся: осталось %d байт, '
+                         'ожидалось Mx*My*7=%d (Mx=%d, My=%d)'
+                         % (ver, len(d) - o, Mx * My * 7, Mx, My))
+    return {'ver': ver, 'base_tile': base_tile, 'custom': custom,
+            'ng': ng, 'nc': nc,
+            'gt': d[17:17+ng*4], 'ct': d[ct_off:ct_off+nc*4],
+            'Mx': Mx, 'My': My, 'cx': cx, 'cy': cy,
+            'head': d[:o],
+            'pre_gt': d[:17],          # 26.10: до NG-поля (для пересборки)
+            'post_gt': d[17+ng*4:o],   # NC+cliff-список+Mx+My+центр
+            'tiles': d[o:]}
 
-def shifted_tiles(s, t, tx, ty):
+
+def rebuild_w3e_head(t, new_gt):
+    """26.10: пересборка заголовка w3e при расширении gt-списка.
+    ВНИМАНИЕ (инцидент боевого прогона 26.10): pre_gt (0..17) СОДЕРЖИТ
+    старое поле NG! Если положить NG ещё раз — дубль сместит весь
+    заголовок на 4 байта и приёмник станет нечитаемым (NC='Xwmb').
+    Правильно: pre_gt[:13] (magic+ver+base+custom) + NG(new) + new_gt +
+    post_gt. 26.10 v2."""
+    return (t['pre_gt'][:13]
+            + (len(new_gt) // 4).to_bytes(4, 'little')
+            + new_gt
+            + t['post_gt'])
+
+def shifted_tiles(s, t, tx, ty, cfg_w3e=None):
     """Клетки приёмника в перекрытии заменяются клетками донора.
-    (i, j) приёмника <- (i - tx, j - ty) донора."""
+    (i, j) приёмника <- (i - tx, j - ty) донора.
+    26.10: категорийные галочки (geometry.w3e):
+      water (по умолч. True) — переносить ли воду;
+      cliffs (по умолч. True) — переносить ли клифы;
+      tile_mode — режим текстур (3 варианта, юзер 26.10):
+        'keep'  = тайлсеты совпали: байты как есть;
+                  различаются: текстуры переписываются по именам
+                  (tmap, индекс = байт4 & 0x7F, флаг 0x80 сохраняется);
+                  клетки с текстурой, которой нет у приёмника, ПРОПУСКАЮТСЯ
+                  (рельеф приёмника остаётся), отчёт в статистике tex_skip;
+        'force' = байты как есть при любых тайлсетах (визуальные глюки
+                  возможны на непарных текстурах);
+        'off'   = высоты/вода/клифы донора, текстуры (байты 4-5) приёмника.
+    Битовая разметка клетки (7 байт, 26.10, BVO3.2/BVOLKEK):
+      байты 0-1: высота u16 LE (8192 смещение, /4);
+      байт 2: cliffVariation;
+      байт 3: флаги уровня (0x20 суша / 0x60 берег);
+      байт 4: ТЕКСТУРА: индекс = маска 0x7F (0x89 = cVc1(9)+флаг подтверждён),
+              старший бит 0x80 — флаг (переносится как есть);
+      байт 5: вариация текстуры;
+      байт 6: флаги: 0x02 вода, 0x40 клиф, 0xF0 boundary-полубайт.
+    Лимит WC3: до 16 тайлсетов на карту; расширение списка приёмника
+    НЕ делается (порядок слотов двигает индексацию) — только переадресация.
+    """
+    cfg = cfg_w3e or {}
+    do_water = bool(cfg.get('water', True))
+    do_cliffs = bool(cfg.get('cliffs', True))
+    tex_mode = cfg.get('tile_mode', 'keep')
+    tmap = cfg.get('_tmap')
     out = bytearray(t['tiles'])
+    stats = {'moved': 0, 'no_water': 0, 'no_cliff': 0, 'no_tex': 0, 'tex_skip': 0}
     for j in range(t['My']):
         dj = j - ty
         if not (0 <= dj < s['My']):
@@ -138,8 +185,53 @@ def shifted_tiles(s, t, tx, ty):
                 continue
             o = (j * t['Mx'] + i) * 7
             so = (dj * s['Mx'] + di) * 7
-            out[o:o+7] = s['tiles'][so:so+7]
+            donor = s['tiles'][so:so+7]
+            target = bytes(out[o:o+7])
+            d_b4 = donor[4]
+            d_tex = d_b4 & 0x7F
+            d_flag80 = d_b4 & 0x80
+            new = bytearray(donor)
+            if tex_mode == 'off':
+                # 26.10 v3: off работает и при различающихся тайлсетах
+                # (раньше elif пропускал off при tmap — off игнорировался)
+                new[4] = target[4]
+                new[5] = target[5]
+                stats['no_tex'] += 1
+            elif tmap is not None:
+                # тайлсеты различаются: переадресация по tmap
+                if 0 <= d_tex < len(tmap) and tmap[d_tex] >= 0:
+                    new[4] = d_flag80 | tmap[d_tex]
+                else:
+                    if tex_mode != 'force':
+                        stats['tex_skip'] += 1
+                        continue  # клетка остаётся приёмниковой
+                    stats['no_tex'] += 1
+            # 26.10 v3: вода в клетке = ТОЛЬКО флаг 0x02 (b6) и уровень
+            # b3 (0x20/0x60): waterHeight-поля в 7-байтовой клетке НЕТ
+            # (верифицировано на BVO3.2/BVOLKEK: байты 4-5 = текстура+вариация).
+            # НЕ ТРОГАЕМ байты 4-5 при водных/клифовых фильтрах — там текстура!
+            donor_water = (donor[6] & 0x2) or donor[3] == 0x60
+            donor_cliff = donor[6] & 0x40
+            if not do_water and donor_water:
+                # вода остаётся приёмниковая: флаг и уровень — от target
+                new[6] = (donor[6] & ~0x2) | (target[6] & 0x2)
+                new[3] = target[3]
+                stats['no_water'] += 1
+            if not do_cliffs and donor_cliff:
+                # клиф остаётся приёмниковый: снять клиф-флаг донора,
+                # поставить клиф-флаг приёмника; boundary-полубайт донора
+                new[6] = (donor[6] & ~0x40) | (target[6] & 0x40)
+                new[2] = (donor[2] & 0xF0) | (target[2] & 0x0F)
+                new[3] = target[3]
+                stats['no_cliff'] += 1
+            if bytes(new) != target:
+                out[o:o+7] = bytes(new)
+                stats['moved'] += 1
+    for k, v in stats.items():
+        if v:
+            print('landscape: %s = %d' % (k, v))
     return bytes(out)
+
 
 def w3e_heights_dict(m):
     """Высоты из разобранного w3e: {(i, j): float} — формат read_w3e_heights."""
@@ -151,10 +243,89 @@ def w3e_heights_dict(m):
             heights[(i, j)] = (gh - 8192) / 4.0
     return heights
 
-def place_w3e(src_map, tgt_map, dx, dy, dry, cfg_w3e):
+def terrain_tile_map(s_gt, t_gt, custom_map=None, extend_tiles=None,
+                     tgt_path=None):
+    """Маппинг индексов ground-тайлсетов донора -> приёмника ПО ИМЕНАМ.
+    s_gt / t_gt: bytes (списки имен из заголовков w3e).
+    custom_map: {'Ydrt': 'Idrt', ...} — ручное переименование из конфига.
+    extend_tiles: ['Yhdg', ...] — недостающие имена ДОПИСАТЬ в конец списка
+    приёмника (лимит 16: 26.10, юзер). Возвращает (tmap, new_t_gt):
+      tmap — список индексов донор->приёмник (-1 = пары нет),
+      new_t_gt — обновлённый gt-blob приёмника (или t_gt если без extend).
+    Дописка в КОНЕЦ: существующие индексы приёмника не двигаются —
+    конфликтов индексации нет.
+    """
+    def to_names(blob):
+        return [blob[i:i+4].decode('ascii', errors='replace') for i in range(0, len(blob), 4)]
+    s_names = to_names(s_gt)
+    t_names = to_names(t_gt)
+    new_t_gt = t_gt
+    if extend_tiles:
+        # дописка: только имена, которых нет; лимит 16 (WC3, юзер 26.10)
+        for name in extend_tiles:
+            if name in t_names:
+                print('landscape: extend_tiles: %s уже есть в приёмнике — пропуск' % name)
+                continue
+            if len(t_names) >= 16:
+                print('landscape ВНИМАНИЕ: лимит 16 тайлсетов достигнут, '
+                      '%s не дописан (недостающие текстуры будут пропущены)' % name)
+                continue
+            t_names.append(name)
+            new_t_gt += name.encode('ascii')
+    t_index = {n: i for i, n in enumerate(t_names)}
+    custom_map = custom_map or {}
+    out = []
+    missing = []
+    for name in s_names:
+        target_name = custom_map.get(name, name)
+        if target_name in t_index:
+            out.append(t_index[target_name])
+        else:
+            out.append(-1)  # клетка с этой текстурой не переносится
+            missing.append(name)
+    if missing:
+        print('landscape ВНИМАНИЕ: текстуры донора без пары в приёмнике '
+              '(клетки с ними пропускаются): %s' % ', '.join(missing))
+    return out, new_t_gt
+
+
+
+
+def _file_md5(path):
+    import hashlib
+    h = hashlib.md5()
+    with io.open(path, 'rb') as f:
+        for chunk in iter(lambda: f.read(1 << 20), b''):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def w3e_applied_log(cfgp, action='read', params=None, sha=None):
+    """26.10: журнал применённого переноса рельефа рядом с конфигом.
+    action='read' -> dict или None; action='write' -> записать params+sha."""
+    import json
+    log_path = os.path.join(os.path.dirname(os.path.abspath(cfgp)),
+                            'geometry_applied.json')
+    if action == 'read':
+        if not os.path.exists(log_path):
+            return None
+        try:
+            return json.load(io.open(log_path, encoding='utf-8'))
+        except Exception:
+            return None
+    data = w3e_applied_log(cfgp) or {}
+    data['w3e'] = dict(params or {}, sha256_after=sha)
+    io.open(log_path, 'w', encoding='utf-8').write(
+        json.dumps(data, ensure_ascii=False, indent=1))
+    return data
+
+def place_w3e(src_map, tgt_map, dx, dy, dry, cfg_w3e, cfgp=None):
     """Вставка ландшафтной сетки со смещением. Возвращает словарь высот
     merged-рельефа (донор поверх приёмника в зоне перекрытия) или None,
-    если ландшафт не менялся или его нельзя перенести."""
+    если ландшафт не менялся или его нельзя перенести.
+    26.10: защита от наслоения — журнал geometry_applied.json рядом с
+    конфигом: при повторе с теми же параметрами = skip (идемпотентность),
+    при смене offset/донора = предупреждение (юзер тестирует варианты)."""
     sw = os.path.join(src_map, 'war3map.w3e')
     tw = os.path.join(tgt_map, 'war3map.w3e')
     if not (os.path.exists(sw) and os.path.exists(tw)):
@@ -171,19 +342,59 @@ def place_w3e(src_map, tgt_map, dx, dy, dry, cfg_w3e):
     except ValueError as ex:
         print('geometry: ландшафт пропущен (приёмник) — %s' % ex)
         return None
-    if s['gt'] != t['gt'] or s['ct'] != t['ct']:
-        if cfg_w3e.get('force'):
-            print('geometry ВНИМАНИЕ: тайлсеты донора и приёмника различаются, '
-                  'перенос ландшафта принудительный (force) — текстуры могут '
-                  'исказиться: индексы клеток ссылаются на другие наборы')
+    # 26.10: журнал применённого переноса (не в dry-run)
+    params = {'offset': [dx, dy], 'donor_md5': _file_md5(sw), 'target_md5': _file_md5(tw),
+              'water': bool(cfg_w3e.get('water', True)),
+              'cliffs': bool(cfg_w3e.get('cliffs', True)),
+              'tile_mode': cfg_w3e.get('tile_mode', 'keep'),
+              'extend_tiles': cfg_w3e.get('extend_tiles') or []}
+    _applied = w3e_applied_log(cfgp) if cfgp else None
+    if _applied and 'w3e' in _applied and not dry:
+        prev = _applied['w3e']
+        # 26.10 v3: target_md5 в same-проверке: приёмник меняли руками
+        # (WE!) после прошлого переноса = НЕ same, предупреждение честное
+        same = all(prev.get(k) == v for k, v in params.items()
+                   if k in ('offset', 'donor_md5', 'target_md5', 'water',
+                            'cliffs', 'tile_mode', 'extend_tiles'))
+        if same:
+            print('landscape: перенос уже применён с теми же параметрами — '
+                  'повтор идемпотентен (skip не нужен, замена даст тот же файл)')
         else:
-            print('geometry: тайлсеты (ground/cliff) донора и приёмника РАЗЛИЧАЮТСЯ, '
-                  'ландшафт не переносится (принудительно: geometry.w3e.force = true)')
-            return None
-    tx, ty = round(dx / 128.0), round(dy / 128.0)
+            print('landscape ВНИМАНИЕ: рельеф уже переносился с ДРУГИМИ параметрами:')
+            print('  было: offset=%s донор_md5=%s water=%s cliffs=%s tile_mode=%s' % (
+                prev.get('offset'), prev.get('donor_md5', '')[:8],
+                prev.get('water'), prev.get('cliffs'), prev.get('tile_mode')))
+            print('  стало: offset=%s донор_md5=%s water=%s cliffs=%s tile_mode=%s' % (
+                params['offset'], params['donor_md5'][:8], params['water'],
+                params['cliffs'], params['tile_mode']))
+            print('  старая зона переноса остаётся в приёмнике (наложение возможно)')
+    # 26.10 v5: центр-коррекция: dx = МИРОВОЙ сдвиг; клеточный tx учитывает
+    # РАЗНЫЕ точки отсчёта карт (center=лево-нижний угол w3e):
+    # мир приёмника: cx_T + (d + tx)*128 = мир донора + dx = cx_S + d*128 + dx
+    # → tx = (dx + cx_S − cx_T) / 128. При равных центрах = старое dx/128.
+    tx = round((dx + (s['cx'] - t['cx'])) / 128.0)
+    ty = round((dy + (s['cy'] - t['cy'])) / 128.0)
     if abs(dx - tx * 128) > 1 or abs(dy - ty * 128) > 1:
         print('geometry: offset не кратен 128 (тайлу) — сдвиг выровнен на сетку')
-    merged = shifted_tiles(s, t, tx, ty)
+    # 26.10: tile_mode (юзер: три режима по ситуации): keep|force|off.
+    # tmap = переадресация текстур по ИМЕНАМ тайлсетов (индексы списков различаются).
+    if s['gt'] != t['gt'] or s['ct'] != t['ct']:
+        _tmap, _new_gt = terrain_tile_map(s['gt'], t['gt'],
+                                          cfg_w3e.get('tile_map'),
+                                          cfg_w3e.get('extend_tiles'),
+                                          tw)
+        cfg_w3e['_tmap'] = _tmap
+        # 26.10: список приёмника расширен — заголовок переписывается,
+        # клеточная сетка не двигается (дописка меняет длину gt, всё после — сдвиг)
+        if _new_gt != t['gt']:
+            head_new = rebuild_w3e_head(t, _new_gt)
+            t['head'] = head_new
+            t['gt'] = _new_gt
+            t['ng'] = len(_new_gt) // 4
+            print('landscape: тайлсеты приёмника расширены до %d' % t['ng'])
+        print('landscape: тайлсеты различаются — переадресация по именам '
+              '(tile_mode = %s)' % cfg_w3e.get('tile_mode', 'keep'))
+    merged = shifted_tiles(s, t, tx, ty, cfg_w3e)
     if merged == t['tiles']:
         print('landscape: перекрытие совпадает или пусто — w3e без изменений')
         return None
@@ -195,9 +406,14 @@ def place_w3e(src_map, tgt_map, dx, dy, dry, cfg_w3e):
     if dry:
         print('(dry-run: w3e не записан)')
     else:
-        out = t['head'] + t['cx'] + t['cy'] + merged
+        # 26.10: 'head' нового parse_w3e УЖЕ содержит центр (d[:o], o после cx/cy)
+        out = t['head'] + merged
         io.open(tw, 'wb').write(out)
-        print('w3e записан, размер', len(out), 'байт (было', len(t['head']) + 8 + len(t['tiles']), ')')
+        # 26.10 v3: «было» честно: по факту только дельта merged и заголовка нет
+        print('w3e записан, размер', len(out), 'байт')
+        if cfgp:
+            self_sha = _file_md5(tw)
+            w3e_applied_log(cfgp, action='write', params=params, sha=self_sha)
     return merged_h
 
 def main():
@@ -241,11 +457,28 @@ def main():
     # включается в GUI/конфиге (geometry.w3e.enabled). Если клетки заменены,
     # пересчёт z у декора/юнитов идёт уже по merged-рельефу (высоты донора
     # в зоне переноса).
-    cfg_w3e = geo.get('w3e', {})
+    # 26.10 v3: КОПИЯ (place_w3e мутирует cfg_w3e['_tmap']) — без копии '_tmap'
+    # просачивается в transfer_config.json при сохранении конфига в GUI
+    cfg_w3e = dict(geo.get('w3e', {}))
     if cfg_w3e.get('enabled'):
-        mh = place_w3e(src_map, tgt_map, dx, dy, dry, cfg_w3e)
+        mh = place_w3e(src_map, tgt_map, dx, dy, dry, cfg_w3e, cfgp)
         if mh:
             heights = mh
+    # 26.10 v4: границы поля карты приёмника из w3e (center = лево-нижний угол,
+    # поле = center..center+Mx*128), универсально; fallback — LoW-размер
+    try:
+        _tw = None
+        _tw = parse_w3e(os.path.join(tgt_map, 'war3map.w3e'))
+        WX0, WY0 = _tw['cx'], _tw['cy']
+        WX1 = WX0 + _tw['Mx'] * 128.0
+        WY1 = WY0 + _tw['My'] * 128.0
+        _tgt_cx, _tgt_cy = WX0, WY0
+        print('geometry: поле приёмника: X [%.0f..%.0f], Y [%.0f..%.0f]'
+              % (WX0, WX1, WY0, WY1))
+    except Exception:
+        WX0, WX1, WY0, WY1 = -16384.0, 16384.0, -12288.0, 12288.0
+        _tgt_cx, _tgt_cy = None, None
+        print('geometry: w3e приёмника недоступен — границы LoW по умолчанию')
     # 22.10: разделение декора и юнитов. Секция отсутствует/частичная = True:
     # старые конфиги работают по-прежнему (переносятся оба типа)
     types = geo.get('types', {})
@@ -280,7 +513,7 @@ def main():
             for r in s_recs:
                 nid = mp.get('doodad:' + r['id']) or mp.get('destructable:' + r['id']) or r['id']
                 nx, ny = r['x'] + dx, r['y'] + dy
-                if not (-16384 <= nx <= 16384) or not (-12288 <= ny <= 12288):
+                if not (WX0 <= nx <= WX1) or not (WY0 <= ny <= WY1):
                     skipped += 1
                     continue
                 key = (nid, round(nx, 1), round(ny, 1))
@@ -288,7 +521,7 @@ def main():
                     dup += 1
                     continue
                 max_num += 1
-                nz = terrain_z(heights, Mx, My, nx, ny) if recount_z else r['z']
+                nz = terrain_z(heights, Mx, My, nx, ny, _tgt_cx, _tgt_cy) if recount_z else r['z']
                 raw = bytearray(r['raw'])
                 struct.pack_into('<f', raw, 16, nz)  # z на +16
                 new_recs.append({'raw': bytes(raw), 'new_id': nid, 'x': nx, 'y': ny, 'num': max_num})
@@ -336,7 +569,7 @@ def main():
                 continue
             x, y, z = struct.unpack('<3f', bytes(rec[8:20]))
             nx, ny = x + dx, y + dy
-            if not (-16384 <= nx <= 16384) or not (-12288 <= ny <= 12288):
+            if not (WX0 <= nx <= WX1) or not (WY0 <= ny <= WY1):
                 skipped_u += 1
                 continue
             nid = mp.get('unit:' + uid) or uid
@@ -348,7 +581,7 @@ def main():
             struct.pack_into('<f', rec, 8, nx)
             struct.pack_into('<f', rec, 12, ny)
             if recount_z:
-                struct.pack_into('<f', rec, 16, terrain_z(heights, Mx, My, nx, ny))
+                struct.pack_into('<f', rec, 16, terrain_z(heights, Mx, My, nx, ny, _tgt_cx, _tgt_cy))
             new_units += rec
             u_keys.add(key)   # повтор в доноре = одна вставка
             added_u += 1

@@ -90,7 +90,9 @@ DEFAULT_CFG = {
     'source': '',
     'target': '',
     'name': '',
-    'tables': ['unit', 'ability', 'buff', 'item', 'upgrade'],
+    # 26.10 (поручение юзера): doodad/destructable в таблицах по умолчанию —
+    # декор донора мапится и переносится на любой паре без ручной правки
+    'tables': ['unit', 'ability', 'buff', 'item', 'upgrade', 'doodad', 'destructable'],
     # 25.10: legacy = старый stage_tables.py (эталон, по умолчанию),
     # fast = отдельный экспериментальный stage_tables_fast.py.
     'tables_engine': 'legacy',
@@ -775,8 +777,8 @@ class App(ctk.CTk):
                              checkbox_width=18, checkbox_height=18)
         c4.pack(anchor="w")
         Tooltip(c4, "Вставка декора/юнитов в doo приёмника со сдвигом offset.\n"
-                    "Включай только для переноса ландшафта!\n"
-                    "Повторный прогон задвоит декор: защиты нет.")
+                    "Повторный прогон безопасен: дедупликация по (id, x, y)\n"
+                    "(22.10). Рельеф w3e настраивается ниже.")
         self.v_recz = tk.BooleanVar(value=True)
         c4z = ctk.CTkCheckBox(gi1, text="Пересчитывать высоту (z) по рельефу приёмника",
                               variable=self.v_recz, font=FONT_SMALL,
@@ -785,6 +787,8 @@ class App(ctk.CTk):
         Tooltip(c4z, "z берётся из карты приёмника на месте вставки.\n"
                      "Выключи, чтобы сохранить z донора (декор повиснет,\n"
                      "если рельеф различается).")
+        # 26.10: галочка «Рельеф (w3e)» продублирована из карточки ландшафта:
+        # раньше ландшафт жил внутри v_w3e ниже, без собственного заголовка.
         # 22.10: разделение категорий — настраивается независимо
         tr_cat = ctk.CTkFrame(gi1, fg_color="transparent")
         tr_cat.pack(fill="x", pady=(6, 0))
@@ -803,19 +807,82 @@ class App(ctk.CTk):
         c4u.pack(side="left", padx=4)
         Tooltip(c4u, "Юниты донора из war3mapUnits.doo\n"
                      "(стартовые локации sloc пропускаются).")
-        # 22.10: ландшафт (w3e) — по умолчанию выключен (эксперимент)
+        # 26.10: разделитель секции «Рельеф» — визуально отделяет w3e-настройки
+        # 26.10: CTkSeparator в CTk 6.0 нет — тонкий CTkFrame
+        ctk.CTkFrame(gi1, height=1, fg_color=("gray80", "gray35")).pack(fill="x", pady=(8, 4))
+        ctk.CTkLabel(gi1, text="Рельеф (war3map.w3e):", font=("Segoe UI", 12, "bold"),
+                     anchor="w").pack(anchor="w", pady=(0, 2))
+        # 22.10/26.10: ландшафт (w3e); тултип обновлён под tile_mode
         self.v_w3e = tk.BooleanVar(value=False)
-        c4w = ctk.CTkCheckBox(gi1, text="Ландшафт (w3e): замена клеток перекрытия донором",
+        c4w = ctk.CTkCheckBox(gi1, text="Переносить рельеф: клетки перекрытия заменяются донором",
                               variable=self.v_w3e, font=FONT_SMALL,
                               checkbox_width=18, checkbox_height=18)
         c4w.pack(anchor="w", pady=(4, 0))
         Tooltip(c4w, "Клетки рельефа приёмника, попадающие в перекрытие "
                      "с донором (со сдвигом offset), заменяются клетками донора.\n"
                      "За границей донора рельеф приёмника остаётся.\n"
-                     "Предохранитель: при разных тайлсетах этап откажется "
-                     "(принудительно geometry.w3e.force = true).\n"
-                     "Всегда начинай с Dry-run! Повтор безопасен (замена "
-                     "идемпотентна).")
+                     "Текстуры при разных тайлсетах: режим ниже (keep/force/off).\n"
+                     "Всегда начинай с Dry-run! Повтор безопасен: замена "
+                     "идемпотентна, журнал geometry_applied.json предупредит "
+                     "о смене параметров (наложение).")
+        # 26.10: категорийные галочки ландшафта (вода/клифы/текстуры) —
+        # каждая категория клеток может остаться от приёмника.
+        # По умолчанию все True = «переносить всё» (согласовано со stage_geometry).
+        self.v_w3e_water = tk.BooleanVar(value=True)
+        self.v_w3e_cliffs = tk.BooleanVar(value=True)
+        self.v_w3e_tex = tk.BooleanVar(value=True)
+        w3fr = ctk.CTkFrame(gi1, fg_color="transparent")
+        w3fr.pack(anchor="w", padx=(24, 0), pady=(2, 0))
+        c4ww = ctk.CTkCheckBox(w3fr, text="Вода", variable=self.v_w3e_water,
+                               font=FONT_SMALL, checkbox_width=18, checkbox_height=18,
+                               width=110)
+        c4ww.pack(side="left", padx=(0, 8))
+        Tooltip(c4ww, "Переносить воду донора (уровень воды и водные флаги клеток).\n"
+                      "Выключено: в зоне переноса остаётся вода приёмника.")
+        c4wc = ctk.CTkCheckBox(w3fr, text="Клифы", variable=self.v_w3e_cliffs,
+                               font=FONT_SMALL, checkbox_width=18, checkbox_height=18,
+                               width=110)
+        c4wc.pack(side="left", padx=(0, 8))
+        Tooltip(c4wc, "Переносить клифы донора.\n"
+                      "Выключено: в зоне переноса клифы остаются приёмниковые\n"
+                      "(стык границы донора и приёмника остаётся ровным).")
+        c4wt = ctk.CTkCheckBox(w3fr, text="Текстуры", variable=self.v_w3e_tex,
+                               font=FONT_SMALL, checkbox_width=18, checkbox_height=18,
+                               width=130)
+        c4wt.pack(side="left")
+        Tooltip(c4wt, "Переносить ground-текстуры и вариации донора.\n"
+                      "Выключено: клетки донора несут высоту, текстуры остаются\n"
+                      "приёмниковые. Примечание: текстура и высота в клетке\n"
+                      "соседствуют — при выключенных текстурах возможны\n"
+                      "переходы «текстура приёмника на высоте донора».")
+        # 26.10: режим текстур (tile_mode) при РАЗНЫХ тайлсетах донора/приёмника.
+        # ВКЛ по умолчанию: галочка Текстуры уже даёт «переносить»; а вот КАК —
+        # этот селект. Варианты согласованы со stage_geometry (shifted_tiles).
+        self.v_w3e_tmode = tk.StringVar(value='keep')
+        tmfr = ctk.CTkFrame(gi1, fg_color="transparent")
+        tmfr.pack(anchor="w", padx=(24, 0), pady=(2, 0))
+        ctk.CTkLabel(tmfr, text="Режим текстур при разных тайлсетах:",
+                     font=FONT_SMALL).pack(side="left")
+        c4tm = ctk.CTkOptionMenu(tmfr, width=290, font=FONT_SMALL,
+                                 variable=self.v_w3e_tmode,
+                                 values=['keep', 'force', 'off'])
+        c4tm.pack(side="left", padx=(8, 0))
+        Tooltip(c4tm, "keep — общие текстуры переадресуются по именам,\n"
+                      "клетки с чужими текстурами пропускаются (рельеф\n"
+                      "приёмника остаётся; безопасно, отчёт в журнале).\n"
+                      "force — байты копируются как есть: индексы чужих\n"
+                      "текстур покажут неверную графику (визуальные глюки).\n"
+                      "off — текстуры приёмниковые, высоты/вода/клифы донора.")
+        # 26.10: extend_tiles — дописка недостающих СТАНДАРТНЫХ тайлсетов
+        # в конец списка приёмника (лимит 16, патч 1.26a). Имена через запятую.
+        self.e_w3e_extend = ctk.CTkEntry(gi1, width=320, height=28, font=FONT_MONO)
+        self.e_w3e_extend.pack(anchor="w", padx=(24, 0), pady=(2, 0))
+        self.e_w3e_extend.insert(0, '')
+        Tooltip(self.e_w3e_extend, "Дописать тайлсеты донора в список приёмника\n"
+                    "(стандартные имена патча, разделитель — запятая).\n"
+                    "Лимит WC3: 16 тайлсетов. Дописка в КОНЕЦ списка:\n"
+                    "конфликтов индексов нет. Пример: Yhdg, Ywmb.\n"
+                    "Пусто = без расширения (непарные текстуры пропускаются).")
         gfr = ctk.CTkFrame(gi1, fg_color="transparent")
         gfr.pack(fill="x", pady=(6, 0))
         ctk.CTkLabel(gfr, text="Сдвиг координат offset:", font=FONT_SMALL).pack(side="left")
@@ -845,8 +912,11 @@ class App(ctk.CTk):
         Tooltip(self.b_geom_dry, "Прогон этапа geometry БЕЗ записи:\n"
                                  "смотри журнал, что и куда встанет.")
         Tooltip(self.b_geom, "Боевой прогон этапа geometry: декор и юниты\n"
-                             "в приёмник со сдвигом offset.\n"
-                             "Повторный прогон задвоит вставки.")
+                             "в приёмник со сдвигом offset. Рельеф w3e\n"
+                             "записывается, если «Ландшафт» включён.\n"
+                             "Повтор безопасен: дедупликация декора/юнитов\n"
+                             "(22.10), замена клеток идемпотентна (26.10),\n"
+                             "журнал geometry_applied.json предупредит о наслоении.")
         ctk.CTkLabel(gi2g, text="Приёмник берётся из поля «Приёмник» на вкладке\n"
                                 "Перенос, состояние этапа видно в Журнале и в\n"
                                 "прогрессе этапов.", font=FONT_SMALL,
@@ -2010,9 +2080,32 @@ class App(ctk.CTk):
                                         'units': self.v_units.get()}
         # 22.10: ландшафт (w3e); force в конфиге вручную (предохранитель)
         if self.v_w3e.get():
-            cfg['geometry']['w3e'] = {'enabled': True,
-                                      'force': bool(self.cfg.get('geometry', {})
-                                                    .get('w3e', {}).get('force', False))}
+            # 26.10: категорийные галочки (вода/клифы/текстуры) — конфиг↔UI вместе;
+            # force сохраняется из конфига (предохранитель, правится вручную)
+            _w3e_old = self.cfg.get('geometry', {}).get('w3e', {})
+            _w3e = {'enabled': True,
+                    'force': bool(_w3e_old.get('force', False))}
+            _wm, _wc = self.v_w3e_water.get(), self.v_w3e_cliffs.get()
+            _wt, _tm = self.v_w3e_tex.get(), self.v_w3e_tmode.get()
+            if _tm != 'keep':
+                _w3e['tile_mode'] = _tm
+            if _tm == 'off':
+                _w3e['textures'] = False
+            elif not _wt:
+                # 26.10: галочка «Текстуры» снята = режим off (сообщение в журнал этапа)
+                _w3e['textures'] = False
+                _w3e['tile_mode'] = 'off'
+            if _wm and _wc:
+                pass  # оба True = ключи категорий не пишем («переносить всё»)
+            else:
+                _w3e['water'] = _wm
+                _w3e['cliffs'] = _wc
+            # 26.10: extend_tiles — дописка тайлсетов (имена через запятую)
+            _ext = [t.strip() for t in (self.e_w3e_extend.get() or '').split(',') if t.strip()]
+            if _ext:
+                _w3e['extend_tiles'] = _ext
+                _w3e['textures'] = _wt
+            cfg['geometry']['w3e'] = _w3e
         else:
             cfg['geometry'].pop('w3e', None)
         cfg['testspawn']['enabled'] = self.v_ts.get()
@@ -2205,6 +2298,19 @@ class App(ctk.CTk):
         self.v_units.set(bool(_gt.get('units', True)))
         # 22.10: ландшафт w3e — восстановление (нет секции = выкл)
         self.v_w3e.set(bool(self.cfg.get('geometry', {}).get('w3e', {}).get('enabled', False)))
+        # 26.10: категорийные галочки ландшафта (нет ключа = True «переносить всё»)
+        _w3e_cfg = self.cfg.get('geometry', {}).get('w3e', {})
+        self.v_w3e_water.set(bool(_w3e_cfg.get('water', True)))
+        self.v_w3e_cliffs.set(bool(_w3e_cfg.get('cliffs', True)))
+        self.v_w3e_tex.set(bool(_w3e_cfg.get('textures', True)))
+        # 26.10: tile_mode — восстановление (нет ключа = keep)
+        _tm = _w3e_cfg.get('tile_mode', 'keep')
+        if _tm not in ('keep', 'force', 'off'):
+            _tm = 'keep'
+        self.v_w3e_tmode.set(_tm)
+        # 26.10: extend_tiles — восстановление
+        self.e_w3e_extend.delete(0, 'end')
+        self.e_w3e_extend.insert(0, ', '.join(_w3e_cfg.get('extend_tiles', [])))
         self.v_ts.set(self.cfg.get('testspawn', {}).get('enabled', False))
         self.e_ts.delete(0, 'end'); self.e_ts.insert(0, ', '.join(self.cfg.get('testspawn', {}).get('heroes', [])))
         # 22.09: точка спавна — восстановление из конфига
