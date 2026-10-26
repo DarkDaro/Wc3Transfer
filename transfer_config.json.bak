@@ -1,14 +1,16 @@
 {
   "_comment": "Конфиг переноса объектов между lni-картами. Заполнить под пару карт, затем: python transfer_run.py --plan",
   "source": "C:/AgentLetta/LG_v_0.9112dev",
-  "target": "C:/AgentLetta/LOWSTOUFSSG",
+  "target": "C:/AgentLetta/LOWSLOWSG1",
   "name": "LOWSLG",
   "tables": [
     "unit",
     "ability",
     "buff",
     "item",
-    "upgrade"
+    "upgrade",
+    "doodad",
+    "destructable"
   ],
   "skip_tables": [
     "w3i",
@@ -47,7 +49,7 @@
   },
   "code": {
     "enabled": true,
-    "folders": "folders",
+    "folders": "flat",
     "trigger_dirs": [],
     "shift_coords": {
       "enabled": false,
@@ -55,11 +57,11 @@
       "dy": 0.0,
       "ufs_range": 4000.0
     },
-    "deploy_to": "BVO",
+    "deploy_to": "LG",
     "include_monolith": true,
     "allow_b": true,
     "header_mode": "append",
-    "func_prefix": "BVO",
+    "func_prefix": "LG",
     "update_catalog": true,
     "null_broken_gguits": true,
     "func_prefix_enabled": true
@@ -67,10 +69,27 @@
   "geometry": {
     "enabled": true,
     "offset": [
-      11392.0,
-      -2080.0
+      -18944.0,
+      8192.0
     ],
-    "recount_z": true
+    "recount_z": true,
+    "w3e": {
+      "enabled": true,
+      "force": false,
+      "water": true,
+      "cliffs": false,
+      "cliff_perimeter": false,
+      "tile_map": {
+        "Cdrd": "Ydrt",
+        "Cdrt": "Ydrt",
+        "Cgrs": "Ygsb",
+        "Clvg": "Alvd",
+        "Cvin": "Avin",
+        "Vrck": "Arck",
+        "Zbks": "Xwmb",
+        "Zvin": "Avin"
+      }
+    }
   },
   "testspawn": {
     "enabled": true,
@@ -129,7 +148,7 @@
   "gui": {
     "autolog": true,
     "log_font": 9,
-    "geometry": "1851x990+26+26",
+    "geometry": "1851x990+15+24",
     "theme": "dark",
     "path_history": {
       "j": [
@@ -137,6 +156,9 @@
         ""
       ],
       "map": [
+        "C:/AgentLetta/LOWSLOWSG1",
+        "C:/AgentLetta/LOWSIKSG",
+        "C:/AgentLetta/LOWSTOUFSSG_PURE",
         "C:/AgentLetta/LOWSTOUFSSG",
         "C:/AgentLetta/BVOLKEK"
       ],
@@ -149,7 +171,7 @@
     "toast": true
   },
   "cleanup": {
-    "last_dir": "C:/AgentLetta/LOWSTOBVO",
+    "last_dir": "C:/AgentLetta/LOWSLOWSG1",
     "exclude_dirs": [],
     "suffix_patterns": [
       "(убрано)",
