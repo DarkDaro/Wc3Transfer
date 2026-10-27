@@ -1,16 +1,14 @@
 {
  "_comment": "Конфиг переноса объектов между lni-картами. Заполнить под пару карт, затем: python transfer_run.py --plan",
  "source": "G:/w3x2lni_enUS_v2.7.2/UFS10",
- "target": "C:/AgentLetta/LOWSUFSU",
+ "target": "C:\\AgentLetta\\LOWSTESTUFSSS",
  "name": "UFS-перенос UFS10 -> LOWSUFSU (27.10)",
  "tables": [
   "unit",
   "ability",
   "buff",
   "item",
-  "upgrade",
-  "doodad",
-  "destructable"
+  "upgrade"
  ],
  "skip_tables": [
   "w3i",
@@ -69,26 +67,26 @@
  "geometry": {
   "enabled": true,
   "offset": [
-   12224.0,
-   4096.0
+   14336.0,
+   512.0
   ],
   "recount_z": true,
   "w3e": {
    "enabled": true,
    "force": false,
    "water": true,
-   "cliffs": false,
+   "cliffs": true,
    "cliff_perimeter": false,
    "tile_map": {
-    "Cdrd": "Ydrt",
-    "Cdrt": "Ydrt",
-    "Cgrs": "Ygsb",
-    "Clvg": "Alvd",
-    "Cvin": "Avin",
-    "Vrck": "Arck",
-    "Zbks": "Xwmb",
-    "Zvin": "Avin"
+    "Adrt": "Ydrt",
+    "Adrd": "Idrt",
+    "Agrs": "Ygsb",
+    "Bdrh": "Ysqd"
    }
+  },
+  "types": {
+   "decor": false,
+   "units": false
   }
  },
  "testspawn": {
@@ -133,17 +131,17 @@
   "auto_expand": true
  },
  "stage_enabled": {
-  "mapping": true,
-  "registry": true,
-  "deps": true,
-  "tables": true,
-  "import": true,
-  "code": true,
+  "mapping": false,
+  "registry": false,
+  "deps": false,
+  "tables": false,
+  "import": false,
+  "code": false,
   "code_cut": false,
   "geometry": true,
-  "testspawn": true,
+  "testspawn": false,
   "verify": true,
-  "globals": true
+  "globals": false
  },
  "gui": {
   "autolog": true,

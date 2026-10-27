@@ -118,7 +118,13 @@ def main():
     for t in cfg['tables']:
         tp = os.path.join(tgt, 'table', t + '.ini')
         secs = parse_sections(tp)
-        miss = [new for k, new in mp.items() if k.startswith(t + ':') and new not in secs]
+        # 28.10: перенос таблиц выключен (geometry-only) — секции маппинга
+        # в приёмнике не обязаны быть (457 ложных ошибок на чистом приёмнике)
+        _se = (cfg.get('stage_enabled') or {})
+        if not _se.get('tables', True):
+            miss = []
+        else:
+            miss = [new for k, new in mp.items() if k.startswith(t + ':') and new not in secs]
         # 22.10: устаревшие записи маппинга дают ложные «нет секций»:
         # в доноре соответствующую секцию давно удалили (чистка), её
         # отсутствие в приёмнике — не ошибка. Фильтр по секциям донора.
@@ -481,7 +487,9 @@ def main():
             if _b.startswith(b'\xef\xbb\xbf'):
                 warns += 1
                 print('ВНИМАНИЕ: %s: BOM в ini (w3x2lni может не принять)' % _t)
-            _s = _b.decode('utf-8', errors='replace')
+            # 27.10: surrogateescape — не-UTF8 байты rawcode это норма, а
+            # литерал U+FFFD значит потерю байта при прошлой перезаписи.
+            _s = _b.decode('utf-8', errors='surrogateescape')
             if '\ufffd' in _s:
                 errs += 1
                 print('БИТЫЕ БАЙТЫ: %s: %d символов U+FFFD' % (_t, _s.count('\ufffd')))
@@ -501,7 +509,43 @@ def main():
             if _n_bad_esc:
                 errs += 1
                 print('ESCAPE: %s: %d file-полей с ОДИНАРНЫМ слешем (w3x2lni упадёт)' % (_t, _n_bad_esc))
+            # 28.10: пустой file="" — редактор падает на вкладке Декорации (кейс Da60)
+            _n_empty = len(re.findall(r'^file\s*=\s*""\s*$', _s, re.M))
+            if _n_empty:
+                errs += 1
+                print('EMPTY_FILE: %s: %d секций с ПУСТЫМ file (редактор упадёт)' % (_t, _n_empty))
         print('декор таблицы: проверено (doodad/destructable: escape, дубли, BOM, U+FFFD)')
+
+    # 28.10: карта-файлы: doo z-кратность + wpm/shd согласованность с сеткой w3e
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import stage_geometry as _sgm
+        _w3e = os.path.join(tgt, 'map', 'war3map.w3e')
+        _doo = os.path.join(tgt, 'map', 'war3map.doo')
+        if os.path.exists(_w3e) and os.path.exists(_doo):
+            import struct as _st
+            _w = _sgm.parse_w3e(_w3e)
+            _Mx, _My = _w['Mx'], _w['My']
+            _recs = _sgm.parse_doo_records(io.open(_doo, 'rb').read())
+            _bad_z = 0
+            for _r in _recs:
+                _z = _st.unpack('<f', _r['raw'][16:20])[0]
+                if abs(_z / 2.0 - round(_z / 2.0)) > 0.06:
+                    _bad_z += 1
+            if _bad_z:
+                # 28.10: z-кратность — НЕ инвариант: у родных карт юзера 61%
+                # декора с некратным z (LOWSTESTUFSSS: 3459/5631) — предупреждение
+                print('DOO_Z: %d записей z НЕ кратен 2.0 (родная норма юзера)' % _bad_z)
+            for _fn, _exp in (('war3map.wpm', 16 + (_Mx - 1) * 4 * (_My - 1) * 4),
+                              ('war3map.shd', (_Mx - 1) * 4 * (_My - 1) * 4)):
+                _fp = os.path.join(tgt, 'map', _fn)
+                if os.path.exists(_fp) and os.path.getsize(_fp) != _exp:
+                    errs += 1
+                    print('SIZE: %s = %d, ожидание %d (сетка %dx%d)' % (
+                        _fn, os.path.getsize(_fp), _exp, _Mx, _My))
+            print('карта-файлы: doo z некратных %d, wpm/shd сверены' % _bad_z)
+    except Exception as _e:
+        print('карта-файлы: проверка пропущена (%s)' % _e)
 
 
     # JASS-баланс war3map.j (27.10)

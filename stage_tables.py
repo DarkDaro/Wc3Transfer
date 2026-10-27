@@ -13,7 +13,7 @@ def parse_sections_raw(path):
     out = {}
     if not os.path.exists(path):
         return out, []
-    s = io.open(path, 'rb').read().decode('utf-8', errors='replace')
+    s = io.open(path, 'rb').read().decode('utf-8', errors='surrogateescape')
     cur = None
     in_block = False
     # 19.09: [=[ ]=] — блоки текста: строки [xxx] внутри — НЕ секции
@@ -297,11 +297,11 @@ def main():
                 print('%s: перенеслось бы %d секций (dry-run)' % (t, len(blocks)))
         elif blocks:
             # дописать в хвост приёмника
-            cur = io.open(tp, 'rb').read().decode('utf-8', errors='replace')
+            cur = io.open(tp, 'rb').read().decode('utf-8', errors='surrogateescape')
             add = ''.join(blocks)
             if not cur.endswith(chr(10)):
                 add = chr(10) + add
-            io.open(tp, 'wb').write((cur + add).encode('utf-8'))
+            io.open(tp, 'wb').write((cur + add).encode('utf-8', errors='surrogateescape'))
             print('%s: перенесено %d секций' % (t, len(blocks)))
         elif not to_move:
             print('%s: нечего переносить' % t)
@@ -314,7 +314,7 @@ def main():
         # повторный update пропускается (ключ tables_upd_key.json) —
         # ~6 минут регулярного цикла не тратятся зря.
         if cfg.get('tables_update_existing') and not update_skip:
-            upd_text = io.open(tp, 'rb').read().decode('utf-8', errors='replace')
+            upd_text = io.open(tp, 'rb').read().decode('utf-8', errors='surrogateescape')
             n_sec = n_fld = 0
             for old in order:
                 key = t + ':' + old
@@ -332,7 +332,7 @@ def main():
                     n_fld += nf
             if n_fld:
                 if not dry:
-                    io.open(tp, 'wb').write(upd_text.encode('utf-8'))
+                    io.open(tp, 'wb').write(upd_text.encode('utf-8', errors='surrogateescape'))
                 print('%s: обновлено существующих секций: %d, полей: %d%s'
                       % (t, n_sec, n_fld, ' (dry-run)' if dry else ''))
                 updated_secs += n_sec
@@ -345,7 +345,7 @@ def main():
             if kt == t:
                 repl[sid] = v
         if repl:
-            text = io.open(tp, 'rb').read().decode('utf-8', errors='replace')
+            text = io.open(tp, 'rb').read().decode('utf-8', errors='surrogateescape')
             n_std = 0
             for sid, fields in sorted(repl.items()):
                 # 21.10: пути переименованных ассетов подставляем и в
@@ -362,7 +362,7 @@ def main():
                 else:
                     print('  replace_std: секции %s нет в приёмнике — пропуск' % sid)
             if n_std and not dry:
-                io.open(tp, 'wb').write(text.encode('utf-8'))
+                io.open(tp, 'wb').write(text.encode('utf-8', errors='surrogateescape'))
             if n_std:
                 print('%s: replace_std применено полей: %d%s'
                       % (t, n_std, ' (dry-run)' if dry else ''))

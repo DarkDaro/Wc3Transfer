@@ -74,7 +74,7 @@ def parse_sections_raw(path):
     if not os.path.exists(path):
         return {}, []
     return parse_sections_text(
-        io.open(path, 'rb').read().decode('utf-8', errors='replace'))
+        io.open(path, 'rb').read().decode('utf-8', errors='surrogateescape'))
 
 def field(body_lines, key):
     for l in body_lines:
@@ -310,7 +310,7 @@ def main():
     def read_text(p):
         if p not in _txt:
             raw = read_bytes(p)
-            _txt[p] = None if raw is None else raw.decode('utf-8', errors='replace')
+            _txt[p] = None if raw is None else raw.decode('utf-8', errors='surrogateescape')
         return _txt[p]
     def sections(p):
         if p not in _secs:
@@ -502,7 +502,7 @@ def main():
         # 25.10: одна запись на таблицу вместо трёх; запись атомарная,
         # чтобы сбой не оставил половину ini
         if written and not dry and out_text != ttext:
-            write_bytes_atomic(tp, out_text.encode('utf-8'))
+            write_bytes_atomic(tp, out_text.encode('utf-8', errors='surrogateescape'))
 
         if blocks:
             ids = [b.split(']')[0][1:] for b in blocks[:12]]

@@ -198,7 +198,7 @@ def main():
     if (copied or renamed) and not dry:
         imp_p = os.path.join(tgt, 'table', 'imp.ini')
         if os.path.exists(imp_p):
-            cur = io.open(imp_p, 'rb').read().decode('utf-8', errors='replace')
+            cur = io.open(imp_p, 'rb').read().decode('utf-8', errors='surrogateescape')
             added = 0
             add_lines = []
             for a in assets:
@@ -227,7 +227,7 @@ def main():
                     print('imp.ini: не найден закрывающий } — записи не добавлены')
                 else:
                     cur = cur[:idx] + chr(10).join(add_lines) + chr(10) + cur[idx:]
-                    io.open(imp_p, 'wb').write(cur.encode('utf-8'))
+                    io.open(imp_p, 'wb').write(cur.encode('utf-8', errors='surrogateescape'))
                     print('imp.ini: добавлено %d записей' % added)
 
     mdl_autocopy(cfg, tgt)
