@@ -636,6 +636,19 @@ def main():
                     valid_ids.update(re.findall(r'^\[([A-Za-z0-9_-]{1,7})\]', _s, re.M))
             except Exception:
                 pass
+            # 28.10: стандартные декорации и разрушаемые из prebuilt тоже
+            # валидны. Без них фильтр срезал 872 записи со стандартными ID
+            # (деревья ATtr, кусты AObd), которых нет в table приёмника.
+            _pb = (cfg.get('mapping') or {}).get('prebuilt_dir') or ''
+            for _d in (_pb, os.path.join(os.path.dirname(_pb), 'Melee')):
+                if not _d or not os.path.isdir(_d):
+                    continue
+                for _t in ('doodad', 'destructable'):
+                    _fp = os.path.join(_d, _t + '.ini')
+                    if not os.path.exists(_fp):
+                        continue
+                    _s = io.open(_fp, encoding='utf-8', errors='replace').read()
+                    valid_ids.update(re.findall(r'^\[([A-Za-z0-9_-]{1,7})\]', _s, re.M))
             for r in s_recs:
                 nid = mp.get('doodad:' + r['id']) or mp.get('destructable:' + r['id']) or r['id']
                 # 26.10: skip если nid не валиден

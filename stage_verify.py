@@ -321,12 +321,24 @@ def main():
             if not re.match(r'^[A-Za-z][A-Za-z0-9]{3}$', sid):
                 print('УРОДЛИВЫЙ ID %s: [%s] (не ASCII 4 — родной юзера, w3x2lni пропускает)' % (t, sid))
                 warns += 1
-        # 6c: _parent существует (в ini ИЛИ в prebuilt — стандарт)
+        # 6c: _parent должен быть СТАНДАРТНЫМ объектом своего типа.
+        # 28.10: frontend_updatelni.lua:9 берёт data[obj._parent] из
+        # load_slk, то есть из стандартной базы игры. Кастомный родитель
+        # даёт nil и роняет сборку «temp nil» (LOWSLOWSG1: 114 таких
+        # секций, не собиралась; LOWSTESTUFSSS: 0, собирается).
+        # doodad/destructable не проверяем строго: у них нет has_level,
+        # updatelni их пропускает.
         bodies = parse_bodies(tp)
         pb_t = pb.get(t, set())
+        _strict = t in ('unit', 'ability', 'buff', 'item', 'upgrade')
         for sid, lines in bodies.items():
             par = field(lines, '_parent')
-            if par and par not in bodies and par not in pb_t:
+            if not par or par in pb_t:
+                continue
+            if _strict:
+                print('КАСТОМНЫЙ _PARENT %s:%s -> %s (нет в стандарте, сборка упадёт)' % (t, sid, par))
+                errs += 1
+            elif par not in bodies:
                 print('БИТЫЙ _PARENT %s:%s -> %s (нет секции)' % (t, sid, par))
                 errs += 1
         # 6d: циклы _parent (A->B->A; self-parent A->A — норма lni)

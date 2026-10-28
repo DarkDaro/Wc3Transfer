@@ -70,7 +70,7 @@
    14336.0,
    512.0
   ],
-  "recount_z": true,
+  "recount_z": false,
   "w3e": {
    "enabled": true,
    "force": false,
@@ -85,7 +85,7 @@
    }
   },
   "types": {
-   "decor": false,
+   "decor": true,
    "units": false
   }
  },
