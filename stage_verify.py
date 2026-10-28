@@ -86,6 +86,19 @@ def main():
         print('маппинг не используется (--no-map): проверяю только приёмник')
     else:
         mp = json.load(io.open(mp_p, 'rb'))
+    # 28.10: грабли маппинга — предупреждение, если маппинг от другой пары
+    _pp = os.path.join(here, 'mapping_pair.json')
+    if os.path.exists(_pp):
+        try:
+            _old = json.load(io.open(_pp, encoding='utf-8'))
+        except Exception:
+            _old = None
+        if isinstance(_old, list) and len(_old) == 2:
+            _norm = lambda p: str(p).replace(chr(92), '/').lower()
+            if (_norm(_old[0]), _norm(_old[1])) != (_norm(cfg.get('source', '')), _norm(cfg.get('target', ''))):
+                print('ВНИМАНИЕ: transfer_mapping от пары %s -> %s (конфиг: %s -> %s)'
+                      % (_old[0], _old[1], cfg.get('source'), cfg.get('target')))
+                print('  при смене карт пересоздай маппинг: --remap')
     # 26.10: _mapping_ref для различения наших/родных битых ссылок (verify soft)
     # mp: {'unit:Hmkg': 'H100', ...} и обратные значения; родные объекты отсутствуют.
     _mapping_ref = dict(mp)

@@ -358,6 +358,29 @@ def main():
         base = STAGES
     stages = [s for s in base if stage_enabled(cfg, s)]
 
+    # 28.10: грабли маппинга — при смене пары карт старый transfer_mapping
+    # применялся к новому приёмнику (531 чужая секция, 457 ложных ошибок
+    # verify). Пара пишется в mapping_pair.json (stage_mapping): не совпала
+    # с конфигом — СТОП, маппинг надо пересоздать (--remap).
+    if [s for s in stages if s in ('deps', 'mapping', 'tables', 'code', 'globals', 'code_cut')]:
+        _pp = os.path.join(cfg_dir(), 'mapping_pair.json')
+        if os.path.exists(_pp):
+            try:
+                _old = json.load(io.open(_pp, encoding='utf-8'))
+            except Exception:
+                _old = None
+            if isinstance(_old, list) and len(_old) == 2:
+                _norm = lambda p: str(p).replace(chr(92), '/').lower()
+                if (_norm(_old[0]), _norm(_old[1])) != (_norm(cfg['source']), _norm(cfg['target'])):
+                    print('ГРАБЛИ МАППИНГА: transfer_mapping от ДРУГОЙ пары карт:')
+                    print('  маппинг: %s -> %s' % (_old[0], _old[1]))
+                    print('  конфиг:  %s -> %s' % (cfg['source'], cfg['target']))
+                    print('СТОП: при смене донора/приёмника пересоздай маппинг (--remap)')
+                    sys.exit(1)
+        elif 'mapping' not in stages:
+            print('ВНИМАНИЕ: mapping_pair.json нет, этап mapping выключен —')
+            print('  transfer_mapping.json может быть от другой пары (--remap)')
+
     if args.status:
         print('Пара:', st.get('pair', '?'))
         print('Пройдено этапов:', st.get('completed', []))
