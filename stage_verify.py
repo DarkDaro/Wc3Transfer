@@ -551,7 +551,14 @@ def main():
             import struct as _st
             _w = _sgm.parse_w3e(_w3e)
             _Mx, _My = _w['Mx'], _w['My']
-            _recs = _sgm.parse_doo_records(io.open(_doo, 'rb').read())
+            _recs, _tail = _sgm.parse_doo(io.open(_doo, 'rb').read())
+            # 29.10: хвост doo = 8 байт секции спец-декораций (Cliff/Terrain):
+            # int формат + int количество. Без хвоста редактор 1.26 читает за
+            # концом файла мусорное количество и падает в CliffDoodad
+            # ("Недостаточно ресурсов памяти").
+            if len(_tail) != 8:
+                errs += 1
+                print('DOO_TAIL: нет секции спец-декораций (хвост %d байт, нужно 8)' % len(_tail))
             _bad_z = 0
             for _r in _recs:
                 _z = _st.unpack('<f', _r['raw'][16:20])[0]

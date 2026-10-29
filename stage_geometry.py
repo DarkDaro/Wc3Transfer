@@ -8,7 +8,11 @@
 # Dry-run: только отчёт, файлы не пишутся.
 import io, os, sys, json, struct, re, math
 
-def parse_doo_records(d):
+def parse_doo(d):
+    """Записи doo + хвост. Хвост = 8 байт секции спец-декораций
+    (Cliff/Terrain): int формат (0) + int количество. Если хвост потерять,
+    редактор 1.26 читает за концом файла мусорное количество и падает
+    в CliffDoodad с нехваткой памяти. 29.10: проверено на краш-логе."""
     cnt = int.from_bytes(d[12:16], 'little')
     off = 16
     recs = []
@@ -30,11 +34,14 @@ def parse_doo_records(d):
         num = int.from_bytes(d[off:off+4], 'little', signed=True)
         off += 4
         recs.append({'raw': d[start:off], 'id': did, 'x': x, 'y': y, 'z': z, 'num': num})
-    tail = len(d) - off
-    assert tail in (0, 8), 'doo хвост %d байт' % tail
-    return recs
+    tail = d[off:]
+    assert len(tail) in (0, 8), 'doo хвост %d байт' % len(tail)
+    return recs, tail
 
-def write_doo(recs, out_path):
+def parse_doo_records(d):
+    return parse_doo(d)[0]
+
+def write_doo(recs, out_path, tail=None):
     out = io.BytesIO()
     out.write(b'W3do')
     out.write(struct.pack('<i', 8))
@@ -48,6 +55,8 @@ def write_doo(recs, out_path):
             struct.pack_into('<f', raw, 12, r['y'])
             struct.pack_into('<i', raw, len(raw)-4, r['num'])
         out.write(raw)
+    # хвост обязателен: пустая секция спец-декораций
+    out.write(tail if tail else b'\x00' * 8)
     io.open(out_path, 'wb').write(out.getvalue())
 
 def read_w3e_heights(path):
@@ -640,6 +649,11 @@ def main():
             # валидны. Без них фильтр срезал 872 записи со стандартными ID
             # (деревья ATtr, кусты AObd), которых нет в table приёмника.
             _pb = (cfg.get('mapping') or {}).get('prebuilt_dir') or ''
+            # 28.10: oncliffs=1 = декор, который редактор цепляет к клифу
+            # (класс CliffDoodad). Когда тайлсеты клифов донора и приёмника
+            # разные, такие записи роняют загрузку — их можно отключать
+            # ключом geometry.types.decor_oncliffs = false.
+            cliff_ids = set()
             for _d in (_pb, os.path.join(os.path.dirname(_pb), 'Melee')):
                 if not _d or not os.path.isdir(_d):
                     continue
@@ -649,10 +663,19 @@ def main():
                         continue
                     _s = io.open(_fp, encoding='utf-8', errors='replace').read()
                     valid_ids.update(re.findall(r'^\[([A-Za-z0-9_-]{1,7})\]', _s, re.M))
+                    for _m in re.finditer(r'^\[([A-Za-z0-9_-]{1,7})\]\s*$(.*?)(?=^\[|\Z)', _s, re.M | re.S):
+                        if re.search(r'^oncliffs\s*=\s*1', _m.group(2), re.M):
+                            cliff_ids.add(_m.group(1))
+            allow_oncliffs = bool(types.get('decor_oncliffs', True))
             for r in s_recs:
                 nid = mp.get('doodad:' + r['id']) or mp.get('destructable:' + r['id']) or r['id']
                 # 26.10: skip если nid не валиден
                 if valid_ids and nid not in valid_ids:
+                    skipped += 1
+                    continue
+                # 28.10: клиф-декор (oncliffs=1) при разных тайлсетах клифов
+                # вешает загрузку редактора (CliffDoodad, см. журнал краша)
+                if not allow_oncliffs and nid in cliff_ids:
                     skipped += 1
                     continue
                 nx, ny = r['x'] + dx, r['y'] + dy
@@ -683,6 +706,10 @@ def main():
             if dry:
                 print('(dry-run: doo не записан)')
             else:
+                s_tail = parse_doo(s_doo)[1]
+                if s_tail and int.from_bytes(s_tail[4:8], 'little'):
+                    print('doo ВНИМАНИЕ: у донора %d спец-декораций (Cliff/Terrain) — хвост не переносится'
+                          % int.from_bytes(s_tail[4:8], 'little'))
                 write_doo(new_recs, os.path.join(tgt_map, 'war3map.doo'))
 
     # ===== units (юниты, war3mapUnits.doo) =====

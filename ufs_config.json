@@ -86,6 +86,7 @@
   },
   "types": {
    "decor": true,
+   "decor_oncliffs": true,
    "units": false
   }
  },
