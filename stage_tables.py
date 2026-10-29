@@ -121,7 +121,8 @@ def prepare_fields(lines, table, mp, ref_map, renames):
         _pv = fields['_parent']
         _q = _pv.startswith('"')
         _pk = _pv.strip('"')
-        _pn = mp.get(table + ':' + _pk, _pk)
+        # 29.10: стандартный parent не трогаем (updatelni: data[parent] из slk)
+        _pn = _pk if _pk in pb.get(table, ()) else mp.get(table + ':' + _pk, _pk)
         fields['_parent'] = '"%s"' % _pn if _q else _pn
     keys = list(fields)
     pseudo = ['%s = %s' % (k, fields[k]) for k in keys]
@@ -213,6 +214,26 @@ def main():
         donor_ids.update(secs2.keys())
     ref_map = {o: n for o, n in ref_map.items() if o in donor_ids}
 
+    # 29.10: стандартные slk-ID (prebuilt). _parent на стандартный ID
+    # НЕ переписывается по маппингу: updatelni при сборке берёт
+    # data[parent] из slk — замапленный ID (rDA0/AH60) там nil =
+    # краш сборки для ability/doodad/upgrade (info.lua max_level).
+    # Наследовать надо от СТАНДАРТА, а не от замапленной копии.
+    import glob as _glob
+    PB = (cfg.get('mapping') or {}).get('prebuilt_dir') or ''
+    if not PB:
+        _c = _glob.glob(os.path.join(os.path.dirname(src), 'data', '*', 'prebuilt', 'Custom'))
+        PB = _c[0] if _c else ''
+    pb = {}
+    if PB and os.path.isdir(PB):
+        for f in os.listdir(PB):
+            if f.endswith('.ini'):
+                try:
+                    s2 = io.open(os.path.join(PB, f), 'rb').read().decode('utf-8', errors='replace')
+                    pb[f[:-4]] = set(re.findall(r'^\[([A-Za-z][A-Za-z0-9]{3})\]', s2, re.M))
+                except Exception:
+                    pass
+
     # 20.10: переименованные при импорте ассеты и поля replace_std
     renames = {}
     deps_p = os.path.join(here, 'deps_result.json')
@@ -287,7 +308,9 @@ def main():
                 m = re.match(r'^(_parent)\s*=\s*"?([0-9A-Za-z]{4})"?', l)
                 if m:
                     par = m.group(2)
-                    npar = mp.get(t + ':' + par, par)  # стандарт не трогаем
+                    # 29.10: стандартный parent (prebuilt) не трогаем —
+                    # замапленный ID не в slk = краш сборки ability/doodad
+                    npar = par if par in pb.get(t, ()) else mp.get(t + ':' + par, par)
                     lines[i] = l[:m.start(2)] + npar + l[m.end(2):]
             lines = replace_refs_in_body(lines, ref_map)
             lines = replace_asset_paths(lines, renames)

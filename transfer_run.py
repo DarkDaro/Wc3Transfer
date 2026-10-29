@@ -362,7 +362,9 @@ def main():
     # применялся к новому приёмнику (531 чужая секция, 457 ложных ошибок
     # verify). Пара пишется в mapping_pair.json (stage_mapping): не совпала
     # с конфигом — СТОП, маппинг надо пересоздать (--remap).
-    if [s for s in stages if s in ('deps', 'mapping', 'tables', 'code', 'globals', 'code_cut')]:
+    # 29.10: --remap = легальная смена пары (он сам пересоздаёт registry+mapping
+    # и пишет новую пару в mapping_pair.json) — защита его не стопит.
+    if not args.remap and [s for s in stages if s in ('deps', 'mapping', 'tables', 'code', 'globals', 'code_cut')]:
         _pp = os.path.join(cfg_dir(), 'mapping_pair.json')
         if os.path.exists(_pp):
             try:

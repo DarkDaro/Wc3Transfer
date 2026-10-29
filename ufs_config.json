@@ -8,7 +8,9 @@
   "ability",
   "buff",
   "item",
-  "upgrade"
+  "upgrade",
+  "doodad",
+  "destructable"
  ],
  "skip_tables": [
   "w3i",
@@ -132,11 +134,11 @@
   "auto_expand": true
  },
  "stage_enabled": {
-  "mapping": false,
-  "registry": false,
-  "deps": false,
-  "tables": false,
-  "import": false,
+  "mapping": true,
+  "registry": true,
+  "deps": true,
+  "tables": true,
+  "import": true,
   "code": false,
   "code_cut": false,
   "geometry": true,

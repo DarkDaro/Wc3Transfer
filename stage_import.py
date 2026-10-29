@@ -9,7 +9,7 @@
 #    (модели со своими путями импорта); стандартные WC3 пути
 #    (Abilities/Units/...) — в mpq, не копируются
 # Dry-run: только отчёт.
-import io, os, sys, json, hashlib, shutil, time
+import io, os, sys, json, hashlib, shutil, time, re
 
 def md5(p):
     return hashlib.md5(io.open(p, 'rb').read()).hexdigest()

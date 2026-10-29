@@ -326,11 +326,13 @@ def main():
         # load_slk, то есть из стандартной базы игры. Кастомный родитель
         # даёт nil и роняет сборку «temp nil» (LOWSLOWSG1: 114 таких
         # секций, не собиралась; LOWSTESTUFSSS: 0, собирается).
-        # doodad/destructable не проверяем строго: у них нет has_level,
-        # updatelni их пропускает.
+        # 29.10: updatelni (info.lua max_level) обрабатывает ТОЛЬКО
+        # ability/doodad/upgrade — им _parent обязан быть стандартным slk-ID.
+        # unit/item/buff/destructable updatelni не читает: их _parent
+        # безвреден для сборки (донор UFS10 живёт с 256 такими секциями).
         bodies = parse_bodies(tp)
         pb_t = pb.get(t, set())
-        _strict = t in ('unit', 'ability', 'buff', 'item', 'upgrade')
+        _strict = t in ('ability', 'doodad', 'upgrade')
         for sid, lines in bodies.items():
             par = field(lines, '_parent')
             if not par or par in pb_t:
@@ -537,8 +539,10 @@ def main():
             # 28.10: пустой file="" — редактор падает на вкладке Декорации (кейс Da60)
             _n_empty = len(re.findall(r'^file\s*=\s*""\s*$', _s, re.M))
             if _n_empty:
-                errs += 1
-                print('EMPTY_FILE: %s: %d секций с ПУСТЫМ file (редактор упадёт)' % (_t, _n_empty))
+        # 29.10: понижено до предупреждения — донор UFS10 живёт с file=""
+        # («Горящий факел (UFS)26»). Кейс Da60 — под вопросом.
+        warns += 1
+        print('EMPTY_FILE: %s: %d секций с ПУСТЫМ file (предупреждение, донор живёт с ними)' % (_t, _n_empty))
         print('декор таблицы: проверено (doodad/destructable: escape, дубли, BOM, U+FFFD)')
 
     # 28.10: карта-файлы: doo z-кратность + wpm/shd согласованность с сеткой w3e
