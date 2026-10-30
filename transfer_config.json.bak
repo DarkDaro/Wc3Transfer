@@ -1,8 +1,8 @@
 {
   "_comment": "Конфиг переноса объектов между lni-картами. Заполнить под пару карт, затем: python transfer_run.py --plan",
-  "source": "C:/AgentLetta/LG_v_0.9112dev",
-  "target": "C:/AgentLetta/LOWSLOWSG1",
-  "name": "LOWSLG",
+  "source": "G:/w3x2lni_enUS_v2.7.2/UFS10",
+  "target": "C:/AgentLetta/LOWWWW",
+  "name": "LOWUFS",
   "tables": [
     "unit",
     "ability",
@@ -57,11 +57,11 @@
       "dy": 0.0,
       "ufs_range": 4000.0
     },
-    "deploy_to": "LG",
+    "deploy_to": "UFS",
     "include_monolith": true,
     "allow_b": true,
     "header_mode": "append",
-    "func_prefix": "LG",
+    "func_prefix": "UFS",
     "update_catalog": true,
     "null_broken_gguits": true,
     "func_prefix_enabled": true
@@ -156,6 +156,7 @@
         ""
       ],
       "map": [
+        "C:/AgentLetta/LOWWWW",
         "C:/AgentLetta/LOWSLOWSG1",
         "C:/AgentLetta/LOWSIKSG",
         "C:/AgentLetta/LOWSTOUFSSG_PURE",
@@ -163,6 +164,7 @@
         "C:/AgentLetta/BVOLKEK"
       ],
       "src": [
+        "G:/w3x2lni_enUS_v2.7.2/UFS10",
         "C:/AgentLetta/LG_v_0.9112dev",
         "C:/AgentLetta/LOWSTOUFSSG"
       ]
