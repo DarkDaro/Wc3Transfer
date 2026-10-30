@@ -985,6 +985,21 @@ class App(ctk.CTk):
         # --- 1. Карты ---
         cf, ci = self._card(tab_t, "1. Карты")
         cf.pack(fill="x", padx=10, pady=(8, 4))
+        # 30.10: селектор конфига — GUI был жёстко привязан к
+        # transfer_config.json, а UFS-перенос живёт в ufs_config.json
+        # (свои оффсеты/этапы): прогон уходил с чужими настройками.
+        # Теперь конфиг выбирается здесь; поля, прогоны, логи и
+        # манифест идут по выбранному файлу.
+        _cfgs = [f for f in sorted(os.listdir(HERE))
+                 if 'config' in f and f.endswith('.json')
+                 and self._is_transfer_cfg(os.path.join(HERE, f))]
+        self.v_cfgfile = ctk.StringVar(value=os.path.basename(getattr(self, '_cfg_file', CFG)))
+        rowc = ctk.CTkFrame(ci, fg_color="transparent")
+        rowc.pack(fill="x", pady=3)
+        ctk.CTkLabel(rowc, text="Конфиг переноса:", width=150, anchor="w",
+                     font=FONT_SMALL).pack(side="left")
+        ctk.CTkOptionMenu(rowc, values=_cfgs, variable=self.v_cfgfile,
+                          width=280, command=self._switch_cfg).pack(side="left", padx=6)
         self.e_src = self._path_row(ci, "Источник (донор):",
             "Папка карты-донора в lni-формате (распакованная w3x2lni).\nНапример: G:\\w3x2lni\\UFS10", key='src')
         self.e_tgt = self._path_row(ci, "Приёмник:",
@@ -2647,7 +2662,29 @@ class App(ctk.CTk):
         self._refresh_progress()
 
     def _cfg_path(self):
-        return CFG
+        # 30.10: выбранный конфиг (селектор на вкладке Перенос)
+        return getattr(self, '_cfg_file', CFG)
+
+    def _is_transfer_cfg(self, p):
+        """30.10: конфиг переноса = json с ключами source и target."""
+        try:
+            d = json.load(io.open(p, 'rb'))
+            return isinstance(d, dict) and 'source' in d and 'target' in d
+        except Exception:
+            return False
+
+    def _switch_cfg(self, name):
+        """30.10: смена конфига: поля перечитываются из выбранного файла.
+        Несохранённые правки полей при смене пропадают — как открытие
+        другого документа."""
+        p = os.path.join(HERE, name)
+        if p == self._cfg_path():
+            return
+        self._cfg_file = p
+        self._cfg_broken = False
+        self._load_cfg()
+        self._log('конфиг переключён: %s (поля перечитаны)' % name, 'ok')
+        self._toast('Конфиг: %s' % name, 'info')
 
     def _only_dirs_ui_clear(self):
         """25.10 (T5): сброс поля ограничения — только из главного потока."""
