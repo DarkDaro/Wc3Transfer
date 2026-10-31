@@ -1,8 +1,8 @@
 {
   "_comment": "Конфиг переноса объектов между lni-картами. Заполнить под пару карт, затем: python transfer_run.py --plan",
-  "source": "G:/w3x2lni_enUS_v2.7.2/UFS10",
+  "source": "C:/AgentLetta/LG_v_0.9112dev",
   "target": "C:/AgentLetta/LOWWWW",
-  "name": "LOWUFS",
+  "name": "LOWSG",
   "tables": [
     "unit",
     "ability",
@@ -49,7 +49,7 @@
   },
   "code": {
     "enabled": true,
-    "folders": "flat",
+    "folders": "folders_rename",
     "trigger_dirs": [],
     "shift_coords": {
       "enabled": false,
@@ -57,11 +57,11 @@
       "dy": 0.0,
       "ufs_range": 4000.0
     },
-    "deploy_to": "UFS",
+    "deploy_to": "SG",
     "include_monolith": true,
     "allow_b": true,
     "header_mode": "append",
-    "func_prefix": "UFS",
+    "func_prefix": "SG",
     "update_catalog": true,
     "null_broken_gguits": true,
     "func_prefix_enabled": true
@@ -76,8 +76,6 @@
     "w3e": {
       "enabled": true,
       "force": false,
-      "water": true,
-      "cliffs": false,
       "cliff_perimeter": false,
       "tile_map": {
         "Cdrd": "Ydrt",
@@ -93,10 +91,7 @@
   },
   "testspawn": {
     "enabled": true,
-    "heroes": [
-      "Hgam",
-      "Hpal"
-    ],
+    "heroes": [],
     "items": true,
     "rect": "0,0"
   },
@@ -164,8 +159,8 @@
         "C:/AgentLetta/BVOLKEK"
       ],
       "src": [
-        "G:/w3x2lni_enUS_v2.7.2/UFS10",
         "C:/AgentLetta/LG_v_0.9112dev",
+        "G:/w3x2lni_enUS_v2.7.2/UFS10",
         "C:/AgentLetta/LOWSTOUFSSG"
       ]
     },

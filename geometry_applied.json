@@ -1,15 +1,15 @@
 {
  "w3e": {
   "offset": [
-   14080.0,
-   512.0
+   -18944.0,
+   8192.0
   ],
-  "donor_md5": "5d905ed15b232af74533fc0b7f78703a",
-  "target_md5": "927ac9637575d6fd03d1e0ed7cc417da",
+  "donor_md5": "eb50b77e4372fff5c5dbe073cbc31717",
+  "target_md5": "734eab96b2db738ec8836f214656bd66",
   "water": true,
   "cliffs": true,
   "tile_mode": "keep",
   "extend_tiles": [],
-  "sha256_after": "734eab96b2db738ec8836f214656bd66"
+  "sha256_after": "91de99abd6f4ed71b00a043b12b8e3d2"
  }
 }
