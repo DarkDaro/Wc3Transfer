@@ -45,7 +45,7 @@
   "ui": {
     "enabled": false,
     "_comment": "true ТОЛЬКО для полного переноса карты-источника как отдельного проекта",
-    "mode": "service"
+    "mode": "transfer"
   },
   "code": {
     "enabled": true,

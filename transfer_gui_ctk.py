@@ -2444,15 +2444,15 @@ class App(ctk.CTk):
         # журнал при каждом действии (5+ раз за прогон)
 
     def _load_cfg(self):
-        if not os.path.exists(CFG):
+        if not os.path.exists(self._cfg_path()):
             # 20.10 (аудит): самодостаточность — свежий клон без конфига
             # не падает: создаётся каркас по умолчанию, потенциалы пребылд
             # и пути карт пользователь вносит потом
             self.cfg = json.loads(json.dumps(DEFAULT_CFG))    # глубокая копия
-            _atomic_write_json(CFG, self.cfg)
-            self._log('создан конфиг по умолчанию: ' + CFG, 'ok')
+            _atomic_write_json(self._cfg_path(), self.cfg)
+            self._log('создан конфиг по умолчанию: ' + self._cfg_path(), 'ok')
         try:
-            self.cfg = json.load(io.open(CFG, 'rb'))
+            self.cfg = json.load(io.open(self._cfg_path(), 'rb'))
         except Exception as e:
             # 22.10: битый JSON раньше умирал молча под pythonw. Теперь —
             # дефолтный каркас + сигнал в журнал.
@@ -2460,7 +2460,7 @@ class App(ctk.CTk):
             # 25.10 (T1): файл НЕ перезаписываем — только работа в памяти,
             # пока пользователь явно не решит (см. _save_cfg_user)
             self._cfg_broken = True
-            _bak = CFG + '.bak'
+            _bak = self._cfg_path() + '.bak'
             self._log('Конфиг не читается (%s) — работа на значениях по умолчанию. '
                       'Файл не тронут; %s: %s'
                       % (e, 'резервная копия' if os.path.exists(_bak)
@@ -2786,7 +2786,7 @@ class App(ctk.CTk):
             self._log('Прогон не стартовал: конфиг не записан: %s' % e, 'err')
             self._toast('Прогон не стартовал: конфиг не записан', 'err')
             return
-        cmd = [sys.executable, '-u', os.path.join(HERE, 'stage_verify.py'), CFG]
+        cmd = [sys.executable, '-u', os.path.join(HERE, 'stage_verify.py'), self._cfg_path()]
         # 19.09: в режиме Обслуживания — без маппинга
         # (маппинг от чужого переноса даёт ложные
         # «нет секций в приёмнике»)
@@ -2801,7 +2801,7 @@ class App(ctk.CTk):
 
     def _manifest(self):
         self._save_cfg()
-        cmd = [sys.executable, os.path.join(HERE, 'make_manifest.py'), CFG]
+        cmd = [sys.executable, os.path.join(HERE, 'make_manifest.py'), self._cfg_path()]
         self._log('>>> Манифест деплоя', 'ok')
 
         # 21.10: вывод стримится в журнал построчно (было: capture до
@@ -2824,7 +2824,7 @@ class App(ctk.CTk):
         if fp:
             return fp if os.path.isabs(fp) else os.path.join(HERE, fp)
         import transfer_set
-        return transfer_set.path_for(CFG)
+        return transfer_set.path_for(self._cfg_path())
 
     def _build_selection(self):
         roots = [x.strip() for x in self.e_roots.get().split(',') if x.strip()]
@@ -2836,7 +2836,7 @@ class App(ctk.CTk):
             self._log('сборер: пайплайн уже работает', 'err')
             return
         self._save_cfg()
-        cmd = [sys.executable, os.path.join(HERE, 'stage_deps.py'), CFG]
+        cmd = [sys.executable, os.path.join(HERE, 'stage_deps.py'), self._cfg_path()]
         self._log('>>> сборер: считаю замыкание deps (%s)' % ', '.join(roots), 'ok')
 
         def work():
@@ -3266,7 +3266,7 @@ class App(ctk.CTk):
                 # 21.10: стрим — вывод этапа в журнал вживую
                 code, out = self._run_streamed(
                     [sys.executable, '-u', os.path.join(HERE, 'stage_triggers.py'),
-                     CFG, '--dir', tgt, '--scan', opath],
+                     self._cfg_path(), '--dir', tgt, '--scan', opath],
                     on_line=on_line)
             except Exception as e:
                 code, out = 1, str(e)
@@ -3444,7 +3444,7 @@ class App(ctk.CTk):
         def work():
             try:
                 cmd = [sys.executable, '-u', os.path.join(HERE, 'stage_triggers.py'),
-                       CFG, '--dir', tgt, '--delete', jp]
+                       self._cfg_path(), '--dir', tgt, '--delete', jp]
                 # 19.09 (вечер): ДЕМО — флаг --dry, без записи
                 if dry:
                     cmd.append('--dry')

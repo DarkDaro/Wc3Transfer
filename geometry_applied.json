@@ -1,7 +1,7 @@
 {
  "w3e": {
   "offset": [
-   14336.0,
+   14080.0,
    512.0
   ],
   "donor_md5": "5d905ed15b232af74533fc0b7f78703a",
@@ -10,6 +10,6 @@
   "cliffs": true,
   "tile_mode": "keep",
   "extend_tiles": [],
-  "sha256_after": "2f2b93a5730ce72ca2ce9ae49dfe9efa"
+  "sha256_after": "734eab96b2db738ec8836f214656bd66"
  }
 }

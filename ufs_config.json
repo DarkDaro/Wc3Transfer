@@ -69,7 +69,7 @@
   "geometry": {
     "enabled": true,
     "offset": [
-      14336.0,
+      14080.0,
       512.0
     ],
     "recount_z": false,
@@ -89,7 +89,7 @@
     "types": {
       "decor": true,
       "decor_oncliffs": true,
-      "units": false
+      "units": true
     }
   },
   "testspawn": {
