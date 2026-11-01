@@ -293,6 +293,57 @@ def main():
                     print('ДИСБАЛАНС СКОБОК:', f, 'глубина', depth)
                     errs += 1
 
+    # 01.11: дубли функций по перенесённым папкам (+ шапка code.j).
+    # Компилятор JASS ругается 'функция уже существует' — раньше это
+    # вылезало только при сборке GUI. Монолит (war3map.j внутри папок
+    # деплоя) считается: его дедуп в stage_code должен был убрать дубли.
+    _fdef = re.compile(r'^\s*function\s+([A-Za-z_]\w*)\s+takes\b')
+    def _fdefs(path):
+        try:
+            s = io.open(path, 'rb').read().decode('utf-8', errors='surrogateescape')
+        except OSError:
+            return set()
+        return set(_fdef.findall(s))
+    _fowners = {}
+    _codej = os.path.join(trig_t, 'code.j')
+    if os.path.exists(_codej):
+        for _fn in _fdefs(_codej):
+            _fowners.setdefault(_fn, 'code.j')
+    _trig_t_root = trig_t
+    for _r, _ds, _fs in os.walk(trig_t):
+        for _f in _fs:
+            if not _f.endswith('.j'):
+                continue
+            _q = os.path.join(_r, _f)
+            for _fn in _fdefs(_q):
+                _fowners.setdefault(_fn, os.path.relpath(_q, _trig_t_root).replace(os.sep, '/'))
+    # дубли: суммарно определений имени по перенесённым папкам > 1,
+    # включая два определения в одном файле; родной мусор приёмника за границей
+    # папок не наша зона
+    _dup = {}
+    _seen_dup = set()
+    for ddir in ddirs:
+        n_d = os.path.abspath(ddir)
+        if n_d in _seen_dup:
+            continue
+        _seen_dup.add(n_d)
+        for _r, _ds, _fs in os.walk(ddir):
+            for _f in _fs:
+                if not _f.endswith('.j'):
+                    continue
+                _q = os.path.join(_r, _f)
+                for _fn in _fdefs(_q):
+                    _dup[_fn] = _dup.get(_fn, 0) + 1
+    _bad = sorted(k for k, v in _dup.items() if v > 1)
+    if _bad:
+        errs += 1
+        print('ДУБЛИ ФУНКЦИЙ (%d имен, %d папок переноса): %s ...'
+              % (len(_bad), len(ddirs), ', '.join(_bad[:8])))
+    _bad2 = sorted(k for k in _bad if k in _fowners)
+    if _bad2:
+        print('    имена в дубликатах совпадают с шапкой/деревом: %s ...'
+              % ', '.join(_bad2[:8]))
+
     # 6: ЛОМАЕТ СБОРКУ w3x2lni — жёсткие проверки таблиц приёмника
     # 6a: дубли секций в ini (w3x2lni падает или молча теряет объект)
     for t in cfg['tables']:

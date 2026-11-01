@@ -8,6 +8,191 @@ import io, os, sys, json, re
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import deploy_manifest
 
+# 01.11: дедуп монолита (map/war3map.j донора, перенесённого в trigger).
+# Монолит содержит ВЕСЬ код донора: его функции и globals уже есть
+# в перенесённых триггер-файлах и шапке code.j, компилятор ругается
+# 'функция уже существует'. Из монолита вырезаем функции, определённые
+# где-то ещё в trigger приёмника, и globals-строки с именами, которые
+# уже объявлены в другой globals-секции. Монолит остаётся только с
+# уникальным для него кодом.
+FUNC_DEF = re.compile(r'^\s*function\s+([A-Za-z_]\w*)\s+takes\b')
+FUNC_END = re.compile(r'^\s*endfunction\b')
+GLOBAL_DEF = re.compile(r'^\s*(?:constant\s+)?(\w+)\s+(?:array\s+)?(\w+)\s*(?:=.*)?$')
+
+
+def _read_lines(path):
+    """Строки файла .j без BOM и CRLF — единая нормализация для разбора."""
+    t = io.open(path, 'rb').read().decode('utf-8', errors='surrogateescape')
+    t = t.replace('\ufeff', '').replace('\r\n', '\n')
+    return t, t.split('\n')
+
+
+NUM_LIT = r'(-?\d+(?:\.\d*)?|\.\d+)'
+
+
+def _shift_num(tok, d):
+    if d == 0 or tok is None:
+        return tok
+    v = float(tok) + d
+    # сохранить стиль литерала: '2144.' -> '2228.' (точка без цифр)
+    if tok.endswith('.'):
+        return '%.0f.' % round(v)
+    if '.' in tok and len(tok.split('.')[1]) > 0:
+        return '%.*f' % (len(tok.split('.')[1]), v)
+    if '.' in tok:
+        return '%.0f.' % round(v)
+    return str(int(round(v)))
+
+
+def shift_coords_in_code(s, dx, dy, stats):
+    """02.11: сдвиг внутриигровых координат донора в JASS-литералах.
+    Только явные числа в сигнатурных позициях нативов:
+    Rect(minx, miny, maxx, maxy) — x-ы (1,3) += dx, y-и (2,4) += dy;
+    SetRect(rect, ...) — то же со 2-го аргумента;
+    Location(x, y), CreateUnit(p, id, x, y, angle) — обе координаты.
+    Нечисловые выражения (GetLocationX(...) и т.п.) не трогаем."""
+    if dx == 0 and dy == 0:
+        return s
+
+    def _4args():
+        return (NUM_LIT, NUM_LIT, NUM_LIT, NUM_LIT)
+    s = re.sub(r'\bRect\(\s*%s\s*,\s*%s\s*,\s*%s\s*,\s*%s\b' % _4args(),
+               lambda m: (stats.__setitem__('rect', stats['rect'] + 1) or
+                          'Rect(%s, %s, %s, %s)' % (
+                              _shift_num(m.group(1), dx),
+                              _shift_num(m.group(2), dy),
+                              _shift_num(m.group(3), dx),
+                              _shift_num(m.group(4), dy))), s)
+    s = re.sub(r'\bSetRect\(\s*([^,\)\r\n]+),\s*%s\s*,\s*%s\s*,\s*%s\s*,\s*%s\b'
+               % _4args(),
+               lambda m: (stats.__setitem__('rect', stats['rect'] + 1) or
+                          'SetRect(%s, %s, %s, %s, %s)' % (m.group(1),
+                              _shift_num(m.group(2), dx),
+                              _shift_num(m.group(3), dy),
+                              _shift_num(m.group(4), dx),
+                              _shift_num(m.group(5), dy))), s)
+    s = re.sub(r'\bLocation\(\s*%s\s*,\s*%s\b' % (NUM_LIT, NUM_LIT),
+               lambda m: (stats.__setitem__('loc', stats['loc'] + 1) or
+                          'Location(%s, %s)' % (_shift_num(m.group(1), dx),
+                                               _shift_num(m.group(2), dy))), s)
+    s = re.sub(r'\bCreateUnit\(\s*([^,]+?),\s*([^,]+?),\s*%s\s*,\s*%s\s*,'
+               % (NUM_LIT, NUM_LIT),
+               lambda m: (stats.__setitem__('unit', stats['unit'] + 1) or
+                          'CreateUnit(%s, %s, %s, %s,' % (
+                              m.group(1), m.group(2),
+                              _shift_num(m.group(3), dx),
+                              _shift_num(m.group(4), dy))), s)
+    return s
+
+
+def _parse_funcs(lines):
+    """Имя -> (начало блока, конец блока) — первое определение."""
+    out = {}
+    cur = None
+    start = 0
+    for i, l in enumerate(lines):
+        if cur is None:
+            m = FUNC_DEF.match(l)
+            if m:
+                cur = m.group(1)
+                start = i
+        elif FUNC_END.match(l):
+            out.setdefault(cur, (start, i))
+            cur = None
+    return out
+
+
+def _globals_names(text):
+    text = text.replace('\ufeff', '')
+    lines = text.split('\n')
+    out = set()
+    in_g = False
+    for l in lines:
+        st = l.strip()
+        if st == 'globals':
+            in_g = True
+            continue
+        if in_g and st == 'endglobals':
+            in_g = False
+            continue
+        if in_g:
+            m = GLOBAL_DEF.match(l)
+            if m:
+                out.add(m.group(2))
+    return out
+
+
+def _strip_globals(lines, other_gvars):
+    """Индексы строк в globals-блоках, объявленных в other_gvars."""
+    drop = set()
+    in_g = False
+    for i, l in enumerate(lines):
+        if i == 0:
+            l = l.replace('\ufeff', '')
+        st = l.strip()
+        if not in_g and st == 'globals':
+            in_g = True
+            continue
+        if in_g and st == 'endglobals':
+            in_g = False
+            continue
+        if in_g:
+            m = GLOBAL_DEF.match(l)
+            if m and m.group(2) in other_gvars:
+                drop.add(i)
+    return drop
+
+
+def dedup_monolith_file(dst, other_files, dry=False):
+    """Вырезает из монолита дубли функций и globals-строки, которые уже
+    определены/объявлены в other_files. Возвращает счётчик."""
+    _, lines = _read_lines(dst)
+    ours = _parse_funcs(lines)
+    # 01.11: другие файлы читаются по одному разу (раньше _body_of мог
+    # перечитывать файл на каждый дубль — на дереве в 2400 файлов это
+    # минуты), тела кешируются по пути.
+    other_owners = {}
+    other_gvars = set()
+    cache = {}
+    for p in other_files:
+        if not os.path.exists(p):
+            continue
+        t, nl = _read_lines(p)
+        for k, span in _parse_funcs(nl).items():
+            if k not in other_owners:
+                other_owners[k] = (p, span)
+        other_gvars |= _globals_names(t)
+        cache[p] = nl
+    drop_funcs = sorted(k for k in ours if k in other_owners)
+    drop_lines = set()
+    body_diff = []
+    for k in drop_funcs:
+        a, b = ours[k]
+        drop_lines |= set(range(a, b + 1))
+        own_body = [x.strip() for x in lines[a:b]]
+        p, (c, d) = other_owners[k]
+        other_body = [x.strip() for x in cache[p][c:d]]
+        if other_body != own_body:
+            body_diff.append(k)
+    removed_globals = 0
+    for i in sorted(_strip_globals(lines, other_gvars)):
+        if i not in drop_lines:
+            drop_lines.add(i)
+            removed_globals += 1
+    if not drop_lines:
+        print('монолит: дублей функций/globals нет')
+        return 0
+    out = '\n'.join(l for i, l in enumerate(lines) if i not in drop_lines)
+    if not dry:
+        io.open(dst, 'wb').write(out.encode('utf-8', errors='surrogateescape'))
+    print('монолит: дубли удалены — функций %d, globals-строк %d'
+          % (len(drop_funcs), removed_globals))
+    if body_diff:
+        print('ВНИМАНИЕ: тела дублей различаются (оставлена версия из'
+              ' других файлов): %s' % ', '.join(body_diff[:20]))
+    return len(drop_funcs) + removed_globals
+
+
 def doo_unit_types(p):
     """21.09: типы юнитов на карте приёмника (map/war3mapUnits.doo).
     Формат: 'W3do'(4) ver(4) subver(4) num(4), записи с 16, шаг 111 байт
@@ -672,6 +857,20 @@ def main():
     # иначе функции продублируются (<entry>_code.j + header)
     header_src = os.path.join(trig_src, 'code.j')
     skip_header = os.path.exists(header_src)
+    # 02.11: сдвиг координат — из code.shift_coords (enabled), dx/dy;
+    # нули -> автоподстройка от geometry.offset, если тот не ноль.
+    sc = cfg['code'].get('shift_coords', {}) or {}
+    shift_xy = None
+    shift_stats = {'rect': 0, 'loc': 0, 'unit': 0}
+    if sc.get('enabled'):
+        dx = float(sc.get('dx') or 0.0)
+        dy = float(sc.get('dy') or 0.0)
+        if dx == 0 and dy == 0:
+            go = (cfg.get('geometry', {}).get('offset') or [0, 0])
+            dx, dy = float(go[0]), float(go[1])
+        if dx or dy:
+            shift_xy = (dx, dy)
+            print('сдвиг координат кода: dx=%s dy=%s' % (dx, dy))
     for p in files:
         if skip_header and os.path.abspath(p) == os.path.abspath(header_src):
             continue
@@ -686,6 +885,10 @@ def main():
         # 24.10 (A7): renames-пути (эффекты/иконки/звуки в строках .j)
         if path_sub is not None:
             s2 = path_sub(s2)
+        # 02.11: сдвиг внутриигровых координат донора (Rect/Location/
+        # CreateUnit-литералы) по коду.shift_coords или геометрии.оффсет
+        if shift_xy is not None:
+            s2 = shift_coords_in_code(s2, shift_xy[0], shift_xy[1], shift_stats)
         # 18.09 (v5): префикс функций — объявления и вызовы.
         # Только имена функций донора, не нативы/константы.
         # 22.10: один предкомпилированный проход вместо 4 замены
@@ -726,6 +929,12 @@ def main():
             n += 1
     print('файлов с заменами записано:', n,
           ('-> ' + deploy_to) if folders_mode == 'flat' else '(раскладка по папкам донора)')
+    # 02.11: статистика сдвига координат
+    if shift_xy is not None and any(shift_stats.values()):
+        print('сдвиг координат: Rect %d, SetRect + Location %d, CreateUnit %d'
+              % (shift_stats['rect'], shift_stats['loc'], shift_stats['unit']))
+        if all(v == 0 for v in shift_stats.values()):
+            print('сдвиг координат: литералов не найдено (в этом переносе чисто)')
     # 21.09: отчёт null-конверта
     if null_hits:
         print('битых gg_unit -> null: %d переменных (%d типов)' % (len(null_hits), len({h[8:12] for h in null_hits})))
@@ -960,6 +1169,23 @@ def main():
                         cat2 = cat2.rstrip() + "\n" + hline
                         io.open(cat_p2, 'wb').write(cat2.encode('utf-8'))
                         print('catalog.lml: запись', hname, 'дописана в конец (разделитель не найден)')
+
+    # 01.11: дедуп монолита — из trigger/<entry>/war3map.j вырезаются
+    # функции и globals-строки, которые уже определены в других .j
+    # дерева приёмника (шапка code.j, триггеры). Монолит остаётся только
+    # с уникальным кодом донора; переменные монолита, потерявшие все
+    # использования, безвредны.
+    if cfg['code'].get('include_monolith') and not dry:
+        mono = os.path.join(trig_tgt, entry_name, 'war3map.j')
+        if os.path.exists(mono):
+            others = []
+            for _rp, _ds, _fs in os.walk(trig_tgt):
+                for _f in _fs:
+                    if _f.endswith('.j'):
+                        _q = os.path.join(_rp, _f)
+                        if os.path.abspath(_q) != os.path.abspath(mono):
+                            others.append(_q)
+            dedup_monolith_file(mono, others)
 
     # 20.09 ПЕРЕПИСАНО: каталог приёмника НЕ СКАНИРУЕМ НИКОГДА
     # (инцидент MAPTEST: автодописка вписала 1938 строк мусора —
