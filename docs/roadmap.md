@@ -31,10 +31,10 @@ description: "Глобальный план утилиты переноса: э�
 компиляция) перед правками stage_globals.py / stage_code.py.
 
 Обнаруженные проблемы (4 штуки) — **ИСПРАВЛЕНЫ 21.09**:
-- **A: variable.lml parse** -- vl_parse ложно определяет Array, не распознаёт Array : N ✅ ФИКС A
-- **B: дубли udg_** -- JAR-Globals.j дублирует variable.lml -> compile error ✅ ФИКС B
-- **C: флаги каталога не переносятся** -- Run/Closed/Comment теряются ✅ ФИКС C
-- **D: GUI-тела инлайнятся вместо копирования lml+txt** -- неправильный подход ✅ ФИКС D
+- **A: variable.lml parse** -- vl_parse ложно определял Array, не распознавал Array : N. Фикс A (закрыто)
+- **B: дубли udg_** -- JAR-Globals.j дублирует variable.lml -> compile error. Фикс B (закрыто)
+- **C: флаги каталога не переносятся** -- Run/Closed/Comment теряются. Фикс C (закрыто)
+- **D: GUI-тела инлайнятся вместо копирования lml+txt** -- неправильный подход. Фикс D (закрыто)
 
 Семантика флагов (проверено по InitCustomTriggers/RunInitializationTriggers):
 - Comment = исключается из сборки, Closed = скомпилирован но disabled,
@@ -88,4 +88,4 @@ description: "Глобальный план утилиты переноса: э�
 
 
 ## Владение (23.10)
-Разработку transfer ведёт ДРУГОЙ агент (open-code harness) в C:/AgentLetta/scripts/transfer. MainAgentJassmen: репо НЕ трогать без явного запроса юзера. При просьбе о помощи — СНАЧАЛА читать CHANGELOG и коммиты репо: reference/transfer/* здесь могли отстать от чужих правок (после 22.10: P1-P11, двойные врата geometry/testspawn, боевой прогон).
+Разработку transfer ведёт ДРУГОЙ агент (open-code harness) в C:/AgentLetta/scripts/transfer. MainAgentJassmen: репо НЕ трогать без явного запроса автора проекта. При просьбе о помощи — СНАЧАЛА читать CHANGELOG и коммиты репо: reference/transfer/* здесь могли отстать от чужих правок (после 22.10: P1-P11, двойные врата geometry/testspawn, боевой прогон).
