@@ -193,6 +193,74 @@ def dedup_monolith_file(dst, other_files, dry=False):
     return len(drop_funcs) + removed_globals
 
 
+def dedup_globals_tree(trig_tgt, protect_rels, stats):
+    """02.11: глобальный проход по всем .j дерева приёмника.
+    Дубликат глобала = имя объявлено в globals-блоках более чем в одном
+    файле. Редактор компилирует всё дерево, даёт 'multiply defined' даже
+    на отключенных (Disab) триггерах-копиях. Первым владельцем считаем
+    файл из protect_rels (code.j приёмника и перенесённые шапки), потом
+    алфавитный порядок; из дублирующих экземпляров (не защищённых)
+    объявление вырезается. Расхождение типа у имени — не трогаем,
+    лог ВНИМАНИЕ (компилятор покажет). Возвращает число вырезанных."""
+    rels = {}
+    for rp, ds, fs in os.walk(trig_tgt):
+        for f in fs:
+            if f.endswith('.j'):
+                p = os.path.join(rp, f)
+                rel = os.path.relpath(p, trig_tgt).replace(os.sep, '/')
+                owner = 0 if rel in protect_rels else 1
+                rels.setdefault((owner, rel), p)
+    # порядок защиты: code.j первым, потом алфавит
+    order = sorted(rels, key=lambda k: (k[0], k[1]))
+    decls = {}   # name -> (owner_rank, rel, type, line_idx_list по файлам)
+    file_decls = {}   # rel -> {line_idx: name}
+    for rank, (ow, rel) in enumerate(order):
+        t, nl = _read_lines(rels[(ow, rel)])
+        in_g = False
+        decls_f = {}
+        for i, l in enumerate(nl):
+            st = l.strip()
+            if not in_g and st == 'globals':
+                in_g = True
+                continue
+            if in_g and st == 'endglobals':
+                in_g = False
+                continue
+            if in_g:
+                m = GLOBAL_DEF.match(l)
+                if m:
+                    nm, tp = m.group(2), m.group(1)
+                    decls.setdefault(nm, []).append((rank, rel, tp))
+                    decls_f[i] = nm
+        file_decls[rel] = decls_f
+    cuts = {}   # rel -> set(line_idx)
+    typ_warn = []
+    for nm, lst in decls.items():
+        if len(lst) < 2:
+            continue
+        types = {tp for _, _, tp in lst}
+        first = lst[0]
+        for rank, rel, tp in lst[1:]:
+            if types != {tp}:
+                if nm not in typ_warn:
+                    typ_warn.append(nm)
+                continue   # расхождение типа — не трогаем
+            cuts.setdefault(rel, set()).add(
+                next(i for i, n in file_decls[rel].items() if n == nm))
+    if typ_warn:
+        print('ВНИМАНИЕ: глобалы с разными типами у владельцев (не тронуты): %s ...'
+              % ', '.join(typ_warn[:15]))
+    n = 0
+    for rel, idxs in cuts.items():
+        p = rels[(1, rel)]
+        t, nl = _read_lines(p)
+        out = '\n'.join(l for i, l in enumerate(nl) if i not in idxs)
+        io.open(p, 'wb').write(out.encode('utf-8', errors='surrogateescape'))
+        stats['globals_dup'] = stats.get('globals_dup', 0) + len(idxs)
+        n += len(idxs)
+    return n
+
+
 def doo_unit_types(p):
     """21.09: типы юнитов на карте приёмника (map/war3mapUnits.doo).
     Формат: 'W3do'(4) ver(4) subver(4) num(4), записи с 16, шаг 111 байт
@@ -1199,6 +1267,15 @@ def main():
                         cat2 = cat2.rstrip() + "\n" + hline
                         io.open(cat_p2, 'wb').write(cat2.encode('utf-8'))
                         print('catalog.lml: запись', hname, 'дописана в конец (разделитель не найден)')
+
+    # 02.11: глобальный проход — дубли глобалов по всему дереву приёмника
+    # (родные «Копировать» пары база LoW) оставляют 'multiply defined' в
+    # редакторе; вырезаем объявления у перенесённых/дублей, первый владелец жив.
+    gd_stats = {}
+    _prot = {'code.j'}
+    gd_n = dedup_globals_tree(trig_tgt, _prot, gd_stats)
+    if gd_n or gd_stats:
+        print('дубли глобалов: вырезано %d объявлений' % gd_n)
 
     # 01.11: дедуп монолита — из trigger/<entry>/war3map.j вырезаются
     # функции и globals-строки, которые уже определены в других .j
