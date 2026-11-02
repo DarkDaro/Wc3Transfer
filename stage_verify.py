@@ -723,6 +723,62 @@ def main():
             print('ГЛОБАЛЫ: пересечений map/war3map.j и trigger/ нет (%d + %d имён)'
                   % (len(_map_g), len(_trig_g)))
 
+    # 03.11: w3r приёмника — области: чистота разбора, дубли id/имён,
+    # области полностью вне поля карты, счёт перенесённых (префикс донора).
+    # Мерж делает stage_geometry.merge_w3r; здесь ловим остаток после него.
+    if _vc.get('regions', True) and os.path.exists(os.path.join(tgt, 'map', 'war3map.w3r')):
+        try:
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+            import stage_geometry as _sgw
+            _rb = io.open(os.path.join(tgt, 'map', 'war3map.w3r'), 'rb').read()
+            _rw = _sgw.parse_w3r(_rb)
+            if _rw['consumed'] != len(_rb):
+                errs += 1
+                print('W3R: %d байт хвоста файла не разобраны (записей %d)'
+                      % (len(_rb) - _rw['consumed'], _rw['count']))
+            _ids, _nms = {}, {}
+            for _rec in _rw['recs']:
+                _ids[_rec['id']] = _ids.get(_rec['id'], 0) + 1
+                _nms[_rec['name']] = _nms.get(_rec['name'], 0) + 1
+            _di = sorted(k for k, c in _ids.items() if c > 1)
+            _dn = sorted(k for k, c in _nms.items() if c > 1)
+            if _di:
+                errs += 1
+                print('W3R: дубли id областей: %d (первые: %s)' % (len(_di), _di[:5]))
+            if _dn:
+                errs += 1
+                print('W3R: дубли имён областей: %d (первые: %s)' % (
+                    len(_dn), [x.decode('utf-8', 'replace') for x in _dn[:5]]))
+            _out = 0
+            try:
+                _we = _sgw.parse_w3e(os.path.join(tgt, 'map', 'war3map.w3e'))
+                _bx0, _by0 = _we['cx'], _we['cy']
+                _bx1, _by1 = _bx0 + _we['Mx'] * 128.0, _by0 + _we['My'] * 128.0
+                for _rec in _rw['recs']:
+                    _x0 = min(_rec['left'], _rec['right'])
+                    _x1 = max(_rec['left'], _rec['right'])
+                    _y0 = min(_rec['bottom'], _rec['top'])
+                    _y1 = max(_rec['bottom'], _rec['top'])
+                    if _x1 < _bx0 or _x0 > _bx1 or _y1 < _by0 or _y0 > _by1:
+                        _out += 1
+            except Exception:
+                pass  # w3e не разобрать — без проверки поля
+            if _out:
+                warns += 1
+                print('W3R: %d областей полностью вне поля карты (границы из w3e)' % _out)
+            _geo = (cfg.get('geometry') or {})
+            _pref = (_geo.get('regions') or {}).get('prefix')
+            if _pref is None:
+                _pref = os.path.basename(os.path.normpath(cfg.get('source') or ''))
+            _ntr = sum(1 for _rec in _rw['recs']
+                       if _pref and _rec['name'].startswith((_pref + ' ').encode('utf-8')))
+            if not (_di or _dn or _rw['consumed'] != len(_rb)):
+                print('W3R: областей %d, перенесённых с префиксом "%s" %d, вне поля %d'
+                      % (_rw['count'], _pref, _ntr, _out))
+        except Exception as _e:
+            errs += 1
+            print('W3R: разбор не удался (%s)' % _e)
+
     # Аудит trigger-папок (27.10)
     if _vc.get('trig', True):
         _mani_p = os.path.join(here, 'deploy_manifest.json')

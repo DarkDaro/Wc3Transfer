@@ -59,6 +59,53 @@ def write_doo(recs, out_path, tail=None):
     out.write(tail if tail else b'\x00' * 8)
     io.open(out_path, 'wb').write(out.getvalue())
 
+
+# 03.11: области (war3map.w3r). Формат разобран эмпирически
+# (docs/session-2026-11-02-dedup-shift-coords.md): int version, int count;
+# запись = float left,bottom,right,top (16 байт) + int nameLen + имя
+# (nameLen байт, включая NUL) + int id + 13 байт хвоста (4 нуля + 4 нуля +
+# цвет ff 80 80 ff + 1). Длина записи переменная (зависит от имени) —
+# только последовательный разбор. LOWWWW: 203 записи = ровно 8171 байт.
+W3R_TAIL = 13  # байт хвоста записи после id
+
+def parse_w3r(b):
+    """Последовательный разбор war3map.w3r. Имя и хвост возвращаются
+    байтами как есть (merge их не интерпретирует). consumed — смещение
+    за последней записью: если != len(b), в файле есть мусорный хвост —
+    merge печатает ВНИМАНИЕ, verify считает ошибкой."""
+    if len(b) < 8:
+        raise ValueError('короче заголовка (%d байт)' % len(b))
+    ver, cnt = struct.unpack_from('<2I', b, 0)
+    off = 8
+    recs = []
+    for k in range(cnt):
+        if off + 16 + 4 > len(b):
+            raise ValueError('запись %d обрывается на границах (смещение %d)' % (k, off))
+        left, bottom, right, top = struct.unpack_from('<4f', b, off)
+        off += 16
+        nl = struct.unpack_from('<i', b, off)[0]
+        off += 4
+        if not (0 <= nl < 500):
+            raise ValueError('запись %d: nameLen %d вне 0..499' % (k, nl))
+        if off + nl + 4 + W3R_TAIL > len(b):
+            raise ValueError('запись %d: имя/хвост за концом файла' % k)
+        name = b[off:off + nl]
+        off += nl
+        rid = struct.unpack_from('<i', b, off)[0]
+        off += 4
+        tail = b[off:off + W3R_TAIL]
+        off += W3R_TAIL
+        recs.append({'left': left, 'bottom': bottom, 'right': right,
+                     'top': top, 'name': name, 'id': rid, 'tail': tail})
+    return {'version': ver, 'count': cnt, 'recs': recs, 'consumed': off}
+
+
+def _w3r_rec_bytes(left, bottom, right, top, name, rid, tail):
+    """Сборка записи w3r: границы + nameLen + имя (байты, с NUL) + id + хвост."""
+    return (struct.pack('<4f', left, bottom, right, top)
+            + struct.pack('<i', len(name)) + name
+            + struct.pack('<i', rid) + tail)
+
 def read_w3e_heights(path):
     """Высоты рельефа приёмника: {(tx, ty): height_float} по центрам тайлов.
     22.10: разбор теперь через parse_w3e (перебор схем с проверкой длин).
@@ -497,6 +544,93 @@ def place_w3e(src_map, tgt_map, dx, dy, dry, cfg_w3e, cfgp=None):
     return merged_h
 
 
+def merge_w3r(src_map, tgt_map, dx, dy, prefix, dry, bounds=None, log=None):
+    """Перенос областей донора в w3r приёмника со сдвигом (dx, dy).
+    Имя получает префикс '<prefix> ' (prefix '' = без префикса), id —
+    новый уникальный (max приёмника + 1), хвост копируется как есть.
+    Повторный прогон не задваивает: область с тем же итоговым именем =
+    пропуск (поэтому и после смены offset дублей не будет — имя это
+    идентичность перенесённой области). bounds = (x0, y0, x1, y1) — поле
+    приёмника: полностью внешние записи пропускаются, частично внешние
+    остаются (редактор области за границей терпит). Возвращает статистику
+    или None (нет файла/версии не совпали)."""
+    _p = log if log is not None else print
+    sp = os.path.join(src_map, 'war3map.w3r')
+    tp = os.path.join(tgt_map, 'war3map.w3r')
+    if not os.path.exists(sp):
+        _p('w3r: у донора нет war3map.w3r — области пропущены')
+        return None
+    if not os.path.exists(tp):
+        _p('w3r: у приёмника нет war3map.w3r — области пропущены')
+        return None
+    s_b = io.open(sp, 'rb').read()
+    t_b = io.open(tp, 'rb').read()
+    s_w = parse_w3r(s_b)
+    t_w = parse_w3r(t_b)
+    if s_w['version'] != t_w['version']:
+        _p('w3r: версии не совпали (донор %d, приёмник %d) — области пропущены'
+           % (s_w['version'], t_w['version']))
+        return None
+    if s_w['consumed'] != len(s_b):
+        _p('w3r ВНИМАНИЕ: у донора за последней записью %d лишних байт — '
+           'не перенесены' % (len(s_b) - s_w['consumed']))
+    if t_w['consumed'] != len(t_b):
+        _p('w3r ВНИМАНИЕ: у приёмника за последней записью %d лишних байт — '
+           'записи после них в дедупе не учтены' % (len(t_b) - t_w['consumed']))
+    have = set(r['name'] for r in t_w['recs'])
+    max_id = max([r['id'] for r in t_w['recs']] or [0])
+    pref = (prefix + ' ').encode('utf-8') if prefix else b''
+    bx0, by0, bx1, by1 = bounds if bounds else (None, None, None, None)
+    added = dup = out_side = tail_warn = noname = 0
+    new_recs = []
+    for r in s_w['recs']:
+        if b'\x00' not in r['name']:
+            noname += 1
+            continue
+        fname = pref + r['name']
+        if fname in have:
+            dup += 1
+            continue
+        x0 = min(r['left'], r['right']) + dx
+        x1 = max(r['left'], r['right']) + dx
+        y0 = min(r['bottom'], r['top']) + dy
+        y1 = max(r['bottom'], r['top']) + dy
+        if bx0 is not None and (x1 < bx0 or x0 > bx1 or y1 < by0 or y0 > by1):
+            out_side += 1
+            continue
+        if r['tail'][:8] != b'\x00' * 8:
+            tail_warn += 1  # ссылка на погоду/звук уедет как есть
+        max_id += 1
+        new_recs.append(_w3r_rec_bytes(r['left'] + dx, r['bottom'] + dy,
+                                       r['right'] + dx, r['top'] + dy,
+                                       fname, max_id, r['tail']))
+        have.add(fname)
+        added += 1
+    _p('w3r: было %d, добавится %d, пропущено (вне поля) %d, уже есть %d'
+       % (t_w['count'], added, out_side, dup)
+       + (' (повторный прогон — вставки уже стоят)' if dup else ''))
+    if noname:
+        _p('w3r: %d областей донора без NUL в имени — пропущены (имя не собрать)' % noname)
+    if tail_warn:
+        _p('w3r ВНИМАНИЕ: %d областей донора ссылаются на погоду/звук '
+           '(хвост не нулевой) — ссылки уезжают как есть' % tail_warn)
+    if dry:
+        _p('(dry-run: w3r не записан)')
+        return {'added': added, 'dup': dup, 'out': out_side, 'tail_warn': tail_warn}
+    if added:
+        nb = bytearray(t_b)
+        struct.pack_into('<I', nb, 4, t_w['count'] + added)
+        nb += b''.join(new_recs)
+        atomic_write(tp, bytes(nb))
+        # проверка: перечитать, счётчик и размер сойдутся
+        chk = parse_w3r(io.open(tp, 'rb').read())
+        assert chk['count'] == t_w['count'] + added and chk['consumed'] == len(nb), \
+            'w3r перечитан неверно: count=%d consumed=%d' % (chk['count'], chk['consumed'])
+        _p('w3r записан: %d областей (было %d), разбор чист'
+           % (chk['count'], t_w['count']))
+    return {'added': added, 'dup': dup, 'out': out_side, 'tail_warn': tail_warn}
+
+
 def auto_offset(src, tgt):
     """27.10: подбор offset автокорреляцией высот.
     Скользим донор по приёмнику, ищем максимум совпадений высотных паттернов.
@@ -604,11 +738,15 @@ def main():
         print('geometry: w3e приёмника недоступен — границы LoW по умолчанию')
     # 22.10: разделение декора и юнитов. Секция отсутствует/частичная = True:
     # старые конфиги работают по-прежнему (переносятся оба типа)
+    # 03.11: третья категория — области (w3r), по умолчанию тоже включена;
+    # параметры — geo['regions'] {prefix} (пусто = без префикса, по умолчанию
+    # имя папки донора)
     types = geo.get('types', {})
     do_decor = bool(types.get('decor', True))
     do_units = bool(types.get('units', True))
-    if not do_decor and not do_units:
-        print('geometry: обе категории выключены (geometry.types) — этап пропущен')
+    do_regions = bool(types.get('regions', True))
+    if not do_decor and not do_units and not do_regions:
+        print('geometry: все категории выключены (geometry.types) — этап пропущен')
         return
 
     # ===== doo (декорации, war3map.doo) =====
@@ -711,6 +849,18 @@ def main():
                     print('doo ВНИМАНИЕ: у донора %d спец-декораций (Cliff/Terrain) — хвост не переносится'
                           % int.from_bytes(s_tail[4:8], 'little'))
                 write_doo(new_recs, os.path.join(tgt_map, 'war3map.doo'))
+
+    # ===== regions (области, war3map.w3r) — до units: у units ранний return
+    # при отсутствующих файлах, области должны отрабатывать всегда =====
+    if do_regions:
+        rconf = geo.get('regions') or {}
+        rprefix = rconf.get('prefix')
+        if rprefix is None:
+            rprefix = os.path.basename(os.path.normpath(src))
+            print('w3r: префикс областей — "%s" (geometry.regions.prefix не задан)'
+                  % rprefix)
+        merge_w3r(src_map, tgt_map, dx, dy, rprefix, dry,
+                  bounds=(WX0, WY0, WX1, WY1))
 
     # ===== units (юниты, war3mapUnits.doo) =====
     if do_units:

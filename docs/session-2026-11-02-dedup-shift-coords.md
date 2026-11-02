@@ -90,7 +90,7 @@ UTL: U = подключён в transfer_run.py (этап STAGES, порядок 
 | stage_code.py | U | код: литералы, шапка, дедуп монолита, shift_coords |
 | stage_code_cut.py | U | вырезание частей кода |
 | stage_globals.py | U | перенос globals |
-| stage_geometry.py | U | рельеф w3e, декор doo, высоты z |
+| stage_geometry.py | U | рельеф w3e, декор doo, высоты z; 03.11: мердж w3r (области донора со сдвигом и префиксом) |
 | stage_testspawn.py | U | тест-спавн юнитов |
 | stage_triggers.py | U+G | триггеры/wtg/w3r-агрегаты; GUI дергает процессом (3268, 3446) |
 | stage_verify.py | U | полный аудит приёмника (0 ошибок на LOWWWW) |
@@ -132,7 +132,11 @@ deps, import, mapping, tables, code, code_cut, globals, geometry, testspawn, ver
    в stage_verify.
 8. Временные скрипты класть в tools_scratch\ проекта (об последней ошибке
    догнать: сейчас уже лежат 8 скриптов w3r/coord/globals/shift).
-1. w3r-мердж (перенос областей донора с оффсетом) в stage_geometry — формат известен.
+1. ЗАКРЫТО 03.11: w3r-мердж (перенос областей донора с оффсетом) в
+   stage_geometry — parse_w3r/merge_w3r, префикс имени (geometry.regions.prefix,
+   по умолчанию имя папки донора), id = max+1, дедуп по итоговому имени
+   (повтор и смена offset без задвоения), скип полностью внешних; в
+   stage_verify проверка W3R. Тесты test_w3r_merge.py (15) + w3r_stage_smoke.py.
 2. Инструмент «перенести блок карты» (см. TODO выше, не делать пока).
 3. stage_repair / stage_cleanup / stage_rawconv — подключены только к GUI,
    модернизировать и, при необходимости, завести в STAGES.
@@ -145,11 +149,11 @@ deps, import, mapping, tables, code, code_cut, globals, geometry, testspawn, ver
    выше (статусы U/G/N).
 
 ## Остатки (следующие шаги)
-1. Дождаться verify LOWWWW (был запущен в фоне), убедиться 0 ошибок.
-2. Закоммитить stage_code.py (дедуп + сдвиг) и stage_verify.py (проверка дублей) — русские сообщения, без ИИ-следов. Проверить с CHANGELOG.
-3. Для следующего прогона SG: пересчитать/подтвердить оффсет (минус 6 клеток по y ≈ 768 → ~[-18944, 7424]); включить `code.shift_coords.enabled=true` (или обновить конфиг), полный перенос SG.
-4. Реализовать смещение/мердж областей донора в stage_geometry.py (формат w3r выше): донорские регионы + оффсет, имя с префиксом донора, id инкремент, пропуск уже перенесённых.
-5. w3r-стадия: добавить в manifest/verify сверку.
+1. ЗАКРЫТО: verify LOWWWW — 0 ошибок, 31 прежних предупреждений (см. суть выше).
+2. ЗАКРЫТО: stage_code/stage_verify закоммичены (cfb31e2, de34f08), CHANGELOG ведётся.
+3. Для следующего прогона SG: пересчитать/подтвердить оффсет (минус 6 клеток по y ≈ 768 → ~[-18944, 7424]); включить `code.shift_coords.enabled=true` (или обновить конфиг), полный перенос SG. Теперь в прогон входит и w3r-мердж (geometry.types.regions по умолчанию включён; задать geometry.regions.prefix, например "SG").
+4. ЗАКРЫТО 03.11: смещение/мердж областей донора в stage_geometry.py (parse_w3r/merge_w3r).
+5. ЗАКРЫТО 03.11: w3r в verify — чистота разбора, дубли id/имён, вне поля, счёт перенесённых.
 6. Отложено по желанию пользователя: UI-скин LG (13 файлов resource/) и загрузочный экран LG (4 TGA; нужны правки w3i — LOWWWW оставит свой LoW-экран).
 
 ## Риски
