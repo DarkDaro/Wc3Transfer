@@ -1496,6 +1496,14 @@ class App(ctk.CTk):
            "Разовый конверт 0xXXXXXXXX -> 'RAWC' (base-256) в скрипте карты.\nВход: файл .j или папка карты (ищет map/war3map.j, war3map.j,\ntrigger/code.j). Скан -> конверт (бэкап + лог замен).")
         self.b_deob = ab_svc('Триггеры и код', "Деобфускация имён...", self._deob_window,
            "Переименование обфусцированных идентификаторов (I/J/1, короткие\nВЕРХНИЕ) в читаемые по типам/семантике + восстановление\nформатирования. VERIFY: OK = токен-эквивалентность.\nВыход: <имя>_deobfuscated.j + rename_map.csv (карта переименований).")
+        # 02.11 (TODO 0b/0c): импорт папки триггеров как донора.
+        # Заготовка: окно с выбором источника и приёмника, кнопка
+        # "Импортировать" сейчас даёт тост "в разработке (TODO 0b)".
+        # Бэкенд-логика в stage_code.copy_trigger_set (перенос .j +
+        # GUI-пар .lml+.txt + осиротевшие .txt) — отдельной точки входа
+        # пока нет; заготовка обозначает место будущей реализации.
+        self.b_import_trig = ab_svc('Триггеры и код', "Импорт триггеров...", self._import_trig_window,
+           "Заготовка (TODO 0b/0c). Влить .j-папку как донора триггеров\nв приёмник: логика этапа code, отдельной точки входа пока нет.\nОкно показывает статус разработки, реальной записи не делает.")
         # 22.10 (рефактор A): TestSpawn переехал в строку кнопок переноса
         ab_svc('Отчёты и прочее', "Открыть папку", lambda: os.startfile(HERE))
 
@@ -1506,7 +1514,8 @@ class App(ctk.CTk):
                             self.b_reset, self.b_triggers, self.b_tspawn,
                             self.b_geom, self.b_geom_dry]
         self._svc_btns = [self.b_verify, self.b_cleanup, self.b_repair,
-                          self.b_trigclean, self.b_gdedup, self.b_rawconv]
+                          self.b_trigclean, self.b_gdedup, self.b_rawconv,
+                          self.b_deob, self.b_import_trig]
 
         # --- статусбар ---
         # 22.10 (UI): перенесён выше вкладок (до них по порядку паковки).
@@ -4161,6 +4170,99 @@ class App(ctk.CTk):
                 pass
         import threading
         threading.Thread(target=work, daemon=True).start()
+
+    # 02.11 (TODO 0b): импорт папки триггеров — заготовка-тост.
+    # Реальная реализация: вынести копирование триггеров из stage_code.main
+    # в отдельную точку входа (copy_trigger_set), добавить её вызов из GUI
+    # с подтверждением и отчётом. Здесь пока заготовка, обозначающая место.
+
+    def _import_trig_window(self):
+        """02.11 (TODO 0b/0c, заготовка): окно импорта папки триггеров
+        как донора в текущий приёмник. Логика копирования .j и GUI-пар
+        (.lml+.txt) есть в stage_code.main, отдельной точки входа пока
+        нет. Окно показывает статус разработки и не делает записи."""
+        w0 = self._win_existing('import_trig')
+        if w0 is not None:
+            return w0
+        win = ctk.CTkToplevel(self)
+        win.title('Импорт триггеров (в разработке)')
+
+        def _front():
+            try:
+                win.lift()
+                win.focus_force()
+            except Exception:
+                pass
+        win.after(200, _front)
+
+        top, ti = self._card(win, 'Источник триггеров')
+        top.pack(fill='x', padx=8, pady=6)
+        row = ctk.CTkFrame(ti, fg_color="transparent")
+        row.pack(fill="x")
+        ctk.CTkLabel(row, text='Папка .j:', font=FONT_SMALL).pack(side='left')
+        e_src = ctk.CTkEntry(row, font=FONT_MONO, height=30)
+        e_src.pack(side='left', fill='x', expand=True, padx=6)
+        last = self.cfg.get('import_trig', {}).get('last_src', '')
+        e_src.insert(0, last if last else '')
+        self._add_hist(e_src, 'src')
+        self._bind_cfg_path(e_src, 'import_trig', 'last_src')
+
+        def _pick_src():
+            import tkinter.filedialog as fd
+            d = fd.askdirectory(initialdir=e_src.get() or HERE)
+            if d:
+                e_src.delete(0, 'end')
+                e_src.insert(0, d)
+        ctk.CTkButton(row, text='...', width=36, height=30,
+                      command=_pick_src).pack(side='left')
+        Tooltip(e_src, 'Папка с .j файлами донора (trigger\\ у донора,\nили data_in/CODE-UFS для подключения разобранного монолита).')
+
+        row2 = ctk.CTkFrame(ti, fg_color="transparent")
+        row2.pack(fill="x", pady=(6, 0))
+        ctk.CTkLabel(row2, text='Приёмник:', font=FONT_SMALL).pack(side='left')
+        e_tgt = ctk.CTkEntry(row2, font=FONT_MONO, height=30)
+        e_tgt.pack(side='left', fill='x', expand=True, padx=6)
+        e_tgt.insert(0, self.e_tgt.get().strip())
+        e_tgt.configure(state='readonly')
+        Tooltip(e_tgt, 'Приёмник берётся из поля «Карта-приёмник»\nвкладки «Перенос». Менять здесь нельзя.')
+
+        row3 = ctk.CTkFrame(ti, fg_color="transparent")
+        row3.pack(fill="x", pady=(6, 0))
+        ctk.CTkLabel(row3, text='Папка деплоя:', font=FONT_SMALL).pack(side='left')
+        e_dep = ctk.CTkEntry(row3, font=FONT_MONO, height=30, width=120)
+        e_dep.pack(side='left', padx=6)
+        e_dep.insert(0, 'IMP')
+        Tooltip(e_dep, 'Имя папки в trigger/ приёмника, куда влить\nфайлы донора (как deploy_to в этапе code).')
+
+        out = ctk.CTkTextbox(win, font=FONT_MONO, height=200)
+        out.pack(fill='both', expand=True, padx=8, pady=6)
+        out.insert('1.0',
+            'Импорт триггеров — заготовка (TODO 0b/0c).\n\n'
+            'Назначение: влить .j-папку донора в приёмник как отдельные\n'
+            'папки записей каталога (как этап code делает с донором).\n'
+            'Подходит и для подключения data_in/CODE-UFS (TODO 0c).\n\n'
+            'Статус: бэкенд-логика копирования .j + GUI-пар .lml+.txt\n'
+            'есть в stage_code.main, но отдельной точки входа пока нет.\n'
+            'Окно обозначает место будущей реализации; кнопка ниже\n'
+            'не делает записи в приёмник.')
+        out.configure(state='disabled')
+
+        def _do_import():
+            src = e_src.get().strip().strip('"')
+            if not src or not os.path.isdir(src):
+                self._toast('Папка источника не найдена: %r' % (e_src.get().strip(),),
+                            kind='err')
+                return
+            self._toast('Импорт триггеров — в разработке (TODO 0b/0c). '
+                        'Запись не выполнена.', kind='warn')
+            self._log('Импорт триггеров (TODO 0b/0c): источник=%s, приёмник=%s, '
+                      'deploy=%s — заготовка, запись не выполнена.'
+                      % (src, e_tgt.get().strip(), e_dep.get().strip()))
+
+        ctk.CTkButton(win, text='Импортировать (в разработке)',
+                      height=30, command=_do_import).pack(pady=(0, 8))
+        self._win_reg('import_trig', win)
+        return win
 
     # 02.11: дедуп глобалов — режим Обслуживания
 
