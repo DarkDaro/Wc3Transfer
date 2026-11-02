@@ -1490,6 +1490,8 @@ class App(ctk.CTk):
         # в строку кнопок переноса (вкладка Перенос) — они донорные
         self.b_trigclean = ab_svc('Проверка и чистка', "Чистка триггеров...", self._trigclean_window,
            "Чистка триггеров карты: пустые папки, отключённые/\nзакрытые триггеры, неиспользуемые глобалки,\nмёртвые функции. Скан -> список -> подтверждение -> удаление.")
+        self.b_gdedup = ab_svc('Проверка и чистка', "Дедуп глобалов...", self._gdedup_window,
+           "Глобальный дедуп дублей глобалов ЛЮБОЙ lni-карты:\nимя объявлено в globals более чем в одном .j\n= 'multiply defined' в редакторе.\nПроверить = список дублей (dry), Починить =\nвырезка у не-первого владельца + бэкап.\ncode.j — защищённый первый владелец.")
         self.b_rawconv = ab_svc('Триггеры и код', "Конверт равкодов...", self._rawconv_window,
            "Разовый конверт 0xXXXXXXXX -> 'RAWC' (base-256) в скрипте карты.\nВход: файл .j или папка карты (ищет map/war3map.j, war3map.j,\ntrigger/code.j). Скан -> конверт (бэкап + лог замен).")
         self.b_deob = ab_svc('Триггеры и код', "Деобфускация имён...", self._deob_window,
@@ -1504,7 +1506,7 @@ class App(ctk.CTk):
                             self.b_reset, self.b_triggers, self.b_tspawn,
                             self.b_geom, self.b_geom_dry]
         self._svc_btns = [self.b_verify, self.b_cleanup, self.b_repair,
-                          self.b_trigclean, self.b_rawconv]
+                          self.b_trigclean, self.b_gdedup, self.b_rawconv]
 
         # --- статусбар ---
         # 22.10 (UI): перенесён выше вкладок (до них по порядку паковки).
@@ -4159,6 +4161,131 @@ class App(ctk.CTk):
                 pass
         import threading
         threading.Thread(target=work, daemon=True).start()
+
+    # 02.11: дедуп глобалов (п.0 TODO) — режим Обслуживания
+
+    def _gdedup_window(self):
+        """02.11: глобальный дедуп дублей глобалов ЛЮБОЙ lni-карты
+        (не только текущего приёмника). Вход: папка карты — берём
+        trigger\\ внутри (или саму папку, если это trigger). Проверить =
+        dry-список дублей (имя -> владельцы), конфликты типов —
+        отдельным списком (не трогаются). Починить = вырезка
+        объявлений у не-первого владельца (code.j защищён) +
+        бэкап изменённых файлов в transfer_backup/manual/."""
+        w0 = self._win_existing('gdedup')
+        if w0 is not None:
+            return w0
+        win = ctk.CTkToplevel(self)
+        win.title('Дедуп глобалов')
+
+        def _front():
+            try:
+                win.lift()
+                win.focus_force()
+            except Exception:
+                pass
+        win.after(200, _front)
+
+        import stage_code as sc
+
+        top, ti = self._card(win, 'Папка карты (lni)')
+        top.pack(fill='x', padx=8, pady=6)
+        row = ctk.CTkFrame(ti, fg_color="transparent")
+        row.pack(fill="x")
+        ctk.CTkLabel(row, text='Папка карты:', font=FONT_SMALL).pack(side='left')
+        e_dir = ctk.CTkEntry(row, font=FONT_MONO, height=30)
+        e_dir.pack(side='left', fill='x', expand=True, padx=6)
+        last = self.cfg.get('gdedup', {}).get('last_path', '')
+        e_dir.insert(0, last if last else self.e_tgt.get().strip())
+        self._add_hist(e_dir, 'map')
+        self._bind_cfg_path(e_dir, 'gdedup', 'last_path')
+
+        def _pick():
+            import tkinter.filedialog as fd
+            d = fd.askdirectory(initialdir=e_dir.get() or HERE)
+            if d:
+                e_dir.delete(0, 'end')
+                e_dir.insert(0, d)
+        ctk.CTkButton(row, text='...', width=36, height=30,
+                      command=_pick).pack(side='left')
+        Tooltip(e_dir, 'Папка lni-карты (ищет trigger\\ внутри)\nили сама trigger\\ папка.')
+
+        def _trig_dir():
+            p = e_dir.get().strip().strip('"')
+            if not p:
+                return None
+            if os.path.basename(os.path.normpath(p)).lower() == 'trigger':
+                return p
+            t = os.path.join(p, 'trigger')
+            return t if os.path.isdir(t) else p
+
+        rowb = ctk.CTkFrame(ti, fg_color="transparent")
+        rowb.pack(fill="x", pady=(6, 0))
+        ctk.CTkButton(rowb, text='Проверить', width=110, height=30,
+                      command=lambda: _run(dry=True)).pack(side='left', padx=3)
+        ctk.CTkButton(rowb, text='Починить', width=110, height=30,
+                      command=lambda: _run(dry=False)).pack(side='left', padx=3)
+        out = ctk.CTkTextbox(win, font=FONT_MONO, height=300)
+        out.pack(fill='both', expand=True, padx=8, pady=6)
+
+        def _say(msg):
+            out.delete('1.0', 'end')
+            out.insert('1.0', msg)
+
+        def _fmt(col):
+            # 02.11: дубли -> «имя — первый владелец (+N)»;
+            # конфликты типов — отдельным блоком для ручного разбора
+            dups, tconf = [], []
+            for nm, lst in col:
+                owners = [(rel, tp) for _, rel, tp in lst]
+                if len({tp for _, tp in owners}) > 1:
+                    tconf.append((nm, owners))
+                else:
+                    dups.append((nm, owners))
+            lines = []
+            if dups:
+                lines.append('Дубли (%d имён) — можно чинить:' % len(dups))
+                for nm, owners in dups:
+                    extra = [r for r, _ in owners[1:]]
+                    lines.append('  %s — %s (+%d: %s)' % (
+                        nm, owners[0][0], len(extra),
+                        ', '.join(extra[:4]) + ('...' if len(extra) > 4 else '')))
+            else:
+                lines.append('Дублей нет.')
+            if tconf:
+                lines.append('')
+                lines.append('Конфликты ТИПОВ (%d) — ручной разбор, не чинятся:' % len(tconf))
+                for nm, owners in tconf:
+                    lines.append('  %s:' % nm)
+                    for rel, tp in owners:
+                        lines.append('    %s — %s' % (tp, rel))
+            return '\n'.join(lines)
+
+        def _run(dry):
+            td = _trig_dir()
+            if not td or not os.path.isdir(td):
+                _say('Папка не найдена: %r' % (e_dir.get().strip(),))
+                return
+            if dry:
+                col = []
+                sc.dedup_globals_tree(td, {'code.j'}, {}, dry=True, collect=col)
+                _say('Папка: %s\n\n%s' % (td, _fmt(col)))
+                return
+            norm = os.path.normpath(td)
+            if os.path.basename(norm).lower() == 'trigger':
+                mapname = os.path.basename(os.path.dirname(norm))
+            else:
+                mapname = os.path.basename(norm)
+            bdir = os.path.join(HERE, 'transfer_backup', 'manual',
+                                '%s_globals_dedup_%s' % (mapname, time.strftime('%Y-%m-%d')))
+            st = {}
+            n = sc.dedup_globals_tree(td, {'code.j'}, st, backup_dir=bdir)
+            col = []
+            sc.dedup_globals_tree(td, {'code.j'}, {}, dry=True, collect=col)
+            _say('Вырезано %d объявлений.\nБэкап: %s\n\nОстаток после фикса:\n%s'
+                 % (n, bdir, _fmt(col)))
+
+        return win
 
     # 21.09: конверт равкодов (0xXXXXXXXX -> 'RAWC') — режим Обслуживания
 

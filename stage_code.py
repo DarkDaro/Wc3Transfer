@@ -193,7 +193,8 @@ def dedup_monolith_file(dst, other_files, dry=False):
     return len(drop_funcs) + removed_globals
 
 
-def dedup_globals_tree(trig_tgt, protect_rels, stats):
+def dedup_globals_tree(trig_tgt, protect_rels, stats,
+                       dry=False, collect=None, backup_dir=None):
     """02.11: глобальный проход по всем .j дерева приёмника.
     Дубликат глобала = имя объявлено в globals-блоках более чем в одном
     файле. Редактор компилирует всё дерево, даёт 'multiply defined' даже
@@ -201,7 +202,11 @@ def dedup_globals_tree(trig_tgt, protect_rels, stats):
     файл из protect_rels (code.j приёмника и перенесённые шапки), потом
     алфавитный порядок; из дублирующих экземпляров (не защищённых)
     объявление вырезается. Расхождение типа у имени — не трогаем,
-    лог ВНИМАНИЕ (компилятор покажет). Возвращает число вырезанных."""
+    лог ВНИМАНИЕ (компилятор покажет). Возвращает число вырезанных.
+    02.11 (GUI): dry=True — файлы не пишет, дубли (имя, [(rank, rel,
+    тип)...]) складывает в collect, возвращает число имён-дублей.
+    Не-dry с backup_dir: перед перезаписью каждого файла — копия
+    в backup_dir (относительный путь сохраняется)."""
     rels = {}
     for rp, ds, fs in os.walk(trig_tgt):
         for f in fs:
@@ -250,9 +255,20 @@ def dedup_globals_tree(trig_tgt, protect_rels, stats):
     if typ_warn:
         print('ВНИМАНИЕ: глобалы с разными типами у владельцев (не тронуты): %s ...'
               % ', '.join(typ_warn[:15]))
+    if dry:
+        if collect is not None:
+            for nm, lst in decls.items():
+                if len(lst) >= 2:
+                    collect.append((nm, lst))
+        return len([1 for nm, lst in decls.items() if len(lst) >= 2])
     n = 0
     for rel, idxs in cuts.items():
         p = rels[(1, rel)]
+        if backup_dir:
+            dst = os.path.join(backup_dir, rel.replace('/', os.sep))
+            os.makedirs(os.path.dirname(dst) or backup_dir, exist_ok=True)
+            if not os.path.exists(dst):
+                io.open(dst, 'wb').write(io.open(p, 'rb').read())
         t, nl = _read_lines(p)
         out = '\n'.join(l for i, l in enumerate(nl) if i not in idxs)
         io.open(p, 'wb').write(out.encode('utf-8', errors='surrogateescape'))
