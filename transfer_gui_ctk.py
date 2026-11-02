@@ -4171,21 +4171,20 @@ class App(ctk.CTk):
         import threading
         threading.Thread(target=work, daemon=True).start()
 
-    # 02.11 (TODO 0b): импорт папки триггеров — заготовка-тост.
-    # Реальная реализация: вынести копирование триггеров из stage_code.main
-    # в отдельную точку входа (copy_trigger_set), добавить её вызов из GUI
-    # с подтверждением и отчётом. Здесь пока заготовка, обозначающая место.
+    # 02.11 (TODO 0b/0c): импорт папки триггеров — рабочая версия.
+    # Бэкенд: stage_import_trig.py (отдельная точка входа copy_trigger_set).
+    # GUI вызывает в фоне, вывод в Textbox окна.
 
     def _import_trig_window(self):
-        """02.11 (TODO 0b/0c, заготовка): окно импорта папки триггеров
-        как донора в текущий приёмник. Логика копирования .j и GUI-пар
-        (.lml+.txt) есть в stage_code.main, отдельной точки входа пока
-        нет. Окно показывает статус разработки и не делает записи."""
+        """02.11 (TODO 0b/0c): импорт папки триггеров как донора в
+        текущий приёмник. Вызывает stage_import_trig.copy_trigger_set
+        (копирование .j + запись секции catalog.lml + дедуп глобалов).
+        Две кнопки: «Проверить (dry-run)» и «Импортировать (запись)"."""
         w0 = self._win_existing('import_trig')
         if w0 is not None:
             return w0
         win = ctk.CTkToplevel(self)
-        win.title('Импорт триггеров (в разработке)')
+        win.title('Импорт триггеров')
 
         def _front():
             try:
@@ -4237,30 +4236,72 @@ class App(ctk.CTk):
         out = ctk.CTkTextbox(win, font=FONT_MONO, height=200)
         out.pack(fill='both', expand=True, padx=8, pady=6)
         out.insert('1.0',
-            'Импорт триггеров — заготовка (TODO 0b/0c).\n\n'
+            'Импорт триггеров: влить .j-папку донора в приёмник\n\n'
             'Назначение: влить .j-папку донора в приёмник как отдельные\n'
             'папки записей каталога (как этап code делает с донором).\n'
             'Подходит и для подключения data_in/CODE-UFS (TODO 0c).\n\n'
-            'Статус: бэкенд-логика копирования .j + GUI-пар .lml+.txt\n'
-            'есть в stage_code.main, но отдельной точки входа пока нет.\n'
-            'Окно обозначает место будущей реализации; кнопка ниже\n'
-            'не делает записи в приёмник.')
+            'Механика:\n'
+            '  1. Проверка папки — кнопка «Проверить» покажет список .j\n'
+            '     и как они лягут в приёмник, без записи.\n'
+            '  2. Импорт — кнопка «Импортировать» копирует .j в\n'
+            '     trigger/<деплой>/ и записывает секцию catalog.lml.\n'
+            '     После копирования вызывается дедуп глобалов.\n'
+            '  3. Равкоды НЕ заменяются по маппингу (в разборных\n'
+            '     монолитах ссылок на объекты донора нет). Если в .j\n'
+            '     есть литералы донора — используйте полный этап code.')
         out.configure(state='disabled')
 
-        def _do_import():
+        def _log_line(msg):
+            out.configure(state='normal')
+            out.insert('end', msg + '\n')
+            out.see('end')
+            out.configure(state='disabled')
+
+        def _run_import(dry):
             src = e_src.get().strip().strip('"')
             if not src or not os.path.isdir(src):
-                self._toast('Папка источника не найдена: %r' % (e_src.get().strip(),),
-                            kind='err')
+                self._toast('Папка источника не найдена: %r'
+                            % (e_src.get().strip(),), kind='err')
                 return
-            self._toast('Импорт триггеров — в разработке (TODO 0b/0c). '
-                        'Запись не выполнена.', kind='warn')
-            self._log('Импорт триггеров (TODO 0b/0c): источник=%s, приёмник=%s, '
-                      'deploy=%s — заготовка, запись не выполнена.'
-                      % (src, e_tgt.get().strip(), e_dep.get().strip()))
+            tgt = e_tgt.get().strip().strip('"')
+            if not tgt or not os.path.isdir(tgt):
+                self._toast('Приёмник не найден: %r'
+                            % (e_tgt.get().strip(),), kind='err')
+                return
+            dep = e_dep.get().strip() or 'IMP'
+            out.configure(state='normal')
+            out.delete('1.0', 'end')
+            out.configure(state='disabled')
+            _log_line('=== Импорт триггеров (%s) ==='
+                      % ('dry-run' if dry else 'запись'))
+            _log_line('источник: %s' % src)
+            _log_line('приёмник: %s' % tgt)
+            _log_line('деплой:   %s' % dep)
+            _log_line('')
 
-        ctk.CTkButton(win, text='Импортировать (в разработке)',
-                      height=30, command=_do_import).pack(pady=(0, 8))
+            def work():
+                try:
+                    import stage_import_trig as sit
+                    n, stems = sit.copy_trigger_set(
+                        src, tgt, dep, dry=dry, dedup=True,
+                        log=lambda m: self.after(0, _log_line, m))
+                    msg = ('Проверка завершена: %d файлов' if dry
+                           else 'Импорт завершён: %d файлов' % n)
+                    self.after(0, lambda: self._toast(msg,
+                               kind='info' if dry else 'ok'))
+                except Exception as e:
+                    self.after(0, _log_line, 'ОШИБКА: %s' % e)
+                    self.after(0, lambda: self._toast('Импорт упал: %s' % e,
+                               kind='err'))
+            import threading
+            threading.Thread(target=work, daemon=True).start()
+
+        rowb = ctk.CTkFrame(win, fg_color="transparent")
+        rowb.pack(fill="x", padx=8, pady=(6, 0))
+        ctk.CTkButton(rowb, text='Проверить (dry-run)', width=140, height=30,
+                      command=lambda: _run_import(True)).pack(side='left', padx=3)
+        ctk.CTkButton(rowb, text='Импортировать (запись)', width=160, height=30,
+                      command=lambda: _run_import(False)).pack(side='left', padx=3)
         self._win_reg('import_trig', win)
         return win
 
