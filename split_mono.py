@@ -158,10 +158,12 @@ def stats_globals(frag_lines):
     return n
 
 
-def do_split(argv):
+def do_split(argv, log=None):
+    """log — колбэк строки отчёта (GUI); None = печать в stdout."""
+    _p = log if log is not None else print
     mono_p = argv[0]
     if not os.path.exists(mono_p):
-        print('нет файла: %s' % mono_p)
+        _p('нет файла: %s' % mono_p)
         return 1
     out_d = default_out(mono_p)
     plan = force = no_num = False
@@ -181,7 +183,7 @@ def do_split(argv):
         elif a == '--no-verify':
             verify = False
         else:
-            print('неизвестный аргумент: %s' % a)
+            _p('неизвестный аргумент: %s' % a)
             return 1
         i += 1
 
@@ -195,36 +197,36 @@ def do_split(argv):
             dups.setdefault(sg['name'], []).append(sg['dup'])
     g_decl = sum(stats_globals(sg['lines']) for sg in frags)
 
-    print('монолит: %s' % mono_p)
-    print('строк: %d, байт: %d' % (t.count('\n') + (0 if t.endswith('\n') else 1), len(t.encode('utf-8', errors='surrogateescape'))))
+    _p('монолит: %s' % mono_p)
+    _p('строк: %d, байт: %d' % (t.count('\n') + (0 if t.endswith('\n') else 1), len(t.encode('utf-8', errors='surrogateescape'))))
     if bom:
-        print('BOM: снят (в распил не попадает)')
+        _p('BOM: снят (в распил не попадает)')
     if crlf:
-        print('CRLF: нормализован в LF (обратная сборка сравнивается с нормой)')
-    print('сегментов: функций %d, фрагов %d (globals-объявлений: %d)'
+        _p('CRLF: нормализован в LF (обратная сборка сравнивается с нормой)')
+    _p('сегментов: функций %d, фрагов %d (globals-объявлений: %d)'
           % (len(funcs), len(frags), g_decl))
     if dups:
         total = sum(len(v) for v in dups.values())
-        print('дублей функций: %d копий у %d имён, например:'
+        _p('дублей функций: %d копий у %d имён, например:'
               % (total, len(dups)))
         for name in sorted(dups, key=lambda k: -len(dups[k]))[:8]:
-            print('  %s: %d копии' % (name, len(dups[name]) + 1))
+            _p('  %s: %d копии' % (name, len(dups[name]) + 1))
         if len(dups) > 8:
-            print('  ... остальные в index.txt')
+            _p('  ... остальные в index.txt')
 
     # куда пишем
-    print('выход: %s' % out_d)
+    _p('выход: %s' % out_d)
     inside_trigger = any(p.lower() == 'trigger'
                          for p in os.path.normpath(out_d).split(os.sep))
     if inside_trigger:
-        print('ВНИМАНИЕ: выход внутри trigger/ — jasshelper приёмника')
-        print('  скомпилирует распил вместе с картой. Для приёмника это')
-        print('  только дубли. Лучше перенести --out наружу.')
+        _p('ВНИМАНИЕ: выход внутри trigger/ — jasshelper приёмника')
+        _p('  скомпилирует распил вместе с картой. Для приёмника это')
+        _p('  только дубли. Лучше перенести --out наружу.')
     if plan:
-        print('(plan) файлы не писались')
+        _p('(plan) файлы не писались')
         return 0
     if os.path.isdir(out_d) and os.listdir(out_d) and not force:
-        print('каталог не пуст (или --force на перезапись)')
+        _p('каталог не пуст (или --force на перезапись)')
         return 1
     os.makedirs(out_d, exist_ok=True)
 
@@ -254,7 +256,7 @@ def do_split(argv):
     for row in index:
         idx_lines.append('  '.join(str(x) for x in row))
     write_text(os.path.join(out_d, 'index.txt'), '\n'.join(idx_lines) + '\n')
-    print('файлов записано: %d (+index.txt)' % len(index))
+    _p('файлов записано: %d (+index.txt)' % len(index))
 
     # верификация: назад по файлам, склейка, сравнение
     if verify:
@@ -264,23 +266,25 @@ def do_split(argv):
             back.append(bt)
         rebuilt = '\n'.join(back)
         if rebuilt == t:
-            print('верификация: обратная сборка байт в байт — ок')
+            _p('верификация: обратная сборка байт в байт — ок')
         else:
-            print('ОШИБКА: обратная сборка не совпала с исходником')
-            print('  распил не терять, разбор отличий обязателен')
+            _p('ОШИБКА: обратная сборка не совпала с исходником')
+            _p('  распил не терять, разбор отличий обязателен')
             return 1
     return 0
 
 
-def do_collect(argv):
+def do_collect(argv, log=None):
+    """log — колбэк строки отчёта (GUI); None = печать в stdout."""
+    _p = log if log is not None else print
     if '-o' not in argv or argv.index('-o') + 1 >= len(argv):
-        print('collect: нужен -o out.j')
+        _p('collect: нужен -o out.j')
         return 1
     op = argv[argv.index('-o') + 1]
     src_d = argv[0]
     idx_p = os.path.join(src_d, 'index.txt')
     if not os.path.exists(idx_p):
-        print('нет index.txt в %s — это каталог распила split_mono?' % src_d)
+        _p('нет index.txt в %s — это каталог распила split_mono?' % src_d)
         return 1
     only = []
     header = None
@@ -297,7 +301,7 @@ def do_collect(argv):
         elif a == '--no-header':
             header = False
         else:
-            print('неизвестный аргумент: %s' % a)
+            _p('неизвестный аргумент: %s' % a)
             return 1
         i += 1
 
@@ -324,7 +328,7 @@ def do_collect(argv):
         lost = want - {r['name'] for r in sel} - {r['seq'] for r in sel} \
                - {r['file'] for r in sel}
         if lost:
-            print('не найдено в index: %s' % ', '.join(sorted(lost)))
+            _p('не найдено в index: %s' % ', '.join(sorted(lost)))
     else:
         sel = rows
 
@@ -332,7 +336,7 @@ def do_collect(argv):
     for r in sel:
         p = os.path.join(src_d, r['file'])
         if not os.path.exists(p):
-            print('нет файла из index: %s' % p)
+            _p('нет файла из index: %s' % p)
             return 1
         parts_txt.append(read_text(p)[0])
     body = '\n'.join(parts_txt)
@@ -344,7 +348,7 @@ def do_collect(argv):
         head += '\n// функций: %d: %s' % (len(names), ', '.join(names))
         body = head + '\n' + body
     write_text(op, body)
-    print('собрано: %s (сегментов %d, функций %d)'
+    _p('собрано: %s (сегментов %d, функций %d)'
           % (op, len(sel), len([r for r in sel if r['kind'] == 'func'])))
     return 0
 

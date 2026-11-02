@@ -1496,14 +1496,13 @@ class App(ctk.CTk):
            "Разовый конверт 0xXXXXXXXX -> 'RAWC' (base-256) в скрипте карты.\nВход: файл .j или папка карты (ищет map/war3map.j, war3map.j,\ntrigger/code.j). Скан -> конверт (бэкап + лог замен).")
         self.b_deob = ab_svc('Триггеры и код', "Деобфускация имён...", self._deob_window,
            "Переименование обфусцированных идентификаторов (I/J/1, короткие\nВЕРХНИЕ) в читаемые по типам/семантике + восстановление\nформатирования. VERIFY: OK = токен-эквивалентность.\nВыход: <имя>_deobfuscated.j + rename_map.csv (карта переименований).")
-        # 02.11 (TODO 0b/0c): импорт папки триггеров как донора.
-        # Заготовка: окно с выбором источника и приёмника, кнопка
-        # "Импортировать" сейчас даёт тост "в разработке (TODO 0b)".
-        # Бэкенд-логика в stage_code.copy_trigger_set (перенос .j +
-        # GUI-пар .lml+.txt + осиротевшие .txt) — отдельной точки входа
-        # пока нет; заготовка обозначает место будущей реализации.
+        # 02.11 (TODO 0b/0c): импорт папки триггеров — рабочая версия
+        # (stage_import_trig.copy_trigger_set, см. _import_trig_window).
         self.b_import_trig = ab_svc('Триггеры и код', "Импорт триггеров...", self._import_trig_window,
-           "Заготовка (TODO 0b/0c). Влить .j-папку как донора триггеров\nв приёмник: логика этапа code, отдельной точки входа пока нет.\nОкно показывает статус разработки, реальной записи не делает.")
+           "Влить .j-папку как донора триггеров в приёмник:\nкопирование в trigger/<деплой> + catalog.lml\n+ дедуп глобалов. Проверить = dry-run.\nПодходит для data_in/CODE-UFS.")
+        # 03.11: распил монолита на функции по файлам (split_mono.py)
+        self.b_split_mono = ab_svc('Триггеры и код', "Распил монолита...", self._split_mono_window,
+           "Распилить .j-монолит на функции по файлам:\nкаждая функция — свой файл NNNNN_Имя.j, порядок\nкомпиляции сохранён номером, дубли не склеиваются.\nПроверить = план без записи; после распила —\nверификация обратной сборки байт в байт.\nОбратная сборка/выборка — split_mono collect (CLI).")
         # 22.10 (рефактор A): TestSpawn переехал в строку кнопок переноса
         ab_svc('Отчёты и прочее', "Открыть папку", lambda: os.startfile(HERE))
 
@@ -1515,7 +1514,8 @@ class App(ctk.CTk):
                             self.b_geom, self.b_geom_dry]
         self._svc_btns = [self.b_verify, self.b_cleanup, self.b_repair,
                           self.b_trigclean, self.b_gdedup, self.b_rawconv,
-                          self.b_deob, self.b_import_trig]
+                          self.b_deob, self.b_import_trig,
+                          self.b_split_mono]
 
         # --- статусбар ---
         # 22.10 (UI): перенесён выше вкладок (до них по порядку паковки).
@@ -4303,6 +4303,170 @@ class App(ctk.CTk):
         ctk.CTkButton(rowb, text='Импортировать (запись)', width=160, height=30,
                       command=lambda: _run_import(False)).pack(side='left', padx=3)
         self._win_reg('import_trig', win)
+        return win
+
+    # 03.11: распил монолита на функции по файлам (split_mono.py)
+
+    def _split_mono_window(self):
+        """03.11: распил .j-монолита на функции по файлам.
+        Бэкенд: split_mono.do_split (plan/запись) в фоне, отчёт
+        в Textbox. Проверить = --plan (статистика без записи),
+        Распилить = файлы NNNNN_Имя.j + index.txt + верификация
+        обратной сборки байт в байт. Выборка/сборка назад —
+        split_mono collect через CLI."""
+        w0 = self._win_existing('split_mono')
+        if w0 is not None:
+            return w0
+        win = ctk.CTkToplevel(self)
+        win.title('Распил монолита')
+
+        def _front():
+            try:
+                win.lift()
+                win.focus_force()
+            except Exception:
+                pass
+        win.after(200, _front)
+
+        top, ti = self._card(win, 'Монолит (.j)')
+        top.pack(fill='x', padx=8, pady=6)
+        row = ctk.CTkFrame(ti, fg_color="transparent")
+        row.pack(fill="x")
+        ctk.CTkLabel(row, text='Файл .j:', font=FONT_SMALL).pack(side='left')
+        e_mono = ctk.CTkEntry(row, font=FONT_MONO, height=30)
+        e_mono.pack(side='left', fill='x', expand=True, padx=6)
+        pre = self.cfg.get('split_mono', {}).get('last_path', '')
+        if not pre:
+            # автоподстановка: монолит донора текущей пары карт
+            cand = os.path.join(self.e_src.get().strip().strip('"'),
+                                'map', 'war3map.j')
+            if os.path.exists(cand):
+                pre = cand
+        if pre:
+            e_mono.insert(0, pre)
+        self._add_hist(e_mono, 'split_mono')
+        self._bind_cfg_path(e_mono, 'split_mono', 'last_path')
+
+        def _pick_mono():
+            import tkinter.filedialog as fd
+            p = fd.askopenfilename(
+                initialdir=os.path.dirname(e_mono.get()) or HERE,
+                filetypes=[('JASS', '*.j'), ('Все файлы', '*.*')])
+            if p:
+                e_mono.delete(0, 'end')
+                e_mono.insert(0, p)
+        ctk.CTkButton(row, text='...', width=36, height=30,
+                      command=_pick_mono).pack(side='left')
+        Tooltip(e_mono, 'Любой .j-монолит: map/war3map.j донора,\ntrigger/<деплой>/war3map.j приёмника, выгрузка\nиз чужой карты. Дубли функций не теряются\n(у каждого свой номер), порядок компиляции сохранён.')
+
+        row2 = ctk.CTkFrame(ti, fg_color="transparent")
+        row2.pack(fill="x", pady=(6, 0))
+        ctk.CTkLabel(row2, text='Выход:', font=FONT_SMALL).pack(side='left')
+        e_out = ctk.CTkEntry(row2, font=FONT_MONO, height=30)
+        e_out.pack(side='left', fill='x', expand=True, padx=6)
+        e_out.insert(0, self.cfg.get('split_mono', {}).get('last_out', ''))
+        self._bind_cfg_path(e_out, 'split_mono', 'last_out')
+
+        def _pick_out():
+            import tkinter.filedialog as fd
+            d = fd.askdirectory(initialdir=e_out.get() or HERE)
+            if d:
+                e_out.delete(0, 'end')
+                e_out.insert(0, d)
+        ctk.CTkButton(row2, text='...', width=36, height=30,
+                      command=_pick_out).pack(side='left')
+        Tooltip(e_out, 'Каталог распила. Пусто = автоматически\n<корень карты>/split_mono — рядом с картой,\nНЕ внутри trigger/ (иначе jasshelper приёмника\nскомпилирует распил вместе с картой).')
+
+        out = ctk.CTkTextbox(win, font=FONT_MONO, height=260)
+        out.pack(fill='both', expand=True, padx=8, pady=6)
+        out.insert('1.0',
+            'Распил монолита на функции по файлам (split_mono.py)\n\n'
+            '  Проверить  — план: функций/дублей/globals, без записи.\n'
+            '  Распилить  — файлы NNNNN_Имя.j + index.txt; порядок\n'
+            '               компиляции сохранён номером, дубли не\n'
+            '               склеиваются (у каждого свой номер).\n'
+            '               После записи — верификация: файлы читаются\n'
+            '               назад и склеиваются, должно совпасть с\n'
+            '               исходником байт в байт.\n'
+            '  Открыть    — показать каталог распила.\n\n'
+            'Обратная сборка и выбор функций — CLI:\n'
+            '  python split_mono.py collect <каталог> -o out.j --only Имя1,Имя2')
+        out.configure(state='disabled')
+
+        def _log_line(msg):
+            out.configure(state='normal')
+            out.insert('end', msg + '\n')
+            out.see('end')
+            out.configure(state='disabled')
+
+        def _open_dir():
+            d = e_out.get().strip().strip('"')
+            if not d:
+                import split_mono as smod
+                d = smod.default_out(e_mono.get().strip().strip('"'))
+            if os.path.isdir(d):
+                os.startfile(d)
+            else:
+                self._toast('Каталог распила ещё не создан: %s' % d,
+                            kind='err')
+
+        def _run_split(plan):
+            mono = e_mono.get().strip().strip('"')
+            if not mono or not os.path.isfile(mono):
+                self._toast('Файл монолита не найден: %r'
+                            % (e_mono.get().strip(),), kind='err')
+                return
+            args = [mono]
+            od = e_out.get().strip().strip('"')
+            if od:
+                args += ['--out', od]
+            if plan:
+                args.append('--plan')
+            out.configure(state='normal')
+            out.delete('1.0', 'end')
+            out.configure(state='disabled')
+            _log_line('=== Распил монолита (%s) ==='
+                      % ('план' if plan else 'запись'))
+            _log_line('монолит: %s' % mono)
+            _log_line('')
+
+            def work():
+                try:
+                    import split_mono as smod
+                    rc = smod.do_split(args,
+                                       log=lambda m: self.after(0, _log_line, m))
+                    if plan:
+                        msg, kind = 'План готов', 'info'
+                    elif rc == 0:
+                        msg, kind = 'Распил готов, верификация пройдена', 'ok'
+                        # запомнить фактический каталог — кнопка
+                        # «Открыть папку» и collect смотрят сюда
+                        d = od or smod.default_out(mono)
+
+                        def _set_out():
+                            e_out.delete(0, 'end')
+                            e_out.insert(0, d)
+                        self.after(0, _set_out)
+                    else:
+                        msg, kind = ('Распил с ошибками — смотреть лог',
+                                     'err')
+                    self.after(0, lambda m=msg, k=kind: self._toast(m, kind=k))
+                except Exception as e:
+                    self.after(0, _log_line, 'ОШИБКА: %s' % e)
+                    self.after(0, lambda: self._toast('Распил упал: %s' % e,
+                               kind='err'))
+            import threading
+            threading.Thread(target=work, daemon=True).start()
+
+        rowb = ctk.CTkFrame(win, fg_color="transparent")
+        rowb.pack(fill="x", padx=8, pady=(6, 0))
+        ctk.CTkButton(rowb, text='Проверить (план)', width=140, height=30,
+                      command=lambda: _run_split(True)).pack(side='left', padx=3)
+        ctk.CTkButton(rowb, text='Распилить (запись)', width=150, height=30,
+                      command=lambda: _run_split(False)).pack(side='left', padx=3)
+        ctk.CTkButton(rowb, text='Открыть папку', width=120, height=30,
+                      command=_open_dir).pack(side='left', padx=3)
+        self._win_reg('split_mono', win)
         return win
 
     # 02.11: дедуп глобалов — режим Обслуживания
