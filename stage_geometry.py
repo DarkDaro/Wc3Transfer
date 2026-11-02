@@ -616,7 +616,8 @@ def merge_w3r(src_map, tgt_map, dx, dy, prefix, dry, bounds=None, log=None):
            '(хвост не нулевой) — ссылки уезжают как есть' % tail_warn)
     if dry:
         _p('(dry-run: w3r не записан)')
-        return {'added': added, 'dup': dup, 'out': out_side, 'tail_warn': tail_warn}
+        return {'added': added, 'dup': dup, 'out': out_side,
+                'tail_warn': tail_warn, 'noname': noname}
     if added:
         nb = bytearray(t_b)
         struct.pack_into('<I', nb, 4, t_w['count'] + added)
@@ -628,7 +629,8 @@ def merge_w3r(src_map, tgt_map, dx, dy, prefix, dry, bounds=None, log=None):
             'w3r перечитан неверно: count=%d consumed=%d' % (chk['count'], chk['consumed'])
         _p('w3r записан: %d областей (было %d), разбор чист'
            % (chk['count'], t_w['count']))
-    return {'added': added, 'dup': dup, 'out': out_side, 'tail_warn': tail_warn}
+    return {'added': added, 'dup': dup, 'out': out_side,
+            'tail_warn': tail_warn, 'noname': noname}
 
 
 def auto_offset(src, tgt):
@@ -854,6 +856,8 @@ def main():
     # при отсутствующих файлах, области должны отрабатывать всегда =====
     if do_regions:
         rconf = geo.get('regions') or {}
+        if not isinstance(rconf, dict):  # в конфиге строка вместо секции
+            rconf = {}
         rprefix = rconf.get('prefix')
         if rprefix is None:
             rprefix = os.path.basename(os.path.normpath(src))

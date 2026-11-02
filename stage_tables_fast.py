@@ -175,10 +175,12 @@ def replace_asset_paths(lines, renames):
         return renames.lines(lines)
     return AssetRenamer(renames).lines(lines)
 
-def prepare_fields(lines, table, mp, ref_map, renames):
+def prepare_fields(lines, table, mp, ref_map, renames, pb=None):
     """21.10: простые поля секции донора для обновления существующей
     секции приёмника. Блочные значения [=[ ... ]=] не переносим:
-    вставка многострочного текста в одну строку ломает ini."""
+    вставка многострочного текста в одну строку ломает ini.
+    03.11: pb как в эталоне stage_tables — стандартный _parent
+    не ремапится (updatelni: data[parent] из slk)."""
     fields = {}
     in_block = False
     for l in lines:
@@ -204,7 +206,7 @@ def prepare_fields(lines, table, mp, ref_map, renames):
         _pv = fields['_parent']
         _q = _pv.startswith('"')
         _pk = _pv.strip('"')
-        _pn = mp.get(table + ':' + _pk, _pk)
+        _pn = _pk if _pk in (pb or {}).get(table, ()) else mp.get(table + ':' + _pk, _pk)
         fields['_parent'] = '"%s"' % _pn if _q else _pn
     keys = list(fields)
     pseudo = ['%s = %s' % (k, fields[k]) for k in keys]
@@ -356,6 +358,23 @@ def main():
             std_all = json.load(io.open(std_p, 'rb'))
         except ValueError:
             std_all = {}
+    # 03.11: стандартные ID из prebuilt — как в эталоне stage_tables.
+    # В fast-движке их не было: стандартный _parent ремапился по маппингу,
+    # и у перенесённых юнитов пропадали иконки (расхождение с эталоном)
+    import glob as _glob
+    PB = (cfg.get('mapping') or {}).get('prebuilt_dir') or ''
+    if not PB:
+        _c = _glob.glob(os.path.join(os.path.dirname(src), 'data', '*', 'prebuilt', 'Custom'))
+        PB = _c[0] if _c else ''
+    pb = {}
+    if PB and os.path.isdir(PB):
+        for f in os.listdir(PB):
+            if f.endswith('.ini'):
+                try:
+                    s2 = io.open(os.path.join(PB, f), 'rb').read().decode('utf-8', errors='replace')
+                    pb[f[:-4]] = set(re.findall(r'^\[([A-Za-z][A-Za-z0-9]{3})\]', s2, re.M))
+                except Exception:
+                    pass
 
     total = 0
     applied_std = 0
@@ -418,7 +437,7 @@ def main():
                 m = re.match(r'^(_parent)\s*=\s*"?([0-9A-Za-z]{4})"?', l)
                 if m:
                     par = m.group(2)
-                    npar = mp.get(t + ':' + par, par)  # стандарт не трогаем
+                    npar = par if par in pb.get(t, ()) else mp.get(t + ':' + par, par)  # стандарт не трогаем
                     lines[i] = l[:m.start(2)] + npar + l[m.end(2):]
             lines = replace_refs_in_body(lines, rw)
             lines = replace_asset_paths(lines, ren)
@@ -454,7 +473,7 @@ def main():
                 new = mp[key]
                 if new not in tsec_ids:
                     continue
-                fields = prepare_fields(secs[old], t, mp, rw, ren)
+                fields = prepare_fields(secs[old], t, mp, rw, ren, pb)
                 if not fields:
                     continue
                 nf, _ch = apply_std_fields_doc(doc, new, fields)

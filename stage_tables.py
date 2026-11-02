@@ -92,10 +92,13 @@ def replace_asset_paths(lines, renames):
         out.append(l)
     return out
 
-def prepare_fields(lines, table, mp, ref_map, renames):
+def prepare_fields(lines, table, mp, ref_map, renames, pb=None):
     """21.10: простые поля секции донора для обновления существующей
     секции приёмника. Блочные значения [=[ ... ]=] не переносим:
-    вставка многострочного текста в одну строку ломает ini."""
+    вставка многострочного текста в одну строку ломает ini.
+    03.11: pb (стандартные ID из prebuilt) передаётся параметром —
+    раньше внутри читалось имя из main(), и любая донорская секция
+    с _parent в update-ветке роняла этап с NameError."""
     fields = {}
     in_block = False
     for l in lines:
@@ -122,7 +125,7 @@ def prepare_fields(lines, table, mp, ref_map, renames):
         _q = _pv.startswith('"')
         _pk = _pv.strip('"')
         # 29.10: стандартный parent не трогаем (updatelni: data[parent] из slk)
-        _pn = _pk if _pk in pb.get(table, ()) else mp.get(table + ':' + _pk, _pk)
+        _pn = _pk if _pk in (pb or {}).get(table, ()) else mp.get(table + ':' + _pk, _pk)
         fields['_parent'] = '"%s"' % _pn if _q else _pn
     keys = list(fields)
     pseudo = ['%s = %s' % (k, fields[k]) for k in keys]
@@ -346,7 +349,7 @@ def main():
                 new = mp[key]
                 if new not in tsec_ids:
                     continue
-                fields = prepare_fields(secs[old], t, mp, ref_map, renames)
+                fields = prepare_fields(secs[old], t, mp, ref_map, renames, pb)
                 if not fields:
                     continue
                 upd_text, nf, _ch = apply_std_fields(upd_text, new, fields)

@@ -748,7 +748,8 @@ def main():
             if _dn:
                 errs += 1
                 print('W3R: дубли имён областей: %d (первые: %s)' % (
-                    len(_dn), [x.decode('utf-8', 'replace') for x in _dn[:5]]))
+                    len(_dn), [x.decode('utf-8', 'replace').rstrip('\x00')
+                               for x in _dn[:5]]))
             _out = 0
             try:
                 _we = _sgw.parse_w3e(os.path.join(tgt, 'map', 'war3map.w3e'))
@@ -767,7 +768,10 @@ def main():
                 warns += 1
                 print('W3R: %d областей полностью вне поля карты (границы из w3e)' % _out)
             _geo = (cfg.get('geometry') or {})
-            _pref = (_geo.get('regions') or {}).get('prefix')
+            _rconf = _geo.get('regions') or {}
+            if not isinstance(_rconf, dict):  # в конфиге строка вместо секции
+                _rconf = {}
+            _pref = _rconf.get('prefix')
             if _pref is None:
                 _pref = os.path.basename(os.path.normpath(cfg.get('source') or ''))
             _ntr = sum(1 for _rec in _rw['recs']

@@ -809,6 +809,16 @@ class App(ctk.CTk):
         c4u.pack(side="left", padx=4)
         Tooltip(c4u, "Юниты донора из war3mapUnits.doo\n"
                      "(стартовые локации sloc пропускаются).")
+        # 03.11: области донора (w3r) — третья категория этапа геометрии
+        self.v_regions = tk.BooleanVar(value=True)
+        c4r = ctk.CTkCheckBox(tr_cat, text="Области (war3map.w3r)",
+                              variable=self.v_regions, font=FONT_SMALL,
+                              checkbox_width=18, checkbox_height=18)
+        c4r.pack(side="left", padx=(12, 4))
+        Tooltip(c4r, "Области донора из war3map.w3r со сдвигом offset:\n"
+                     "имя с префиксом (geometry.regions.prefix, по умолчанию\n"
+                     "имя папки донора), id уникальный, повторный прогон\n"
+                     "и смена offset без задвоения.")
         # 26.10: разделитель секции «Рельеф» — визуально отделяет w3e-настройки
         # 26.10: CTkSeparator в CTk 6.0 нет — тонкий CTkFrame
         ctk.CTkFrame(gi1, height=1, fg_color=("gray80", "gray35")).pack(fill="x", pady=(8, 4))
@@ -2235,13 +2245,21 @@ class App(ctk.CTk):
             cfg['geometry']['offset'] = [dx, dy] if (dx or dy) else None
         # 22.10: пересчёт высоты по рельефу приёмника (конфиг↔UI вместе)
         cfg['geometry']['recount_z'] = self.v_recz.get()
-        # 22.10: разделение категорий (декор/юниты); обе галочки = секция
-        # types не пишем — этап переносит оба типа как раньше
-        if self.v_decor.get() and self.v_units.get():
-            cfg['geometry'].pop('types', None)
+        # 22.10: разделение категорий (декор/юниты). 03.11: третья — области
+        # (w3r); ручные ключи types (regions/decor_oncliffs/...) больше не
+        # стираются — раньше секция перезаписывалась/pop целиком, и
+        # regions=false или decor_oncliffs=false молча возвращались в True
+        _types_old = dict((self.cfg.get('geometry', {}).get('types') or {}))
+        _types_old.pop('decor', None)
+        _types_old.pop('units', None)
+        _types_old.pop('regions', None)
+        _types_old['decor'] = bool(self.v_decor.get())
+        _types_old['units'] = bool(self.v_units.get())
+        _types_old['regions'] = bool(self.v_regions.get())
+        if any(v is not True for v in _types_old.values()):
+            cfg['geometry']['types'] = _types_old
         else:
-            cfg['geometry']['types'] = {'decor': self.v_decor.get(),
-                                        'units': self.v_units.get()}
+            cfg['geometry'].pop('types', None)
         # 22.10: ландшафт (w3e); force в конфиге вручную (предохранитель)
         if self.v_w3e.get():
             # 26.10: категорийные галочки (вода/клифы/текстуры) — конфиг↔UI вместе;
@@ -2496,6 +2514,8 @@ class App(ctk.CTk):
         _gt = self.cfg.get('geometry', {}).get('types', {})
         self.v_decor.set(bool(_gt.get('decor', True)))
         self.v_units.set(bool(_gt.get('units', True)))
+        # 03.11: третья категория — области (w3r), по умолчанию включена
+        self.v_regions.set(bool(_gt.get('regions', True)))
         # 22.10: ландшафт w3e — восстановление (нет секции = выкл)
         self.v_w3e.set(bool(self.cfg.get('geometry', {}).get('w3e', {}).get('enabled', False)))
         # 26.10: категорийные галочки ландшафта (нет ключа = True «переносить всё»)
@@ -4285,13 +4305,19 @@ class App(ctk.CTk):
                     n, stems = sit.copy_trigger_set(
                         src, tgt, dep, dry=dry, dedup=True,
                         log=lambda m: self.after(0, _log_line, m))
-                    msg = ('Проверка завершена: %d файлов' if dry
-                           else 'Импорт завершён: %d файлов' % n)
+                    # 03.11: %d раньше был только в ветке записи — тост
+                    # проверки показывал сырой «%d файлов»
+                    msg = (('Проверка завершена: %d файлов' % n) if dry
+                           else ('Импорт завершён: %d файлов' % n))
                     self.after(0, lambda: self._toast(msg,
                                kind='info' if dry else 'ok'))
                 except Exception as e:
-                    self.after(0, _log_line, 'ОШИБКА: %s' % e)
-                    self.after(0, lambda: self._toast('Импорт упал: %s' % e,
+                    _em = str(e)
+                    self.after(0, _log_line, 'ОШИБКА: %s' % _em)
+                    # 03.11: e связывается значением — после выхода из except
+                    # python удаляет имя, и лямбда без привязки падала с
+                    # NameError (тост об ошибке сам не показывался)
+                    self.after(0, lambda m=_em: self._toast('Импорт упал: %s' % m,
                                kind='err'))
             import threading
             threading.Thread(target=work, daemon=True).start()
@@ -4452,8 +4478,10 @@ class App(ctk.CTk):
                                      'err')
                     self.after(0, lambda m=msg, k=kind: self._toast(m, kind=k))
                 except Exception as e:
-                    self.after(0, _log_line, 'ОШИБКА: %s' % e)
-                    self.after(0, lambda: self._toast('Распил упал: %s' % e,
+                    _em = str(e)
+                    self.after(0, _log_line, 'ОШИБКА: %s' % _em)
+                    # 03.11: e связывается значением (см. окно импорта)
+                    self.after(0, lambda m=_em: self._toast('Распил упал: %s' % m,
                                kind='err'))
             import threading
             threading.Thread(target=work, daemon=True).start()
