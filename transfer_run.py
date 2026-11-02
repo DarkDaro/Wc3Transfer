@@ -172,6 +172,55 @@ def log(cfg, msg):
 def fhash(p):
     return hashlib.md5(io.open(p, 'rb').read()).hexdigest()
 
+def _rotate_old_backups(cfg):
+    """03.11 (аудит): backup/_old рос без предела (каждый этап — новый
+    каталог архива). Правило «ничего не удалять» соблюдаем: лишние
+    (самые старые) каталоги архива пакуются в zip рядом, каталог
+    уходит с диска после проверки целостности zip. Лимит —
+    safety.backup_keep_old (по умолчанию 20; 0 или меньше = без лимита)."""
+    try:
+        keep = int(cfg.get('safety', {}).get('backup_keep_old', 20))
+    except (TypeError, ValueError):
+        keep = 20
+    if keep <= 0:
+        return
+    broot = os.path.join(cfgwork.dir(CFG_PATH), cfg['safety']['backup_dir'], '_old')
+    if not os.path.isdir(broot):
+        return
+    import zipfile
+    dirs = sorted(e for e in os.listdir(broot)
+                  if os.path.isdir(os.path.join(broot, e)))
+    if len(dirs) <= keep:
+        return
+    for name in dirs[:-keep]:
+        src = os.path.join(broot, name)
+        zp = os.path.join(broot, name + '.zip')
+        tmp = zp + '.tmp'
+        try:
+            with zipfile.ZipFile(tmp, 'w', zipfile.ZIP_STORED) as z:
+                for root, _, files in os.walk(src):
+                    for f in files:
+                        fp = os.path.join(root, f)
+                        z.write(fp, os.path.relpath(fp, broot))
+            # целостность: zip читается и без битых записей — только
+            # тогда убираем каталог-оригинал
+            with zipfile.ZipFile(tmp) as z:
+                bad = z.testzip()
+            if bad is not None:
+                raise IOError('битая запись в архиве: %s' % bad)
+            os.replace(tmp, zp)
+            shutil.rmtree(src)
+            log(cfg, 'ротация backup/_old: %s упакован в zip (лимит %d)'
+                     % (name, keep))
+        except Exception as e:
+            log(cfg, 'ротация backup/_old: %s НЕ упакован (%s) — '
+                     'каталог остался как был' % (name, e))
+            try:
+                if os.path.exists(tmp):
+                    os.remove(tmp)
+            except OSError:
+                pass
+
 def snapshot(cfg, stage, files):
     """Бэкап файлов перед этапом."""
     bdir = os.path.join(cfgwork.dir(CFG_PATH), cfg['safety']['backup_dir'], stage)
@@ -183,6 +232,8 @@ def snapshot(cfg, stage, files):
         os.makedirs(adir, exist_ok=True)
         shutil.move(bdir, adir)
         log(cfg, 'прошлый бэкап %s перенесён в архив: %s' % (stage, adir))
+        # 03.11 (аудит): архив без предела рос — старые каталоги пакуются
+        _rotate_old_backups(cfg)
     os.makedirs(bdir, exist_ok=True)
     n = 0
     for p in files:
@@ -327,6 +378,20 @@ def run_stage(cfg, stage, dry):
     if killer:
         killer.cancel()
     dt = time.time() - t0
+    # 03.11 (аудит): полный вывод этапа сохраняется отдельным файлом —
+    # в журнале всё равно остаётся только хвост (30/100 строк), а
+    # причина падения бывает видна только в начале вывода. Файл пишется
+    # и при таймауте (вывод убитого этапа частично в пайпе).
+    if out.strip() or p.returncode != 0:
+        try:
+            d = cfg.get('log_dir') or os.path.join(cfgwork.dir(CFG_PATH), 'logs')
+            os.makedirs(d, exist_ok=True)
+            sf = os.path.join(d, 'stage_%s_%s.log'
+                              % (stage, time.strftime('%Y%m%d-%H%M%S')))
+            io.open(sf, 'wb').write(out.encode('utf-8', errors='replace'))
+            log(cfg, '  полный вывод этапа: %s' % os.path.basename(sf))
+        except OSError as e:
+            log(cfg, '  полный вывод этапа не сохранён: %s' % e)
     if killed['flag']:
         log(cfg, 'ЭТАП %s: ПРЕВЫШЕН ЛИМИТ %g мин — убит' % (stage, tmo / 60.0))
         return 'fail'
@@ -368,6 +433,8 @@ def main():
         sys.exit(2)
 
     cfg = load_cfg()
+    # 03.11 (аудит): рудименты конфига — видно в начале каждого прогона
+    warn_dead_keys(cfg)
     # 25.10: неизвестный движок tables не должен молча откатываться на
     # legacy, иначе эксперимент выглядит включённым, а работает старый код.
     try:
@@ -614,7 +681,13 @@ def main():
                 log(cfg, 'итерация %d: deps %s' % (it, 'ИЗМЕНИЛСЯ, повтор' if grew else 'стабилизировался'))
                 if not grew:
                     break
-            log(cfg, 'ПОЛНЫЙ ЦИКЛ ЗАВЕРШЁН (%d итераций)' % (it))
+            # 03.11 (аудит): при stop_on_error=false --loop тоже завершался
+            # с кодом 0 несмотря на упавший этап — «зелёный» цикл с дырой
+            if broken:
+                log(cfg, 'ПОЛНЫЙ ЦИКЛ ЗАВЕРШЁН С ОШИБКАМИ (%d итераций): '
+                         'этапы после упавшего не помечены пройденными' % it)
+                sys.exit(1)
+            log(cfg, 'ПОЛНЫЙ ЦИКЛ ЗАВЕРШЁН (%d итераций)' % it)
             return
         # 20.10: --stage вместе с --dry-run больше не запускает ВСЕ этапы
         todo = [args.stage] if args.stage else stages
@@ -653,6 +726,14 @@ def main():
                 st.setdefault('completed', []).append(s)
                 st['last_ok_stage'] = s
                 save_state(cfg, st)
+        # 03.11 (аудит): при stop_on_error=false прогон выполнял все
+        # этапы и завершался с кодом 0 — GUI и внешние скрипты видели
+        # успех, хотя в середине была дыра. Теперь exit 1: код 0 только
+        # у целого прогона.
+        if broken:
+            log(cfg, 'ПРОГОН ЗАВЕРШЁН С ОШИБКАМИ (этапы после упавшего '
+                     'не помечены пройденными — перезапусти прогон)')
+            sys.exit(1)
         log(cfg, 'ПРОГОН ЗАВЕРШЁН')
 
 def _deps_sig(cfg):
@@ -667,6 +748,32 @@ def _deps_sig(cfg):
     for t in sorted(d.get('objects', {})):
         parts.append(t + ':' + ','.join(sorted(d['objects'][t])))
     return '|'.join(parts)
+
+_DEAD_KEYS = (
+    # 03.11 (аудит): ключи, которые движок не читает ни в одной ветке (см.
+    # CHANGELOG «Прочее из осмотра»). GUI их больше не пишет; наличие
+    # в конфиге — рудимент старых версий, ничего не включает.
+    ('import', 'check_missing_refs'),
+    ('mapping', 'case_conflict_check'),
+    ('mapping', 'duplicate_name_check'),
+    ('safety', 'dry_run_first'),
+    ('code', 'trigger_dirs'),
+    ('geometry.w3e', 'force'),
+)
+
+def warn_dead_keys(cfg):
+    """Предупредить о ключах-рудиментах: пользователь думает, что они
+    что-то включают, а движок их не читает. Раз в начале прогона."""
+    for sec, key in _DEAD_KEYS:
+        obj = cfg
+        for p in sec.split('.'):
+            if not isinstance(obj, dict) or p not in obj:
+                obj = None
+                break
+            obj = obj[p]
+        if isinstance(obj, dict) and key in obj:
+            log(cfg, 'ВНИМАНИЕ: ключ %s.%s в конфиге есть, но движок его не '
+                     'читает (рудимент, можно удалить — см. CHANGELOG)' % (sec, key))
 
 def stage_enabled(cfg, s):
     # 20.10: галочки этапов из GUI (cfg['stage_enabled']) наконец читаются.
