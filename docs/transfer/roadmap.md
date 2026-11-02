@@ -1,0 +1,91 @@
+---
+description: "Глобальный план утилиты переноса: этапы, деплой .exe (PyInstaller)"
+---
+# Transfer: глобальный план
+
+## Текущее состояние (22.09)
+
+- transfer_gui_ctk.py -- GUI (CustomTkinter), режимы Перенос | Обслуживание
+- stage_code / stage_cleanup / stage_repair / stage_verify / stage_triggers -- ГОТОВЫ
+- stage_globals.py -- ГОТОВЫ (фиксы A, B + sync #9 от 20.09)
+- stage_testspawn.py -- ГОТОВЫ (center coord + grid layout, 20 per row)
+- stage_rawconv.py -- НОВОЕ: rawcode-конвертер (0x... → 'RAWC'), скан/конверт с бэкапом
+- LOWSKEKCLEAR: 1250 Disab-триггеров удалены, Comment-заглушки (198)
+- variable.lml: 58 переменных донора перенесены (stage_globals fix #9)
+- catalog.lml: JAR-секция восстановлена (87 записей, fix #10 + флаги фикс C)
+- Deploy: 86 JAR-файлов записаны
+- Пайплайн: --remap -> --dry-run -> --loop -> verify -> w3x2lni (проверено)
+- Прогон TEST1 (22.09 ~00:50): код.j 11309 строк, globals слиты, 80 JAR_ функций
+- Header merge в stage_code.py: донор globals вливаются в приёмник (dedup по имени)
+- Null-конверт gg_unit: РЕАЛИЗОВАНО. `doo_unit_types()` парсит war3mapUnits.doo. 24 переменных (9 типов) конвертировано. UI: галочка в карточке кода (по умолч. вкл).
+- TestSpawn: GRID layout (20/ряд, x: -1500..+1350, y: 300..2700), center coord 0,0. 331 герой + 288 предметов.
+- Geometry: декор+юниты со смещением работают (stage_geometry.py). Ландшафт (w3e) — отложен, формат вскрыт.
+- Синтетические тесты: `_t_parsers.py` (10 тестов), `_t_gui_calls.py`, тест слияния globals (4/4), `_t_gg_null.py`, `_t_w3e.py`, `_t_flags.py`, `_t_tsp_center.py`
+- pending: task_6 — pjass-верификация (jasshelper сборба)
+- pending: защита от повторных прогонов юнитов/декора
+- pending: расширение null-конверта на родные UFS-файлы (43 битые ссылки)
+
+## Глубокий аудит формата (20.09 вечер)
+
+Проведён глубокий аудит формата WC3 (catalog.lml, variable.lml, GUI-триггеры,
+компиляция) перед правками stage_globals.py / stage_code.py.
+
+Обнаруженные проблемы (4 штуки) — **ИСПРАВЛЕНЫ 21.09**:
+- **A: variable.lml parse** -- vl_parse ложно определяет Array, не распознаёт Array : N ✅ ФИКС A
+- **B: дубли udg_** -- JAR-Globals.j дублирует variable.lml -> compile error ✅ ФИКС B
+- **C: флаги каталога не переносятся** -- Run/Closed/Comment теряются ✅ ФИКС C
+- **D: GUI-тела инлайнятся вместо копирования lml+txt** -- неправильный подход ✅ ФИКС D
+
+Семантика флагов (проверено по InitCustomTriggers/RunInitializationTriggers):
+- Comment = исключается из сборки, Closed = скомпилирован но disabled,
+  Run = скомпилирован + ConditionalTriggerExecute при загрузке
+- Редактор: single-pass compile (forward refs запрещены),
+  порядок: catalog.top-level + alphabetical within folders
+- GUI-триггеры: 4 шт (Unit Indexer, Damage Engine Config, commandinfo1, test),
+  нативный формат lml+txt, редактор генерирует InitTrig_X/gg_trg_X
+
+Все правки выполнены 21.09. Детали: [[reference/history/session-2026-09-21-transfer-fixes.md]].
+Ночной прогон + новые крит. баги (header merge, gg_unit): [[reference/history/session-2026-09-21-transfer-night-run.md]].
+
+
+## Деплой в единое .exe (запланировано)
+**PyInstaller** — утилиту (GUI + все stage_*.py +
+конфиги) собирать в один .exe:
+- `pyinstaller --onefile --windowed transfer_gui_ctk.py`
+- stage-скрипты — модули рядом, GUI зовёт их
+  через subprocess с sys.executable-независимым
+  путём (в .exe — через sys._MEIPASS / рядом с exe)
+- Конфиг (transfer_config.json) — рядом с .exe,
+  не внутри (пользователь правит)
+- CustomTkinter требует --collect-all
+  customtkinter (данные-темы)
+- Иконка, имя «Утилита переноса.exe»
+- Проверка на чистой машине без Python
+- Когда: после завершения чистки триггеров
+  (GUI-окно) и стабилизации
+
+## Порядок работ
+1. GUI-окно чистки триггеров — ГОТОВО (19.09)
+2. Боевой прогон чистки триггеров на LOWSKEKCLEAR — Disab-часть ГОТОВО
+   (1250 удалено, инцидент с Comment/Closed закрыт, детали
+   [[reference/history/session-2026-09-19-transfer-incident.md]])
+   Осталось: 198 Comment-заглушек (галочка теперь безопасна)
+3. Стабилизация (баги после прогона)
+4. Деплой .exe (PyInstaller)
+Лимит 19.09 почти исчерпан — прогон переносится на след. сессию.
+Полные итоги дня: [[reference/history/session-2026-09-19-transfer-v6v7.md]]
+## Связанные файлы
+- [[reference/transfer/cleanup-bugs-19-09.md]] — баги чистки/верификации 19.09 (=[= блоки, расстановка, repair-правила, парсеры, баффы)
+- [[reference/history/session-2026-09-19-transfer-v6v7.md]] — сессия v6v7
+- [[reference/history/session-2026-09-19-transfer-night.md]] — globals demo + cleanup
+- [[reference/history/session-2026-09-19-transfer-late-night.md]] — late night: dry-run, registry, парсеры, баффы
+- [[reference/history/session-2026-09-20-transfer-purge.md]] — purge + манифест
+- [[reference/history/session-2026-09-20-transfer-variables.md]] — variable.lml + каталог + pjass
+- [[reference/history/session-2026-09-21-transfer-fixes.md]] — parser fixes A-D + тесты
+- [[reference/history/session-2026-09-21-transfer-night-run.md]] — ночной прогон + rawcode конвертер + 2 крит. бага
+- [[reference/history/session-2026-09-22-transfer-null-geometry-testspawn.md]] — null-конверт gg_unit, geometry вопрос, прогон, TestSpawn
+- [[reference/ufs/transfer-gotchas.md]] — dry-run/registry/buff gotchas
+
+
+## Владение (23.10)
+Разработку transfer ведёт ДРУГОЙ агент (open-code harness) в C:/AgentLetta/scripts/transfer. MainAgentJassmen: репо НЕ трогать без явного запроса юзера. При просьбе о помощи — СНАЧАЛА читать CHANGELOG и коммиты репо: reference/transfer/* здесь могли отстать от чужих правок (после 22.10: P1-P11, двойные врата geometry/testspawn, боевой прогон).
