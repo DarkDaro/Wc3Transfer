@@ -580,6 +580,9 @@ def main():
                     st['completed'] = [s for s in st.get('completed', []) if s not in core]
                     save_state(cfg, st)
                 grew = False
+                # 03.11 (аудит): после упавшего этапа отметки completed
+                # не ставятся до конца итерации (см. --all)
+                broken = False
                 deps_before = _deps_sig(cfg)
                 for s in core:
                     files = target_files(cfg, s)
@@ -592,10 +595,16 @@ def main():
                         st['last_stage_ts'] = time.strftime('%Y-%m-%d %H:%M:%S')
                         save_state(cfg, st)
                     r = run_stage(cfg, s, args.dry_run)
+                    if r == 'fail':
+                        # 03.11 (аудит): stop_on_error=false больше не даёт
+                        # «зелёный» прогон с дырой — этапы после упавшего
+                        # выполняются, но НЕ помечаются пройденными:
+                        # следующий прогон перезапустит их вместе с упавшим
+                        broken = True
                     if r == 'fail' and cfg['safety']['stop_on_error']:
                         log(cfg, 'ОСТАНОВКА на этапе %s' % s)
                         sys.exit(1)
-                    if r == 'ok' and not args.dry_run:
+                    if r == 'ok' and not args.dry_run and not broken:
                         st.setdefault('completed', []).append(s)
                         st['last_ok_stage'] = s
                         save_state(cfg, st)
@@ -612,6 +621,10 @@ def main():
         log(cfg, '@@PROGRESS %d' % len(todo))
         if args.dry_run:
             print('=== DRY-RUN (запись отключена) ===')
+        broken = False   # 03.11 (аудит): после упавшего этапа отметки
+        # completed не ставятся — даже при stop_on_error=false «зелёного»
+        # прогона с дырой больше нет: следующий прогон перезапустит
+        # всё после упавшего этапа вместе с ним
         for s in todo:
             # 19.09: verify в dry-run не имеет смысла — приёмник не менялся,
             # проверять нечего (было 498 строк "нет секций" шума)
@@ -630,10 +643,12 @@ def main():
                 st['last_stage_ts'] = time.strftime('%Y-%m-%d %H:%M:%S')
                 save_state(cfg, st)
             r = run_stage(cfg, s, args.dry_run)
+            if r == 'fail':
+                broken = True   # см. выше
             if r == 'fail' and cfg['safety']['stop_on_error'] and not args.dry_run:
                 log(cfg, 'ОСТАНОВКА на этапе %s. Откат: --rollback' % s)
                 sys.exit(1)
-            if r == 'ok' and not args.dry_run:
+            if r == 'ok' and not args.dry_run and not broken:
                 st.setdefault('completed', []).append(s)
                 st['last_ok_stage'] = s
                 save_state(cfg, st)

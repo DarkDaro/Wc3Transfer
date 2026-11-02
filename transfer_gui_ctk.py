@@ -233,7 +233,7 @@ PRESETS = {
         # приёмник). Хрупкий режим — пресетом, чтобы не забывать включать.
         'desc': 'Ремонт: tables_update_existing — уже перенесённые\n'
                 'секции объектов ДОТЯНУТЬ правки донора в приёмник.\n'
-                'Остальные объекты\ассеты не добавляются. Code/globals\n'
+                'Остальные объекты/ассеты не добавляются. Code/globals\n'
                 'переписываются штатно (манифест почистит старое).\n'
                 'Хрупкий режим: используй осознанно.',
         'stages': {'mapping': True, 'registry': True, 'deps': True,
@@ -460,8 +460,10 @@ class App(ctk.CTk):
         # 20.10 (аудит): остановка висящего прогона.
         # terminate() убивал только оркестратор, дочерний stage_*.py
         # продолжал писать в приёмник. На Windows валим дерево целиком.
+        hit = False
         p = getattr(self, '_proc', None)
         if p and p.poll() is None:
+            hit = True
             try:
                 if os.name == 'nt':
                     subprocess.run(['taskkill', '/F', '/T', '/PID', str(p.pid)],
@@ -472,7 +474,23 @@ class App(ctk.CTk):
                 self._log('ОСТАНОВКА по кнопке «Стоп» (включая дочерние этапы)', 'warn')
             except Exception as e:
                 self._log('Стоп: не удалось прервать: %s' % e, 'err')
-        else:
+        # 03.11 (аудит): «Стоп» останавливает и сервисные инструменты
+        # (_run_streamed: сканы, манифест, деоб) — раньше _tool_proc
+        # писался, но нигде не читался, и из GUI его не остановить
+        tp = getattr(self, '_tool_proc', None)
+        if tp and tp.poll() is None:
+            hit = True
+            try:
+                if os.name == 'nt':
+                    subprocess.run(['taskkill', '/F', '/T', '/PID', str(tp.pid)],
+                                   capture_output=True,
+                                   creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+                else:
+                    tp.terminate()
+                self._log('ОСТАНОВКА: сервисный инструмент прерван', 'warn')
+            except Exception as e:
+                self._log('Стоп: не удалось прервать инструмент: %s' % e, 'err')
+        if not hit:
             self._log('Стоп: активного прогона нет', 'warn')
 
     def _on_close(self):
@@ -965,6 +983,26 @@ class App(ctk.CTk):
         Tooltip(gfr, "Сдвиг декора (dx, dy) при вставке в приёмник.\n"
                      "Обычно это разница координат карт (пример: донор у\n"
                      "другого угла приёмника). Пусто = [0, 0].")
+        # 03.11: авто-offset и префикс имён областей — раньше только в JSON
+        pfr2 = ctk.CTkFrame(gi1, fg_color="transparent")
+        pfr2.pack(fill="x", pady=(6, 0))
+        self.v_autooff = tk.BooleanVar(value=False)
+        c4ao = ctk.CTkCheckBox(pfr2, text="Авто-offset (по углам карт)",
+                               variable=self.v_autooff, font=FONT_SMALL,
+                               checkbox_width=18, checkbox_height=18)
+        c4ao.pack(side="left")
+        Tooltip(c4ao, "stage_geometry сам вычислит сдвиг по разнице углов\n"
+                     "карт (geometry.auto_offset). Поля dx/dy выше тогда\n"
+                     "не нужны (поля учитываются, только если авто-сдвиг\n"
+                     "не найдёт угол).")
+        ctk.CTkLabel(pfr2, text="Префикс областей:", font=FONT_SMALL).pack(side="left", padx=(14, 0))
+        self.e_regpref = ctk.CTkEntry(pfr2, width=130, height=28, font=FONT_MONO)
+        self.e_regpref.pack(side="left", padx=6)
+        Tooltip(self.e_regpref, "Имя области донора получает префикс\n"
+                                "(geometry.regions.prefix): «SG Погода» и т.п.\n"
+                                "Пусто = имя папки донора. Дедуп по итоговому\n"
+                                "имени — повторный прогон и смена offset\n"
+                                "без задвоения.")
 
         gf2, gi2g = self._card(tab_g, "2. Запуск")
         gf2.pack(fill="x", padx=10, pady=4)
@@ -1062,6 +1100,41 @@ class App(ctk.CTk):
         # self.stage_vars['geometry'] = self.v_geom
         # 25.10 (T4): устарело — v_ts создана выше, алиас не нужен
         # (алиас для testspawn ставится после создания v_ts — ниже)
+
+        # 03.11: одиночный прогон любого этапа — раньше кнопки были только
+        # у geometry/testspawn, остальные перезапускались через CLI
+        ctk.CTkLabel(left, text="Прогнать один этап:", font=("Segoe UI", 12, "bold"),
+                     anchor="w").pack(fill="x", padx=12, pady=(10, 2))
+        self.one_stage = ctk.CTkOptionMenu(left, values=list(STAGES),
+                                           font=FONT_SMALL, height=28)
+        self.one_stage.set('mapping')
+        self.one_stage.pack(fill="x", padx=12, pady=2)
+        Tooltip(self.one_stage, "Этап для одиночного прогона.\n"
+                                "«Dry» — без записи. Снятая галочка этапа\n"
+                                "включается автоматически на время запуска\n"
+                                "(заметка в журнале).")
+        row_one = ctk.CTkFrame(left, fg_color="transparent")
+        row_one.pack(fill="x", padx=12, pady=2)
+        ctk.CTkButton(row_one, text="Dry", width=70, height=28, font=FONT_SMALL,
+                      command=lambda: self._run(['--stage', self.one_stage.get(),
+                                                 '--dry-run'])).pack(side="left")
+        ctk.CTkButton(row_one, text="Запись!", width=90, height=28, font=FONT_SMALL,
+                      fg_color=DANGER, hover_color=DANGER_H,
+                      command=lambda: self._run(['--stage', self.one_stage.get()])
+                      ).pack(side="left", padx=(6, 0))
+        # 03.11: профиль прогона — готовые наборы этапов transfer_run
+        ctk.CTkLabel(left, text="Профиль:", font=("Segoe UI", 12, "bold"),
+                     anchor="w").pack(fill="x", padx=12, pady=(10, 2))
+        self.v_profile = ctk.StringVar(value='custom')
+        self.prof_box = ctk.CTkOptionMenu(
+            left, values=['custom', 'full', 'heroes', 'objects', 'items'],
+            variable=self.v_profile, font=FONT_SMALL, height=28)
+        self.prof_box.pack(fill="x", padx=12, pady=2)
+        Tooltip(self.prof_box, "custom — этапы строго по галочкам выше.\n"
+                               "full/heroes/objects/items — готовые наборы\n"
+                               "transfer_run; галочки их сужают (снятая галочка\n"
+                               "этапа исключает его и из профиля).\n"
+                               "verify входит во все профили. Хранится: profile.")
 
         # опции
         ctk.CTkLabel(left, text="Опции", font=("Segoe UI", 12, "bold"),
@@ -1168,6 +1241,20 @@ class App(ctk.CTk):
         self.e_roots = ctk.CTkEntry(ri, font=FONT_MONO, height=28)
         self.e_roots.pack(fill="x")
         Tooltip(self.e_roots, "С чего начинать тянуть зависимости.\nНапример: Hgam, Hpal — герои. Пусто = вся таблица.")
+        # 03.11: prebuilt-каталог — автопоиск не всегда находит данные
+        # w3x2lni (mapping.prebuilt_dir); раньше только вручную в JSON
+        row_pb = ctk.CTkFrame(ri, fg_color="transparent")
+        row_pb.pack(fill="x", pady=(8, 0))
+        ctk.CTkLabel(row_pb, text="Prebuilt-каталог:", font=FONT_SMALL,
+                     anchor="w").pack(side="left")
+        self.e_prebuilt = ctk.CTkEntry(row_pb, font=FONT_MONO, height=28)
+        self.e_prebuilt.pack(side="left", fill="x", expand=True, padx=4)
+        ctk.CTkButton(row_pb, text="...", width=30, height=26,
+                      command=lambda: self._pick(self.e_prebuilt)).pack(side="left")
+        Tooltip(self.e_prebuilt, "data/<тайлсет>/prebuilt/Custom из w3x2lni —\n"
+                                "эталон стандартных секций (классификация\n"
+                                "стандарт/кастом в mapping/tables/verify).\n"
+                                "Пусто = автопоиск рядом с донором.")
         self.v_aexp = tk.BooleanVar(value=False)
         c3 = ctk.CTkCheckBox(ri, text="Авто-расширение deps из кода (дамми и т.д.)",
                              variable=self.v_aexp, font=FONT_SMALL,
@@ -1227,6 +1314,20 @@ class App(ctk.CTk):
         Tooltip(cb_upd, "По умолчанию ID, уже существующие в приёмнике, пропускаются.\n"
                         "С галочкой простые поля донора перезаписывают их значения.\n"
                         "Блочные описания [=[ ... ]=] и поля, которых нет у донора, не трогаются.")
+        # 03.11: движок таблиц — конфиг↔UI вместе (tables_engine)
+        ctk.CTkLabel(ci2, text="Движок таблиц (tables_engine):", font=FONT_SMALL,
+                     anchor="w").pack(fill="x", pady=(8, 0))
+        self.engine_seg = ctk.CTkSegmentedButton(
+            ci2, values=["legacy (эталон)", "fast (эксперимент)"], height=28,
+            command=lambda v: None)
+        self.engine_seg.set("legacy (эталон)")
+        self.engine_seg.pack(fill="x", pady=(2, 2))
+        try:
+            Tooltip(self.engine_seg, "legacy — эталонный движок (stage_tables.py).\n"
+                    "fast — экспериментальный (stage_tables_fast.py), быстрее\n"
+                    "на больших таблицах. По умолчанию всегда legacy.")
+        except Exception:
+            pass
 
         # 5. Импорт ассетов
         imf, imi = self._card(right, "5. Импорт ассетов")
@@ -1242,6 +1343,22 @@ class App(ctk.CTk):
                                  variable=self.v_override, font=FONT_SMALL)
         cb_ovr.pack(anchor="w", pady=(0, 6))
         Tooltip(cb_ovr, "ВКЛ: файлы по стандартным путям WC3 копируются поверх\nи заменяют модель ГЛОБАЛЬНО для всей карты приёмника.\nВЫКЛ: такие ассеты пропускаются (игровые модели приёмника не трогаются).\nПо умолчанию ВКЛ (как раньше).")
+        # 03.11: import.copy_dirs и mdl_autocopy — конфиг↔UI вместе
+        ctk.CTkLabel(imi, text="Каталоги копирования (через запятую):",
+                     font=FONT_SMALL, anchor="w").pack(fill="x", pady=(6, 0))
+        self.e_copydirs = ctk.CTkEntry(imi, font=FONT_MONO, height=28)
+        self.e_copydirs.pack(fill="x")
+        Tooltip(self.e_copydirs, "Какие каталоги донора копировать целиком\n"
+                                "(import.copy_dirs). По умолчанию resource, sound.\n"
+                                "Внутри них работают исключения из списка выше.")
+        self.v_mdlauto = tk.BooleanVar(value=True)
+        cb_mdl = ctk.CTkCheckBox(imi, text="Автокопирование .mdl рядом с .mdx",
+                                 variable=self.v_mdlauto, font=FONT_SMALL,
+                                 checkbox_width=18, checkbox_height=18)
+        cb_mdl.pack(anchor="w", pady=(4, 0))
+        Tooltip(cb_mdl, "Если у копируемой модели нет .mdl — stage_import\n"
+                        "создаёт/копирует его (import.mdl_autocopy).\n"
+                        "Выключи, если .mdl приёмника правится вручную.")
 
         # 6. Код и геометрия
         gf2, gi2 = self._card(right, "6. Код и геометрия")
@@ -1355,12 +1472,29 @@ class App(ctk.CTk):
         Tooltip(self.e_cut, "Точки входа вырезки (code_cut.entries), например:\n"
                             "GLAS4__I, Hpal__I. Пусто при включённом этапе =\n"
                             "этап сообщит, что entries пуст, и ничего не вырежет.")
+        # 03.11: code_cut.output — файл вырезки (раньше только в JSON)
+        row_cutout = ctk.CTkFrame(gi2, fg_color="transparent")
+        row_cutout.pack(fill="x", pady=(2, 0))
+        ctk.CTkLabel(row_cutout, text="Файл вырезки:", font=FONT_SMALL).pack(side="left")
+        self.e_cutout = ctk.CTkEntry(row_cutout, font=FONT_MONO, height=28)
+        self.e_cutout.pack(side="left", fill="x", expand=True, padx=6)
+        Tooltip(self.e_cutout, "Имя файла результата вырезки (code_cut.output).\n"
+                               "Пусто = по умолчанию.")
         # 21.09: null-конверт битых gg_unit (торговцы донора) — ВКЛ по умолчанию
         self.v_ggnul = tk.BooleanVar(value=True)
         c12 = ctk.CTkCheckBox(gi2, text="Битые gg_unit → null (юниты вне карты)", variable=self.v_ggnul,
                               font=FONT_SMALL, checkbox_width=18, checkbox_height=18)
         c12.pack(anchor="w")
         Tooltip(c12, "Ссылки на юнитов, которых нет на карте приёмника\n(торговцы донора) заменяются на null.\nСверка с war3mapUnits.doo приёмника. Выключи, если\nдобавишь юнитов на карту и хочешь живые переменные.")
+        # 03.11: globals.report_conflicts — конфиг↔UI вместе
+        self.v_grep = tk.BooleanVar(value=True)
+        cgr = ctk.CTkCheckBox(gi2, text="Глобалы: отчёт о конфликтах имён",
+                              variable=self.v_grep, font=FONT_SMALL,
+                              checkbox_width=18, checkbox_height=18)
+        cgr.pack(anchor="w")
+        Tooltip(cgr, "Печатать подробный отчёт конфликтов при переносе\n"
+                     "глобалов (globals.report_conflicts). Выключи,\n"
+                     "если журнал слишком шумный.")
         # 22.10: блок «Геометрия» (галочка и offset) переехал на ровную
         # вкладку «Геометрия» — перенос ландшафта собран в одном месте
         self.v_allowb = tk.BooleanVar(value=True)
@@ -1368,6 +1502,27 @@ class App(ctk.CTk):
                              font=FONT_SMALL, checkbox_width=18, checkbox_height=18)
         c8.pack(anchor="w", pady=(4, 0))
         Tooltip(c8, "Баффы в JASS-коде вызываются равкодами Bxxx.\nПосле переноса баффы получают новые ID — код надо обновить.\nВыключи, если хочешь заменить их вручную позже.")
+        # 03.11: сдвиг координат в коде (code.shift_coords) — раньше
+        # только вручную в JSON; триггерные точки донора переезжают
+        self.v_shift = tk.BooleanVar(value=False)
+        csh = ctk.CTkCheckBox(gi2, text="Сдвигать координаты в коде (ректы/точки)",
+                              variable=self.v_shift, font=FONT_SMALL,
+                              checkbox_width=18, checkbox_height=18)
+        csh.pack(anchor="w", pady=(4, 0))
+        Tooltip(csh, "Координаты в триггерах донора (ректы, точки спавна)\n"
+                     "сдвигаются на dx/dy — код донора работает в области\n"
+                     "приёмника, куда встал его контент. Не путать с offset\n"
+                     "вкладки «Геометрия» (тот сдвигает doo/w3e/w3r,\n"
+                     "этот — только числа в .j).")
+        row_sh = ctk.CTkFrame(gi2, fg_color="transparent")
+        row_sh.pack(fill="x", pady=(2, 0))
+        ctk.CTkLabel(row_sh, text="dx:", font=FONT_SMALL, width=24).pack(side="left")
+        self.e_shdx = ctk.CTkEntry(row_sh, width=90, height=28, font=FONT_MONO)
+        self.e_shdx.pack(side="left", padx=2)
+        ctk.CTkLabel(row_sh, text="dy:", font=FONT_SMALL, width=24).pack(side="left")
+        self.e_shdy = ctk.CTkEntry(row_sh, width=90, height=28, font=FONT_MONO)
+        self.e_shdy.pack(side="left", padx=2)
+        Tooltip(row_sh, "Сдвиг для code.shift_coords.dx/dy. Пусто/0 = без сдвига.")
         # 25.10 (T4): переменная создана выше (до списка этапов) — здесь
         # только карточка, чтобы список и карточка делили одну BooleanVar
         # self.v_ts = tk.BooleanVar(value=False)
@@ -1384,6 +1539,13 @@ class App(ctk.CTk):
                      font=FONT_SMALL, anchor="w").pack(fill="x", pady=(4, 0))
         self.e_ts = ctk.CTkEntry(gi2, font=FONT_MONO, height=28)
         self.e_ts.pack(fill="x", pady=(0, 6))
+        # 03.11: testspawn.items — предметы спавна (раньше только в JSON)
+        ctk.CTkLabel(gi2, text="Предметы TestSpawn (пусто = без предметов):",
+                     font=FONT_SMALL, anchor="w").pack(fill="x")
+        self.e_tsitems = ctk.CTkEntry(gi2, font=FONT_MONO, height=28)
+        self.e_tsitems.pack(fill="x", pady=(0, 6))
+        Tooltip(self.e_tsitems, "Равкоды предметов для спавна\n"
+                                "(testspawn.items), например: ratf, mlst.")
         # 22.09: точка спавна (center = 0,0 центр карты)
         ctk.CTkLabel(gi2, text="Точка спавна (center = 0,0 или имя региона):",
                      font=FONT_SMALL, anchor="w").pack(fill="x")
@@ -1420,6 +1582,40 @@ class App(ctk.CTk):
         self.e_rlog = srv_row('repair', 'log_dir', 'Починка, журнал:')
         self.e_rbak = srv_row('repair', 'backup_dir', 'Починка, бэкапы:')
         self.e_rvbak = srv_row('rawconv', 'backup_dir', 'Конверт, бэкапы:')
+        # 03.11: общие бэкапы этапов и файл state (safety) — пусто = ключ
+        # НЕ трогается (оркестратор требует эти ключи, pop ломал бы CLI)
+        self.e_sbak = srv_row('safety', 'backup_dir', 'Бэкапы этапов:')
+        self.e_sstate = srv_row('safety', 'state_file', 'Файл state:')
+
+        # 03.11: что проверяет верификация (stage_verify, verify_check) —
+        # раньше только вручную в JSON
+        vf8, vi8 = self._card(svc_scroll, "Верификация — что проверять (verify_check)")
+        vf8.pack(fill="x", pady=4)
+        vrow = ctk.CTkFrame(vi8, fg_color="transparent")
+        vrow.pack(fill="x")
+        self.v_vc_jass = tk.BooleanVar(value=True)
+        self.v_vc_globals = tk.BooleanVar(value=True)
+        self.v_vc_regions = tk.BooleanVar(value=True)
+        self.v_vc_trig = tk.BooleanVar(value=True)
+        vc1 = ctk.CTkCheckBox(vrow, text="JASS (скобки, синтаксис)",
+                              variable=self.v_vc_jass, font=FONT_SMALL,
+                              checkbox_width=18, checkbox_height=18)
+        vc1.pack(side="left", padx=(0, 10))
+        vc2 = ctk.CTkCheckBox(vrow, text="Глобалы",
+                              variable=self.v_vc_globals, font=FONT_SMALL,
+                              checkbox_width=18, checkbox_height=18)
+        vc2.pack(side="left", padx=(0, 10))
+        vc3 = ctk.CTkCheckBox(vrow, text="Области (w3r)",
+                              variable=self.v_vc_regions, font=FONT_SMALL,
+                              checkbox_width=18, checkbox_height=18)
+        vc3.pack(side="left", padx=(0, 10))
+        vc4 = ctk.CTkCheckBox(vrow, text="Триггер-папки",
+                              variable=self.v_vc_trig, font=FONT_SMALL,
+                              checkbox_width=18, checkbox_height=18)
+        vc4.pack(side="left")
+        Tooltip(vrow, "Группы проверок этапа verify (verify_check.*).\n"
+                      "Снятая галочка отключает группу: ключ пишется в конфиг\n"
+                      "только когда false (нет ключа = проверять).")
 
         # 22.10: обе группы кнопок прогона — две ровные строки на вкладке
         # Перенос; донорные под-операции («Триггеры...», TestSpawn) здесь же,
@@ -1480,6 +1676,12 @@ class App(ctk.CTk):
            "Отдельный перенос триггеров: выбрать подпапки\n(героев/системы) и перенести только их.\nЗапись по правилу v4: папки в корень trigger/.")
         self.b_tspawn = ab(btns2, "TestSpawn .j", lambda: self._run(['--stage', 'testspawn']),
            "Генерирует 90-TestSpawn.j: спавн перенесённых героев\n(точка из поля «Точка спавна», по умолчанию центр карты 0,0).\nВызов в игре: call ExecuteFunc(\"TestSpawn__I\").")
+        # 03.11: тест-карта (--make-test-map) — диагностика крашей без
+        # риска для приёмника; раньше только CLI
+        self.b_testmap = ab(btns2, "Тест-карта...", self._testmap_window,
+           "Диагностическая копия приёмника: _test_<имя> рядом с ним.\n"
+           "Опции убирают слои (doo/units/родной рельеф) — чтобы\n"
+           "изоляцией найти причину краша в редакторе. Приёмник не трогается.")
 
         # 22.10 (рефактор A): вторая строка — боевые команды и донорные
         # под-операции («Перенос триггеров», TestSpawn), они берут донора
@@ -1514,18 +1716,21 @@ class App(ctk.CTk):
         self.b_split_mono = ab_svc('Триггеры и код', "Распил монолита...", self._split_mono_window,
            "Распилить .j-монолит на функции по файлам:\nкаждая функция — свой файл NNNNN_Имя.j, порядок\nкомпиляции сохранён номером, дубли не склеиваются.\nПроверить = план без записи; после распила —\nверификация обратной сборки байт в байт.\nОбратная сборка/выборка — split_mono collect (CLI).")
         # 22.10 (рефактор A): TestSpawn переехал в строку кнопок переноса
-        ab_svc('Отчёты и прочее', "Открыть папку", lambda: os.startfile(HERE))
+        # 03.11: «Открыть папку» и «Манифест» теперь в _svc_btns — в обоих
+        # режимах ведут себя как остальные сервисные кнопки
+        self.b_openfolder = ab_svc('Отчёты и прочее', "Открыть папку", self._open_here)
 
         # 22.10 (рефактор A): единые списки кнопок для _apply_mode —
         # добавление новой кнопки не требует правки режима вручную
         self._donor_btns = [self.b_plan, self.b_dry, self.b_remap, self.b_run,
                             self.b_loop, self.b_status, self.b_rollback,
                             self.b_reset, self.b_triggers, self.b_tspawn,
-                            self.b_geom, self.b_geom_dry]
+                            self.b_geom, self.b_geom_dry, self.b_testmap]
         self._svc_btns = [self.b_verify, self.b_cleanup, self.b_repair,
                           self.b_trigclean, self.b_gdedup, self.b_rawconv,
                           self.b_deob, self.b_import_trig,
-                          self.b_split_mono]
+                          self.b_split_mono, self.b_manifest,
+                          self.b_openfolder]
 
         # --- статусбар ---
         # 22.10 (UI): перенесён выше вкладок (до них по порядку паковки).
@@ -2212,6 +2417,9 @@ class App(ctk.CTk):
         cfg['skip_tables'] = [t.strip() for t in self.e_skip.get().split(',') if t.strip()]
         # 21.10: галочка обновления существующих секций
         cfg['tables_update_existing'] = bool(self.v_tupd.get())
+        # 03.11: движок таблиц — конфиг↔UI вместе
+        cfg['tables_engine'] = ('fast' if self.engine_seg.get().startswith('fast')
+                                else 'legacy')
         # 21.10: лимит этапа (минуты, 0 = без лимита)
         try:
             cfg.setdefault('safety', {})['stage_timeout_min'] = \
@@ -2226,6 +2434,13 @@ class App(ctk.CTk):
         cfg['code']['enabled'] = bool(self.stage_vars['code'].get())
         cfg.setdefault('deps', {})['roots'] = [t.strip() for t in self.e_roots.get().split(',') if t.strip()]
         cfg.setdefault('mapping', {})['mode'] = self.mode_var.get()
+        # 03.11: prebuilt-каталог — пусто = ключ не пишем (работает автопоиск)
+        _pb = self.e_prebuilt.get().strip()
+        _mp = cfg.setdefault('mapping', {})
+        if _pb:
+            _mp['prebuilt_dir'] = _pb
+        else:
+            _mp.pop('prebuilt_dir', None)
         cfg['geometry']['enabled'] = self.v_geom.get()
         # 25.10 (T8): запятая как десятичный разделитель; при ошибке
         # прежний offset сохраняется целиком (раньше dx и dy обнулялись
@@ -2245,6 +2460,18 @@ class App(ctk.CTk):
             cfg['geometry']['offset'] = [dx, dy] if (dx or dy) else None
         # 22.10: пересчёт высоты по рельефу приёмника (конфиг↔UI вместе)
         cfg['geometry']['recount_z'] = self.v_recz.get()
+        # 03.11: авто-offset и префикс областей — конфиг↔UI вместе
+        cfg['geometry']['auto_offset'] = bool(self.v_autooff.get())
+        _rp = self.e_regpref.get().strip()
+        _geo = cfg['geometry']
+        if _rp:
+            if not isinstance(_geo.get('regions'), dict):
+                _geo['regions'] = {}
+            _geo['regions']['prefix'] = _rp
+        elif isinstance(_geo.get('regions'), dict):
+            _geo['regions'].pop('prefix', None)
+            if not _geo['regions']:
+                _geo.pop('regions')
         # 22.10: разделение категорий (декор/юниты). 03.11: третья — области
         # (w3r); ручные ключи types (regions/decor_oncliffs/...) больше не
         # стираются — раньше секция перезаписывалась/pop целиком, и
@@ -2322,11 +2549,16 @@ class App(ctk.CTk):
             cfg['geometry'].pop('w3e', None)
         cfg['testspawn']['enabled'] = self.v_ts.get()
         cfg['testspawn']['heroes'] = [t.strip() for t in self.e_ts.get().split(',') if t.strip()]
+        # 03.11: предметы спавна — конфиг↔UI вместе
+        cfg['testspawn']['items'] = [t.strip() for t in self.e_tsitems.get().split(',') if t.strip()]
         # 22.09: точка спавна — 'center' (0,0) или имя региона; конфиг↔UI вместе
         cfg['testspawn']['rect'] = self.e_tsrect.get().strip() or 'center'
         cfg['import']['exclude_paths'] = [l.strip() for l in self.t_excl.get('1.0', 'end').splitlines() if l.strip()]
         # 20.09: перехват игровых моделей — конфиг↔UI вместе
         cfg['import']['allow_override'] = self.v_override.get()
+        # 03.11: каталоги копирования и mdl_autocopy — конфиг↔UI вместе
+        cfg['import']['copy_dirs'] = [t.strip() for t in self.e_copydirs.get().split(',') if t.strip()]
+        cfg['import']['mdl_autocopy'] = bool(self.v_mdlauto.get())
         # 25.10 (T8): галочка этапа «Вырезка из монолита» включает сам этап
         # (code_cut.enabled) и пишет точки входа — stage_code_cut без них
         # уходил в no-op
@@ -2334,6 +2566,12 @@ class App(ctk.CTk):
         _cc['auto_expand'] = self.v_aexp.get()
         _cc['enabled'] = bool(self.stage_vars['code_cut'].get())
         _cc['entries'] = [t.strip() for t in self.e_cut.get().split(',') if t.strip()]
+        # 03.11: файл вырезки — пусто = ключ не пишем (дефолт этапа)
+        _cco = self.e_cutout.get().strip()
+        if _cco:
+            _cc['output'] = _cco
+        else:
+            _cc.pop('output', None)
         if _cc['enabled'] and not _cc['entries']:
             # 25.10: этап включён, но резать нечего — не молчим (один раз,
             # иначе каждое сохранение конфига писало бы ту же строку)
@@ -2345,6 +2583,19 @@ class App(ctk.CTk):
             self._cut_warned = False
         cfg['safety']['stop_on_error'] = bool(self.v_stop.get())
         cfg.setdefault('code', {})['allow_b'] = self.v_allowb.get()
+        # 03.11: сдвиг координат в коде — конфиг↔UI вместе
+        _sc_old = self.cfg.get('code', {}).get('shift_coords') or {}
+        try:
+            _scdx = float(self.e_shdx.get().strip().replace(',', '.') or 0)
+            _scdy = float(self.e_shdy.get().strip().replace(',', '.') or 0)
+        except ValueError:
+            _scdx = _sc_old.get('dx', 0)
+            _scdy = _sc_old.get('dy', 0)
+            self._log('сдвиг координат кода: «%s»/«%s» не число — оставил '
+                      'прежнее значение (%s, %s)'
+                      % (self.e_shdx.get(), self.e_shdy.get(), _scdx, _scdy), 'warn')
+        cfg['code']['shift_coords'] = {'enabled': bool(self.v_shift.get()),
+                                       'dx': _scdx, 'dy': _scdy}
         # 18.09 (v5): шапка донора + префикс функций
         cfg['code']['header_mode'] = 'append' if self.header_seg.get() == 'в шапку приёмника' else 'file'
         # 25.10 (T8): снятие галочки больше НЕ стирает набранный префикс —
@@ -2386,6 +2637,11 @@ class App(ctk.CTk):
             cfg['code']['folders'] = 'flat'
         # 21.09: null-конверт битых gg_unit — конфиг↔UI вместе
         cfg.setdefault('code', {})['null_broken_gguits'] = self.v_ggnul.get()
+        # 03.11: globals.report_conflicts (True = ключ не пишем)
+        if not self.v_grep.get():
+            cfg.setdefault('globals', {})['report_conflicts'] = False
+        elif isinstance(cfg.get('globals'), dict):
+            cfg['globals'].pop('report_conflicts', None)
         # 25.10 (T5): видимое ограничение only_dirs; пусто = ключа нет
         _od = [t.strip() for t in self.e_onlydirs.get().split(',') if t.strip()]
         if _od:
@@ -2420,6 +2676,8 @@ class App(ctk.CTk):
         # (раньше ключи разъезжались: галочка в списке этапов была мёртвой)
         cfg['geometry']['enabled'] = bool(se['geometry'])
         cfg['testspawn']['enabled'] = bool(se['testspawn'])
+        # 03.11: профиль прогона — конфиг↔UI вместе
+        cfg['profile'] = self.v_profile.get()
         # 22.10 (аудит): вручную правленный в конфиге профиль не виден
         # GUI — этапы базового набора, не попавшие в чекбоксы, могли
         # молча не запускаться. Предупреждаем.
@@ -2444,6 +2702,28 @@ class App(ctk.CTk):
                 c[key] = v
             else:
                 c.pop(key, None)
+        # 03.11: общий каталог бэкапов и файл state — пусто = ключ не
+        # трогаем (transfer_run требует их, pop дал бы KeyError в CLI)
+        _sb = self.e_sbak.get().strip()
+        if _sb:
+            cfg.setdefault('safety', {})['backup_dir'] = _sb
+        _ss = self.e_sstate.get().strip()
+        if _ss:
+            cfg.setdefault('safety', {})['state_file'] = _ss
+        # 03.11: группы проверок верификации (нет ключа = проверять)
+        _vc = {}
+        if not self.v_vc_jass.get():
+            _vc['jass'] = False
+        if not self.v_vc_globals.get():
+            _vc['globals'] = False
+        if not self.v_vc_regions.get():
+            _vc['regions'] = False
+        if not self.v_vc_trig.get():
+            _vc['trig'] = False
+        if _vc:
+            cfg['verify_check'] = _vc
+        else:
+            cfg.pop('verify_check', None)
         return cfg
 
     def _save_cfg(self, force=False):
@@ -2501,15 +2781,30 @@ class App(ctk.CTk):
         self.e_name.delete(0, 'end'); self.e_name.insert(0, self.cfg.get('name', ''))
         self.e_tables.delete(0, 'end'); self.e_tables.insert(0, ', '.join(self.cfg.get('tables', [])))
         self.e_skip.delete(0, 'end'); self.e_skip.insert(0, ', '.join(self.cfg.get('skip_tables', [])))
+        # 03.11: профиль — восстановление
+        self.v_profile.set(self.cfg.get('profile', 'custom'))
         self.v_tupd.set(bool(self.cfg.get('tables_update_existing', False)))
+        # 03.11: движок таблиц — восстановление
+        self.engine_seg.set('fast (эксперимент)'
+                            if self.cfg.get('tables_engine', 'legacy') == 'fast'
+                            else 'legacy (эталон)')
         self.e_roots.delete(0, 'end'); self.e_roots.insert(0, ', '.join(self.cfg.get('deps', {}).get('roots', [])))
         self.mode_var.set(self.cfg.get('mapping', {}).get('mode', 'smart'))
+        # 03.11: prebuilt-каталог — восстановление
+        self.e_prebuilt.delete(0, 'end')
+        self.e_prebuilt.insert(0, self.cfg.get('mapping', {}).get('prebuilt_dir', ''))
         self.v_geom.set(self.cfg.get('geometry', {}).get('enabled', False))
         off = self.cfg.get('geometry', {}).get('offset') or [0, 0]
         self.e_dx.delete(0, 'end'); self.e_dx.insert(0, str(off[0]))
         self.e_dy.delete(0, 'end'); self.e_dy.insert(0, str(off[1]))
         # 22.10: пересчёт высоты — восстановление из конфига
         self.v_recz.set(self.cfg.get('geometry', {}).get('recount_z', True))
+        # 03.11: авто-offset, префикс областей — восстановление
+        self.v_autooff.set(bool(self.cfg.get('geometry', {}).get('auto_offset', False)))
+        _rp_cfg = self.cfg.get('geometry', {}).get('regions') or {}
+        self.e_regpref.delete(0, 'end')
+        if isinstance(_rp_cfg, dict):
+            self.e_regpref.insert(0, str(_rp_cfg.get('prefix', '') or ''))
         # 22.10: категории — восстановление (нет секции = оба типа)
         _gt = self.cfg.get('geometry', {}).get('types', {})
         self.v_decor.set(bool(_gt.get('decor', True)))
@@ -2545,6 +2840,9 @@ class App(ctk.CTk):
         self.e_w3e_extend.insert(0, ', '.join(_w3e_cfg.get('extend_tiles', [])))
         self.v_ts.set(self.cfg.get('testspawn', {}).get('enabled', False))
         self.e_ts.delete(0, 'end'); self.e_ts.insert(0, ', '.join(self.cfg.get('testspawn', {}).get('heroes', [])))
+        # 03.11: предметы спавна — восстановление
+        self.e_tsitems.delete(0, 'end')
+        self.e_tsitems.insert(0, ', '.join(self.cfg.get('testspawn', {}).get('items', [])))
         # 22.09: точка спавна — восстановление из конфига
         self.e_tsrect.delete(0, 'end')
         self.e_tsrect.insert(0, self.cfg.get('testspawn', {}).get('rect', 'center'))
@@ -2552,7 +2850,17 @@ class App(ctk.CTk):
         # 25.10 (T8): точки входа вырезки — восстановление из конфига
         self.e_cut.delete(0, 'end')
         self.e_cut.insert(0, ', '.join(self.cfg.get('code_cut', {}).get('entries', [])))
+        # 03.11: файл вырезки — восстановление
+        self.e_cutout.delete(0, 'end')
+        self.e_cutout.insert(0, self.cfg.get('code_cut', {}).get('output', ''))
         self.v_allowb.set(self.cfg.get('code', {}).get('allow_b', True))
+        # 03.11: сдвиг координат в коде — восстановление
+        _sc_cfg = self.cfg.get('code', {}).get('shift_coords') or {}
+        self.v_shift.set(bool(_sc_cfg.get('enabled', False)))
+        self.e_shdx.delete(0, 'end')
+        self.e_shdx.insert(0, str(_sc_cfg.get('dx', 0)))
+        self.e_shdy.delete(0, 'end')
+        self.e_shdy.insert(0, str(_sc_cfg.get('dy', 0)))
         # 18.09 (v5): шапка донора + префикс
         hm = self.cfg.get('code', {}).get('header_mode', 'file')
         self.header_seg.set('в шапку приёмника' if hm == 'append' else 'отдельный файл')
@@ -2594,10 +2902,16 @@ class App(ctk.CTk):
             pass
         # 21.09: null-конверт битых gg_unit — восстановление из конфига
         self.v_ggnul.set(self.cfg.get('code', {}).get('null_broken_gguits', True))
+        # 03.11: globals.report_conflicts — восстановление
+        self.v_grep.set(bool(self.cfg.get('globals', {}).get('report_conflicts', True)))
         self.t_excl.delete('1.0', 'end')
         self.t_excl.insert('1.0', chr(10).join(self.cfg.get('import', {}).get('exclude_paths', [])))
         # 20.09: перехват игровых моделей — восстановление из конфига
         self.v_override.set(self.cfg.get('import', {}).get('allow_override', True))
+        # 03.11: каталоги копирования и mdl_autocopy — восстановление
+        self.e_copydirs.delete(0, 'end')
+        self.e_copydirs.insert(0, ', '.join(self.cfg.get('import', {}).get('copy_dirs', ['resource', 'sound'])))
+        self.v_mdlauto.set(bool(self.cfg.get('import', {}).get('mdl_autocopy', True)))
         # 21.10: лимит этапа — восстановление из конфига
         tmo = self.cfg.get('safety', {}).get('stage_timeout_min', 15)
         self.e_tmo.delete(0, 'end')
@@ -2605,6 +2919,12 @@ class App(ctk.CTk):
         # 25.10 (T3): галочка «Стоп при ошибке» читает safety.stop_on_error
         # (раньше всегда была True и перезаписывала false из конфига)
         self.v_stop.set(bool(self.cfg.get('safety', {}).get('stop_on_error', True)))
+        # 03.11: verify_check — восстановление (нет ключа = проверять)
+        _vc_cfg = self.cfg.get('verify_check') or {}
+        self.v_vc_jass.set(bool(_vc_cfg.get('jass', True)))
+        self.v_vc_globals.set(bool(_vc_cfg.get('globals', True)))
+        self.v_vc_regions.set(bool(_vc_cfg.get('regions', True)))
+        self.v_vc_trig.set(bool(_vc_cfg.get('trig', True)))
         # 22.10: пути Обслуживания — восстановление из конфига
         for attr, sec, key in [('e_clog', 'cleanup', 'log_dir'),
                                ('e_cbak', 'cleanup', 'backup_dir'),
@@ -2612,7 +2932,9 @@ class App(ctk.CTk):
                                ('e_tbak', 'trigclean', 'backup_dir'),
                                ('e_rlog', 'repair', 'log_dir'),
                                ('e_rbak', 'repair', 'backup_dir'),
-                               ('e_rvbak', 'rawconv', 'backup_dir')]:
+                               ('e_rvbak', 'rawconv', 'backup_dir'),
+                               ('e_sbak', 'safety', 'backup_dir'),
+                               ('e_sstate', 'safety', 'state_file')]:
             e = getattr(self, attr, None)
             if e is not None:
                 e.delete(0, 'end')
@@ -2828,6 +3150,8 @@ class App(ctk.CTk):
         self._full_run = False
         self._run_failed = False
         self.status.configure(text='верификация...')
+        # 03.11 (аудит): «Стоп» активен и для верификации
+        self.b_stop.configure(state='normal')
         threading.Thread(target=self._worker, args=(cmd,), daemon=True).start()
 
     def _manifest(self):
@@ -2910,8 +3234,9 @@ class App(ctk.CTk):
             'exclude_objects': [str(x) for x in old.get('exclude_objects', [])],
             'exclude_triggers': [str(x) for x in old.get('exclude_triggers', [])],
         }
-        io.open(sp, 'w', encoding='utf-8').write(
-            json.dumps(data, ensure_ascii=False, indent=1))
+        with io.open(sp, 'w', encoding='utf-8') as _f:
+            _f.write(
+                json.dumps(data, ensure_ascii=False, indent=1))
         n = sum(len(v) for v in objs.values())
         self._log('сборер: %s записан — замыкание %d объектов, include %d '
                   '(исключения сохранены)' % (os.path.basename(sp), n, len(merged)), 'ok')
@@ -3036,7 +3361,7 @@ class App(ctk.CTk):
         flat = desc
         scope = 'transfer'
         for svc in ('--verify', '--cleanup', '--repair', '--triggers', '--status',
-                    '--rollback', '--reset'):
+                    '--rollback', '--reset', '--make-test-map'):
             if svc in flat:
                 scope = None
                 break
@@ -3044,7 +3369,7 @@ class App(ctk.CTk):
         # одиночные команды вроде --status не тостят «успех»
         self._full_run = any(k in desc for k in
                              ('--all', '--dry-run', '--loop', '--stage',
-                              '--remap', '--plan'))
+                              '--remap', '--plan', '--make-test-map'))
         self._run_failed = False
         # 20.10 (аудит): новый прогон — чистый журнал (старые сессии
         # не наслаиваются в окне; на диске история остаётся)
@@ -3276,7 +3601,8 @@ class App(ctk.CTk):
                 'include_codej': v_codej.get(), 'comments': v_com.get(),
                 'exclude_dirs': excl}
         opath = os.path.join(self._cfg_dir(), 'triggers_opts.json')
-        io.open(opath, 'wb').write(json.dumps(opts).encode('utf-8'))
+        with io.open(opath, 'wb') as _f:
+            _f.write(json.dumps(opts).encode('utf-8'))
         lbl.configure(text='скан идёт (1-3 мин)...')
         self._log('>>> Чистка триггеров: скан %s' % tgt)
         tree = self._trigclean_state['tree']
@@ -3328,9 +3654,11 @@ class App(ctk.CTk):
             try:
                 tree.insert('', 'end', iid=rel,
                             values=('', os.path.basename(rel), '0', 'пустой .txt'))
+                # 03.11 (аудит): счётчик только за реальную вставку —
+                # дубликат iid раньше завышал «найдено»
+                n += 1
             except Exception:
                 pass
-            n += 1
         for rel in res.get('empty_dirs', []):
             tree.insert('', 'end', values=('', rel, '', 'пустая папка'))
             n += 1
@@ -3391,8 +3719,7 @@ class App(ctk.CTk):
             return
         # 21.10: строки уже ушли в журнал стримом (_run_streamed) —
         # в журнал дублируем только при провале запуска
-        if code != 0 and out and not out.startswith('ошибка запуска'):
-            pass
+        # 03.11 (аудит): мёртвый if-с-pass ниже удалён
         if code != 0:
             if out:
                 self._log(out, 'err')
@@ -3474,7 +3801,8 @@ class App(ctk.CTk):
                 if name in scan.get('dead_funcs', {}):
                     d['dead_funcs'][name] = scan['dead_funcs'][name]
         jp = os.path.join(self._cfg_dir(), 'triggers_delete.json')
-        io.open(jp, 'wb').write(json.dumps(d, ensure_ascii=False, indent=1).encode('utf-8'))
+        with io.open(jp, 'wb') as _f:
+            _f.write(json.dumps(d, ensure_ascii=False, indent=1).encode('utf-8'))
         lbl.configure(text='демо...' if dry else 'удаление...')
         win_d = st['win']
         stop_beat = {'f': False}
@@ -4047,7 +4375,8 @@ class App(ctk.CTk):
                     ldir = rcfg.get('log_dir') or os.path.join(self._cfg_dir(), 'logs')
                     os.makedirs(ldir, exist_ok=True)
                     lp = os.path.join(ldir, 'repair-%s.md' % time.strftime('%Y-%m-%d'))
-                    io.open(lp, 'ab').write((chr(10).join(lines) + chr(10) + chr(10)).encode('utf-8'))
+                    with io.open(lp, 'ab') as _f:
+                        _f.write((chr(10).join(lines) + chr(10) + chr(10)).encode('utf-8'))
                     self._log('>>> Починка применена: %d правок, лог %s' % (total, lp), 'ok')
             else:
                 self._log('>>> Починка: проблем не найдено', 'ok')
@@ -4446,7 +4775,11 @@ class App(ctk.CTk):
                 import split_mono as smod
                 d = smod.default_out(e_mono.get().strip().strip('"'))
             if os.path.isdir(d):
-                os.startfile(d)
+                # 03.11 (аудит): сбой startfile под pythonw — внятное сообщение
+                try:
+                    os.startfile(d)
+                except Exception as e:
+                    self._toast('Не открыть каталог: %s' % e, kind='err')
             else:
                 self._toast('Каталог распила ещё не создан: %s' % d,
                             kind='err')
@@ -4510,6 +4843,86 @@ class App(ctk.CTk):
         ctk.CTkButton(rowb, text='Открыть папку', width=120, height=30,
                       command=_open_dir).pack(side='left', padx=3)
         self._win_reg('split_mono', win)
+        return win
+
+    # 03.11: тест-карта (--make-test-map) — диагностика крашей
+
+    def _open_here(self):
+        try:
+            os.startfile(HERE)
+        except Exception as e:
+            self._log('Не открыть папку: %s' % e, 'err')
+
+    def _testmap_window(self):
+        """03.11: диагностическая копия приёмника (--make-test-map).
+        Опции убирают слои (doo/units/родной рельеф) — изоляция краш-фактора
+        в редакторе. Приёмник не трогается."""
+        w0 = self._win_existing('testmap')
+        if w0 is not None:
+            return w0
+        win = ctk.CTkToplevel(self)
+        win.title('Тест-карта (диагностика)')
+
+        def _front():
+            try:
+                win.lift()
+                win.focus_force()
+            except Exception:
+                pass
+        win.after(200, _front)
+
+        top, ti = self._card(win, 'Копия приёмника')
+        top.pack(fill='x', padx=8, pady=6)
+        ctk.CTkLabel(ti, text='Имя (пусто = _test_<имя приёмника>):',
+                     font=FONT_SMALL, anchor='w').pack(fill='x')
+        e_name = ctk.CTkEntry(ti, font=FONT_MONO, height=28)
+        e_name.pack(fill='x')
+        Tooltip(e_name, 'Имя каталога тест-карты рядом с приёмником.\n'
+                        'Всегда создаётся с префиксом _test_ (защита\n'
+                        'от удаления чужого каталога при повторе).')
+        v_nodoo = tk.BooleanVar(value=False)
+        cb1 = ctk.CTkCheckBox(ti, text='без doo/units.doo (только объекты таблиц)',
+                              variable=v_nodoo, font=FONT_SMALL,
+                              checkbox_width=18, checkbox_height=18)
+        cb1.pack(anchor='w', pady=(6, 0))
+        Tooltip(cb1, 'Убирает war3map.doo и war3mapUnits.doo:\n'
+                     'если карта открывается — краш в декоре/юнитах.')
+        v_nounits = tk.BooleanVar(value=False)
+        cb2 = ctk.CTkCheckBox(ti, text='без war3mapUnits.doo (декор остаётся)',
+                              variable=v_nounits, font=FONT_SMALL,
+                              checkbox_width=18, checkbox_height=18)
+        cb2.pack(anchor='w')
+        Tooltip(cb2, 'Убирает только юниты: изоляция краша между\n'
+                     'декором и юнитами.')
+        v_native = tk.BooleanVar(value=False)
+        cb3 = ctk.CTkCheckBox(ti, text='родные w3e/wpm/shd (из .bak рядом, если есть)',
+                              variable=v_native, font=FONT_SMALL,
+                              checkbox_width=18, checkbox_height=18)
+        cb3.pack(anchor='w')
+        Tooltip(cb3, 'Подставить родной рельеф приёмника из бэкапа:\n'
+                     'отсекает краш от перенесённого ландшафта.')
+
+        def _make():
+            args = ['--make-test-map']
+            nm = e_name.get().strip()
+            if nm:
+                args += ['--name', nm]
+            if v_nodoo.get():
+                args.append('--no-doo')
+            if v_nounits.get():
+                args.append('--no-units')
+            if v_native.get():
+                args.append('--native-grid')
+            self._run(args)
+
+        ctk.CTkButton(ti, text='Создать тест-карту', height=32,
+                      fg_color=DANGER, hover_color=DANGER_H,
+                      command=_make).pack(fill='x', pady=(10, 4))
+        ctk.CTkLabel(ti, text='Тест-карта собирается w3x2lni как обычная lni-папка.\n'
+                             'Повторное создание с тем же именем перезаписывает каталог.\n'
+                             'Варианты без записи: галочки слоёв — сравнивай по очереди.',
+                     font=FONT_MICRO, anchor='w', justify='left').pack(fill='x')
+        self._win_reg('testmap', win)
         return win
 
     # 02.11: дедуп глобалов — режим Обслуживания
@@ -4925,7 +5338,11 @@ class App(ctk.CTk):
         if os.path.isdir(p):
             fs = sorted([f for f in os.listdir(p) if f.startswith('cleanup-')])
             if fs:
-                os.startfile(os.path.join(p, fs[-1]))
+                # 03.11 (аудит): сбой startfile — сообщение вместо трейсбека
+                try:
+                    os.startfile(os.path.join(p, fs[-1]))
+                except Exception as e:
+                    self._log('не удалось открыть лог: %s' % e, 'err')
             else:
                 messagebox.showinfo('Лог', 'Логов чистки пока нет.')
         else:
