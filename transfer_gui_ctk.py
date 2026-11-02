@@ -2990,6 +2990,24 @@ class App(ctk.CTk):
         if self.running:
             messagebox.showwarning('Занято', 'Прогон уже выполняется — дождись завершения.')
             return
+        # 22.10 (аудит): тихий non-op — кнопка одиночного этапа
+        # (--stage geometry/testspawn/code_cut...) при выключенной
+        # галочке этапа отрабатывала с кодом 0 БЕЗ работы. Теперь
+        # галочка включается автоматически + заметка в журнал.
+        # 03.11 (аудит): переносено ДО _save_cfg() — раньше конфиг уже
+        # лежал на диске со stage_enabled=false, дочерний transfer_run
+        # читал файл и молча выходил: кнопка «работала», журнал писал
+        # «включил автоматически», а этап не выполнялся.
+        if args and not isinstance(args[0], list):
+            try:
+                si = args.index('--stage')
+                st = args[si + 1]
+                if self.stage_vars[st].get() is False:
+                    self.stage_vars[st].set(True)
+                    self._log('>>> ВНИМАНИЕ: этап «%s» был выключен галочкой — '
+                              'включил автоматически для одиночного запуска' % st, 'warn')
+            except (ValueError, KeyError):
+                pass
         # 25.10 (T1): один writer (атомарно, .bak). Не записалось — не стартуем.
         try:
             if not self._save_cfg():
@@ -3000,24 +3018,16 @@ class App(ctk.CTk):
             self._log('Прогон не стартовал: конфиг не записан: %s' % e, 'err')
             self._toast('Прогон не стартовал: конфиг не записан', 'err')
             return
+        # 03.11 (аудит): --config — раньше прогоны шли по transfer_config.json
+        # даже при выбранном в селекторе другом конфиге (ufs_config.json):
+        # GUI писал один файл, оркестратор читал другой
         if args and isinstance(args[0], list):
-            cmds = [[sys.executable, '-u', os.path.join(HERE, 'transfer_run.py')] + a for a in args]
+            cmds = [[sys.executable, '-u', os.path.join(HERE, 'transfer_run.py'),
+                     '--config', self._cfg_path()] + a for a in args]
             desc = ' -> '.join(' '.join(a) for a in args)
         else:
-            # 22.10 (аудит): тихий non-op — кнопка одиночного этапа
-            # (--stage geometry/testspawn/code_cut...) при выключенной
-            # галочке этапа отрабатывала с кодом 0 БЕЗ работы. Теперь
-            # галочка включается автоматически + заметка в журнал.
-            try:
-                si = args.index('--stage')
-                st = args[si + 1]
-                if self.stage_vars[st].get() is False:
-                    self.stage_vars[st].set(True)
-                    self._log('>>> ВНИМАНИЕ: этап «%s» был выключен галочкой — '
-                              'включил автоматически для одиночного запуска' % st, 'warn')
-            except (ValueError, KeyError):
-                pass
-            cmds = [[sys.executable, '-u', os.path.join(HERE, 'transfer_run.py')] + args]
+            cmds = [[sys.executable, '-u', os.path.join(HERE, 'transfer_run.py'),
+                     '--config', self._cfg_path()] + args]
             desc = ' '.join(args)
         # 19.09 (вечер): service-команды (обслуживание) не фильтруются
         # в журнале; transfer-этапы скрыты в режиме Обслуживание
@@ -3828,7 +3838,12 @@ class App(ctk.CTk):
             self.cfg.setdefault('cleanup', {})['protect'] = True
             pp = os.path.join(self._cfg_dir(), 'cleanup_protect.json')
             if os.path.exists(pp):
-                protect = json.load(io.open(pp, 'rb'))
+                try:
+                    protect = json.load(io.open(pp, 'rb'))
+                except Exception as e:
+                    # 03.11 (аудит): битый protect-файл ронял «СКАНО» трейсбеком
+                    self._log('ВНИМАНИЕ: cleanup_protect.json не читается (%s) — '
+                              'скан идёт без защитного списка' % e, 'warn')
         else:
             self.cfg.setdefault('cleanup', {})['protect'] = False
         self._save_cfg()
@@ -4556,10 +4571,12 @@ class App(ctk.CTk):
 
         rowb = ctk.CTkFrame(ti, fg_color="transparent")
         rowb.pack(fill="x", pady=(6, 0))
-        ctk.CTkButton(rowb, text='Проверить', width=110, height=30,
-                      command=lambda: _run(dry=True)).pack(side='left', padx=3)
-        ctk.CTkButton(rowb, text='Починить', width=110, height=30,
-                      command=lambda: _run(dry=False)).pack(side='left', padx=3)
+        b_chk = ctk.CTkButton(rowb, text='Проверить', width=110, height=30,
+                              command=lambda: _run(dry=True))
+        b_chk.pack(side='left', padx=3)
+        b_fix = ctk.CTkButton(rowb, text='Починить', width=110, height=30,
+                              command=lambda: _run(dry=False))
+        b_fix.pack(side='left', padx=3)
         out = ctk.CTkTextbox(win, font=FONT_MONO, height=300)
         out.pack(fill='both', expand=True, padx=8, pady=6)
 
@@ -4601,11 +4618,33 @@ class App(ctk.CTk):
             if not td or not os.path.isdir(td):
                 _say('Папка не найдена: %r' % (e_dir.get().strip(),))
                 return
+            # 03.11 (аудит): дедуп большой карты морозил окно — обе ветки
+            # в фоне, кнопки на время работы прижаты
+            for b in (b_chk, b_fix):
+                b.configure(state='disabled')
+
+            def _thread():
+                try:
+                    res = _work(dry, td)
+                except Exception as e:
+                    res = 'ОШИБКА: %s' % e
+
+                def _fin():
+                    for b in (b_chk, b_fix):
+                        try:
+                            b.configure(state='normal')
+                        except Exception:
+                            pass
+                    _say(res)
+                # окно могло быть закрыто за время работы
+                self._safe_after(win, _fin)
+            threading.Thread(target=_thread, daemon=True).start()
+
+        def _work(dry, td):
             if dry:
                 col = []
                 sc.dedup_globals_tree(td, {'code.j'}, {}, dry=True, collect=col)
-                _say('Папка: %s\n\n%s' % (td, _fmt(col)))
-                return
+                return 'Папка: %s\n\n%s' % (td, _fmt(col))
             norm = os.path.normpath(td)
             if os.path.basename(norm).lower() == 'trigger':
                 mapname = os.path.basename(os.path.dirname(norm))
@@ -4620,8 +4659,8 @@ class App(ctk.CTk):
             # второй обход дерева не нужен.
             n = sc.dedup_globals_tree(td, {'code.j'}, st, backup_dir=bdir,
                                       collect=col)
-            _say('Вырезано %d объявлений.\nБэкап: %s\n\nОстаток после фикса:\n%s'
-                 % (n, bdir, _fmt(col)))
+            return ('Вырезано %d объявлений.\nБэкап: %s\n\nОстаток после фикса:\n%s'
+                    % (n, bdir, _fmt(col)))
 
         return win
 

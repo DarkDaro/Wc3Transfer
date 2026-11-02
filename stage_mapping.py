@@ -81,6 +81,12 @@ def main():
         wanted = {t: set(ids) for t, ids in deps['objects'].items()}
 
     reg_p = os.path.join(here, cfg['mapping']['registry'])
+    # 03.11 (аудит): на свежей паре карт registry не запускался — был
+    # FileNotFoundError с трейсбеком
+    if not os.path.exists(reg_p):
+        print('ОШИБКА: %s не найден — сначала этап registry'
+              ' (--remap пересоздаёт реестр и маппинг)' % cfg['mapping']['registry'])
+        sys.exit(2)
     reg = json.load(io.open(reg_p, 'rb'))
     used_lower = set()
     for t, secs in reg['tables'].items():

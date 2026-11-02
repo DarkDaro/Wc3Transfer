@@ -18,6 +18,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CFG_PATH = os.path.join(HERE, 'transfer_config.json')
 if '--config' in sys.argv:
     i = sys.argv.index('--config')
+    if i + 1 >= len(sys.argv):  # 03.11 (аудит): был голый IndexError
+        print('ОШИБКА: --config без имени файла')
+        sys.exit(2)
     CFG_PATH = os.path.abspath(sys.argv[i + 1])
     del sys.argv[i:i + 2]
 
@@ -36,6 +39,10 @@ def make_test_map():
     name = '_test_' + os.path.basename(tgt)
     if '--name' in sys.argv:
         name = sys.argv[sys.argv.index('--name') + 1]
+        # 03.11 (аудит): rmtree без предохранителя — при --name, совпадающем
+        # с приёмником, удалялся сам приёмник. Тест-карта всегда под _test_
+        if not name.startswith('_test_'):
+            name = '_test_' + name
     dst = os.path.join(os.path.dirname(tgt), name)
     if os.path.exists(dst):
         shutil.rmtree(dst)
@@ -71,11 +78,13 @@ STAGES = ['registry', 'deps', 'import', 'mapping', 'tables', 'code',
           'code_cut', 'globals', 'geometry', 'testspawn', 'verify']
 
 # профиль -> какие этапы включены
+# 03.11 (аудит): verify добавлен во все профили — раньше профильный прогон
+# никогда не верифицировался, «full» был без проверки
 PROFILES = {
-    'heroes': ['registry', 'deps', 'import', 'mapping', 'tables', 'code', 'globals', 'testspawn'],
-    'objects': ['registry', 'deps', 'import', 'mapping', 'tables', 'code', 'globals'],
-    'items': ['registry', 'deps', 'import', 'mapping', 'tables'],
-    'full': ['registry', 'deps', 'import', 'mapping', 'tables', 'code', 'globals', 'geometry', 'testspawn'],
+    'heroes': ['registry', 'deps', 'import', 'mapping', 'tables', 'code', 'globals', 'testspawn', 'verify'],
+    'objects': ['registry', 'deps', 'import', 'mapping', 'tables', 'code', 'globals', 'verify'],
+    'items': ['registry', 'deps', 'import', 'mapping', 'tables', 'verify'],
+    'full': ['registry', 'deps', 'import', 'mapping', 'tables', 'code', 'globals', 'geometry', 'testspawn', 'verify'],
     'custom': None,  # по конфигу
 }
 
@@ -210,6 +219,17 @@ def target_files(cfg, stage):
     if stage == 'geometry':
         return [os.path.join(t, 'map', f) for f in os.listdir(os.path.join(t, 'map'))
                 if f.endswith(('.doo', '.w3e'))] if os.path.isdir(os.path.join(t, 'map')) else []
+    if stage in ('globals', 'code_cut', 'testspawn'):
+        # 03.11 (аудит): все три пишут в trigger/ (Globals.j, cut-файл,
+        # 90-TestSpawn.j, catalog/variable.lml) — снапшота не было, откат
+        # падал «Бэкап этапа ... не найден»
+        out = []
+        if os.path.isdir(tr):
+            for root, dirs, files in os.walk(tr):
+                for f in files:
+                    if f.endswith(('.j', '.lml', '.txt')):
+                        out.append(os.path.join(root, f))
+        return out
     return []
 
 def run_stage(cfg, stage, dry):
@@ -238,7 +258,9 @@ def run_stage(cfg, stage, dry):
         log(cfg, 'ЭТАП tables: движок %s' % tables_engine(cfg))
     sp = os.path.join(HERE, script)
     if not os.path.exists(sp):
-        log(cfg, 'ЭТАП %s: скрипт %s ещё не создан — пропуск' % (stage, script))
+        # 03.11 (аудит): молчаливый skip при опечатке/незакатанном файле —
+        # теперь видно в журнале как предупреждение
+        log(cfg, 'ВНИМАНИЕ: этап %s: скрипт %s не найден — пропуск' % (stage, script))
         return 'skip'
     log(cfg, 'ЭТАП %s: запуск %s%s' % (stage, script, ' (DRY-RUN)' if dry else ''))
     import subprocess
@@ -263,9 +285,14 @@ def run_stage(cfg, stage, dry):
     t0 = time.time()
     import subprocess, threading
     try:
+        # 03.11 (аудит): дочерний python на Windows пишет в пайп в
+        # locale-кодировке (cp1251) — кириллица этапов превращалась в мусор,
+        # эвристика «ошибка/внимание» в GUI не срабатывала
         p = subprocess.Popen(args, stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, text=True,
-                             encoding='utf-8', errors='replace', cwd=HERE)
+                             encoding='utf-8', errors='replace', cwd=HERE,
+                             env=dict(os.environ,
+                                      PYTHONUTF8='1', PYTHONIOENCODING='utf-8'))
     except OSError as e:
         log(cfg, 'ЭТАП %s: не запущен (%s)' % (stage, e))
         return 'fail'
@@ -542,12 +569,13 @@ def main():
                 # 20.09: прогресс-бар GUI — этапы этой итерации
                 # (+registry: реестр должен видеть секции, записанные
                 # прошлой итерацией, иначе mapping не знает занятых ID)
-                log(cfg, '@@PROGRESS %d' % (len(core) + (1 if it > 1 else 0)))
-                if it > 1:
-                    r0 = run_stage(cfg, 'registry', args.dry_run)
-                    if r0 == 'fail':
-                        log(cfg, 'ОСТАНОВКА: registry упал')
-                        sys.exit(1)
+                # 03.11 (аудит): registry и на ПЕРВОЙ итерации — на свежей
+                # паре target_id_registry.json нет, mapping падал трейсбеком
+                log(cfg, '@@PROGRESS %d' % (len(core) + 1))
+                r0 = run_stage(cfg, 'registry', args.dry_run)
+                if r0 == 'fail':
+                    log(cfg, 'ОСТАНОВКА: registry упал')
+                    sys.exit(1)
                 if not args.dry_run:
                     st['completed'] = [s for s in st.get('completed', []) if s not in core]
                     save_state(cfg, st)
