@@ -31,6 +31,8 @@ except ImportError as e:
 import stage_cleanup as sc
 import stage_repair as sr
 
+import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work, изоляция конфигов
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(HERE, 'transfer_config.json')
 
@@ -1285,6 +1287,17 @@ class App(ctk.CTk):
                                  "include с типами (unit:X, ability:Y...),\n"
                                  "замыкание по abilList/heroAbilList/buffList.\n"
                                  "Существующие exclude_* сохраняются.")
+        # 03.11: окно-редактор набора — include/exclude правится с экрана,
+        # без ручного JSON
+        self.b_setedit = ctk.CTkButton(ri, text="Редактировать набор (include/exclude)",
+                                       height=28, font=FONT_SMALL,
+                                       command=self._set_editor)
+        self.b_setedit.pack(fill="x", pady=(0, 6))
+        Tooltip(self.b_setedit, "Окно правки набора выбора: include (что тянуть),\n"
+                                "exclude_objects (вычеркнуть после графа),\n"
+                                "exclude_triggers (пропустить триггеры донора).\n"
+                                "Голый ID резолвится по таблицам донора,\n"
+                                "с префиксом типа берётся как есть.")
 
         # 4. Таблицы
         cf2, ci2 = self._card(right, "4. Таблицы")
@@ -1704,6 +1717,11 @@ class App(ctk.CTk):
            "Чистка триггеров карты: пустые папки, отключённые/\nзакрытые триггеры, неиспользуемые глобалки,\nмёртвые функции. Скан -> список -> подтверждение -> удаление.")
         self.b_gdedup = ab_svc('Проверка и чистка', "Дедуп глобалов...", self._gdedup_window,
            "Глобальный дедуп дублей глобалов ЛЮБОЙ lni-карты:\nимя объявлено в globals более чем в одном .j\n= 'multiply defined' в редакторе.\nПроверить = список дублей (dry), Починить =\nвырезка у не-первого владельца + бэкап.\ncode.j — защищённый первый владелец.")
+        # 03.11 (TODO): скан неиспользуемых моделей и их blp — заготовка
+        # (tool_unused_models.py): скан + отчёт, удаление только через CLI
+        self.b_umodels = ab_svc('Проверка и чистка', "Неисп. модели (скан)",
+           lambda: self._umodels_scan(),
+           "ЗАГОТОВКА: скан приёмника на модели (.mdl/.mdx) без ссылок\nв таблицах/коде и связанные с ними .blp.\nОтчёт — в журнал и в <конфиг>_work/unused_models_report.txt.\nУдаление пока только вручную через CLI (--delete --yes),\nбэкап обязателен. Эвристика — см. TODO в шапке скрипта.")
         self.b_rawconv = ab_svc('Триггеры и код', "Конверт равкодов...", self._rawconv_window,
            "Разовый конверт 0xXXXXXXXX -> 'RAWC' (base-256) в скрипте карты.\nВход: файл .j или папка карты (ищет map/war3map.j, war3map.j,\ntrigger/code.j). Скан -> конверт (бэкап + лог замен).")
         self.b_deob = ab_svc('Триггеры и код', "Деобфускация имён...", self._deob_window,
@@ -1727,8 +1745,8 @@ class App(ctk.CTk):
                             self.b_reset, self.b_triggers, self.b_tspawn,
                             self.b_geom, self.b_geom_dry, self.b_testmap]
         self._svc_btns = [self.b_verify, self.b_cleanup, self.b_repair,
-                          self.b_trigclean, self.b_gdedup, self.b_rawconv,
-                          self.b_deob, self.b_import_trig,
+                          self.b_trigclean, self.b_gdedup, self.b_umodels,
+                          self.b_rawconv, self.b_deob, self.b_import_trig,
                           self.b_split_mono, self.b_manifest,
                           self.b_openfolder]
 
@@ -2037,9 +2055,9 @@ class App(ctk.CTk):
     def _refresh_progress(self):
         try:
             # 20.10 (аудит): state-файл читаем ИЗ КОНФИГА (safety.state_file)
-            # и рядом с конфигом — мультиконфиг и нестандартные имена
+            # 03.11: из work-каталога конфига — изоляция конфигов
             st_name = self.cfg.get('safety', {}).get('state_file', 'transfer_state.json')
-            sp = os.path.join(os.path.dirname(self._cfg_path()), st_name)
+            sp = cfgwork.file(self._cfg_path(), st_name)
             done = set()
             if os.path.exists(sp):
                 st = json.load(io.open(sp, 'rb'))
@@ -2090,8 +2108,9 @@ class App(ctk.CTk):
     def _log_path(self):
         # 20.10 (аудит): журнал на конфиг — согласовано с transfer_run.log()
         # (дефолтный конфиг -> transfer.log; остальные -> <имя конфига>.log)
+        # 03.11: logs/ теперь внутри <имя конфига>_work
         stem = os.path.splitext(os.path.basename(self._cfg_path()))[0]
-        return os.path.join(os.path.dirname(self._cfg_path()), 'logs',
+        return os.path.join(cfgwork.dir(self._cfg_path()), 'logs',
                             'transfer.log' if stem == 'transfer_config' else stem + '.log')
 
     def _open_log(self):
@@ -2108,7 +2127,7 @@ class App(ctk.CTk):
     def _open_manifest(self):
         # 20.10 (аудит): манифесты ищем в папке КОНФИГА, не общего HERE
         import glob as _g
-        d = os.path.join(os.path.dirname(self._cfg_path()), 'logs')
+        d = os.path.join(cfgwork.dir(self._cfg_path()), 'logs')
         fs = sorted(_g.glob(os.path.join(d, 'transfer-manifest-*.md')))
         if fs:
             try:
@@ -3170,6 +3189,27 @@ class App(ctk.CTk):
 
         self._bg(work, done)
 
+    # 03.11 (TODO): скан неиспользуемых моделей/текстур — заготовка
+    # (tool_unused_models.py). Вывод стримится в журнал, отчёт остаётся
+    # в <конфиг>_work/unused_models_report.txt. Удаления из GUI нет
+    # сознательно: сначала сверить эвристику на живых картах.
+    def _umodels_scan(self):
+        self._save_cfg()
+        cmd = [sys.executable, '-u', os.path.join(HERE, 'tool_unused_models.py'),
+               self._cfg_path()]
+        self._log('>>> Скан неиспользуемых моделей (заготовка)', 'ok')
+
+        def work():
+            return self._run_streamed(cmd)
+
+        def done(res):
+            code = res[0] if isinstance(res, tuple) else 1
+            self._log('>>> Скан моделей: код %d%s'
+                      % (code, '' if code == 0 else ' — смотри журнал'),
+                      'ok' if code == 0 else 'err')
+
+        self._bg(work, done)
+
     # 22.10: пресет-сборер — считать замыкание deps от «Корни deps» и
     # записать transfer_config_set.json (include с типами; существующие
     # exclude_* сохраняются). Работает как обычный фоновый инструмент,
@@ -3220,7 +3260,7 @@ class App(ctk.CTk):
                 old = json.load(io.open(sp, encoding='utf-8'))
             except Exception as e:
                 self._log('сборер: набор не прочитан (%s) — перезаписан' % e, 'warn')
-        dp = os.path.join(HERE, 'deps_result.json')
+        dp = cfgwork.file(self._cfg_path(), 'deps_result.json')
         deps = json.load(io.open(dp, encoding='utf-8'))
         objs = deps.get('objects', {})
         inc = []
@@ -3241,6 +3281,166 @@ class App(ctk.CTk):
         self._log('сборер: %s записан — замыкание %d объектов, include %d '
                   '(исключения сохранены)' % (os.path.basename(sp), n, len(merged)), 'ok')
         self._toast('сборер: %d объектов -> %s' % (n, os.path.basename(sp)), 'ok')
+
+    # 03.11: окно-редактор набора переноса (<конфиг>_set.json):
+    # include / exclude_objects / exclude_triggers правятся списками
+    # с экрана, сохранение атомарное (_atomic_write_json).
+    def _set_editor(self):
+        if self._win_existing('set_editor') is not None:
+            return
+        win = ctk.CTkToplevel(self)
+        win.title('Набор переноса (include/exclude)')
+        win.geometry('1000x580')
+        self._win_reg('set_editor', win)
+
+        def _front():
+            try:
+                win.lift()
+                win.focus_force()
+            except Exception:
+                pass
+        win.after(200, _front)
+
+        sp = self._set_path()
+        dark = ctk.get_appearance_mode().lower() == 'dark'
+        lb_bg = '#14161b' if dark else '#ffffff'
+        lb_fg = '#d7dde6' if dark else '#1a1a1a'
+        lb_sel = '#2f5d8a' if dark else '#cfe3f7'
+
+        head, hi = self._card(win, 'Файл набора')
+        head.pack(fill='x', padx=8, pady=(6, 2))
+        ctk.CTkLabel(hi, text=sp, font=FONT_MONO, anchor='w',
+                     text_color='#9fb3c8' if dark else '#555555').pack(fill='x')
+
+        cols = [
+            ('include', 'include — что тянуть',
+             'ID или тип:ID (unit:Hgam, ability:A000).\nГолый ID резолвится по таблицам донора.\nВливается в корни deps.'),
+            ('exclude_objects', 'exclude_objects — вычеркнуть после графа',
+             'тип:ID. Убирает объект из переноса ПОСЛЕ\nрасчёта зависимостей (сам граф не режет).'),
+            ('exclude_triggers', 'exclude_triggers — пропустить триггеры донора',
+             'Имя файла (01-PA1.j), папка (2-Triggers)\nили имя триггера. Работает при переносе кода.'),
+        ]
+        body = ctk.CTkFrame(win, fg_color='transparent')
+        body.pack(fill='both', expand=True, padx=8, pady=4)
+        boxes = {}
+
+        def _norm_items(text):
+            out = []
+            for tok in re.split(r'[,\s;]+', text.strip()):
+                tok = tok.strip().strip('"\'')
+                if tok and tok not in out:
+                    out.append(tok)
+            return out
+
+        for ci, (key, title, hint) in enumerate(cols):
+            col = ctk.CTkFrame(body, fg_color='transparent')
+            col.pack(side='left', fill='both', expand=True,
+                     padx=(0, 8 if ci < len(cols) - 1 else 0))
+            ctk.CTkLabel(col, text=title, font=FONT_SMALL,
+                         anchor='w').pack(fill='x')
+            wrap = ctk.CTkFrame(col, fg_color='transparent')
+            wrap.pack(fill='both', expand=True)
+            lb = tk.Listbox(wrap, bg=lb_bg, fg=lb_fg,
+                            selectbackground=lb_sel,
+                            selectforeground='#ffffff' if dark else '#000000',
+                            font=FONT_MONO, activestyle='none')
+            sb = tk.Scrollbar(wrap, command=lb.yview)
+            lb.configure(yscrollcommand=sb.set)
+            sb.pack(side='right', fill='y')
+            lb.pack(side='left', fill='both', expand=True)
+
+            def _del_sel(l=lb):
+                for i in reversed(l.curselection()):
+                    l.delete(i)
+
+            lb.bind('<Delete>', lambda e, l=lb: (_del_sel(l), 'break')[1])
+            row2 = ctk.CTkFrame(col, fg_color='transparent')
+            row2.pack(fill='x', pady=(4, 0))
+            ent = ctk.CTkEntry(row2, font=FONT_MONO, height=26,
+                               placeholder_text='добавить (через запятую можно несколько)')
+            ent.pack(side='left', fill='x', expand=True)
+
+            def _add(e=None, l=lb, en=ent):
+                for it in _norm_items(en.get()):
+                    l.insert('end', it)
+                en.delete(0, 'end')
+            ent.bind('<Return>', _add)
+
+            btns = ctk.CTkFrame(col, fg_color='transparent')
+            btns.pack(fill='x', pady=(2, 0))
+            ctk.CTkButton(btns, text='+', width=34, height=26,
+                          font=FONT_SMALL, command=_add).pack(side='left')
+            ctk.CTkButton(btns, text='− выбранное', height=26, font=FONT_SMALL,
+                          command=_del_sel).pack(side='left', padx=4)
+            ctk.CTkButton(btns, text='Очистить', height=26, font=FONT_SMALL,
+                          command=lambda l=lb: l.delete(0, 'end')).pack(side='left')
+            Tooltip(ent, hint + '\nDelete в списке — убрать выбранное.')
+            boxes[key] = lb
+
+        def _load():
+            data = {}
+            if os.path.exists(sp):
+                try:
+                    data = json.load(io.open(sp, encoding='utf-8'))
+                except Exception as e:
+                    self._log('набор: файл не прочитан (%s) — открыт пустой' % e, 'warn')
+            for key, lb in boxes.items():
+                lb.delete(0, 'end')
+                for it in data.get(key, []):
+                    lb.insert('end', str(it))
+            self._log('набор: прочитан %s (include %d, excl.объекты %d, excl.триггеры %d)'
+                      % (os.path.basename(sp),
+                         boxes['include'].size(),
+                         boxes['exclude_objects'].size(),
+                         boxes['exclude_triggers'].size()))
+        _load()
+
+        foot = ctk.CTkFrame(win, fg_color='transparent')
+        foot.pack(fill='x', padx=8, pady=(2, 8))
+
+        def _save_close(close=True):
+            data = {}
+            dup = 0
+            for key, _t, _h in cols:
+                seen = set()
+                items = []
+                for it in boxes[key].get(0, 'end'):
+                    it = str(it).strip().strip('"\'')
+                    if not it or it in seen:
+                        dup += 1
+                        continue
+                    seen.add(it)
+                    items.append(it)
+                data[key] = items
+            try:
+                _atomic_write_json(sp, data)
+            except Exception as e:
+                self._log('набор: НЕ записан: %s' % e, 'err')
+                self._toast('набор: не записан: %s' % e, 'err')
+                return
+            self._log('набор: записан %s — include %d, exclude_objects %d, '
+                      'exclude_triggers %d%s'
+                      % (os.path.basename(sp), len(data['include']),
+                         len(data['exclude_objects']),
+                         len(data['exclude_triggers']),
+                         ('; дублей/пустых снято: %d' % dup) if dup else ''), 'ok')
+            self._toast('набор сохранён: %s' % os.path.basename(sp), 'ok')
+            if close:
+                win.destroy()
+
+        ctk.CTkButton(foot, text='Сохранить', height=30, font=FONT_SMALL,
+                      command=lambda: _save_close(False)).pack(side='left')
+        ctk.CTkButton(foot, text='Сохранить и закрыть', height=30,
+                      font=FONT_SMALL, command=lambda: _save_close(True)
+                      ).pack(side='left', padx=6)
+        ctk.CTkButton(foot, text='Перечитать файл', height=30, font=FONT_SMALL,
+                      fg_color='#3b4654' if dark else '#8a97a6',
+                      command=_load).pack(side='left')
+        ctk.CTkButton(foot, text='Закрыть', height=30, font=FONT_SMALL,
+                      fg_color='#3b4654' if dark else '#8a97a6',
+                      command=win.destroy).pack(side='right')
+        Tooltip(foot, 'Сохранение — атомарное, с .bak-копией.\n'
+                      '«Перечитать файл» откатывает окно к содержимому на диске.')
 
     def _worker(self, cmd, scope=None):
         try:
@@ -3600,7 +3800,7 @@ class App(ctk.CTk):
                 'dead_funcs': v_func.get(), 'cascade': v_casc.get(),
                 'include_codej': v_codej.get(), 'comments': v_com.get(),
                 'exclude_dirs': excl}
-        opath = os.path.join(self._cfg_dir(), 'triggers_opts.json')
+        opath = cfgwork.file(self._cfg_path(), 'triggers_opts.json')
         with io.open(opath, 'wb') as _f:
             _f.write(json.dumps(opts).encode('utf-8'))
         lbl.configure(text='скан идёт (1-3 мин)...')
@@ -3727,7 +3927,7 @@ class App(ctk.CTk):
             self._log('>>> Скан триггеров: ОШИБКА', 'err')
             return
         try:
-            res = json.load(io.open(os.path.join(self._cfg_dir(), 'triggers_scan.json'), 'rb'))
+            res = json.load(io.open(cfgwork.file(self._cfg_path(), 'triggers_scan.json'), 'rb'))
         except Exception as e:
             lbl.configure(text='нет результатов')
             self._log('>>> Скан триггеров: не прочитан результат: %s' % e, 'err')
@@ -3800,7 +4000,7 @@ class App(ctk.CTk):
             elif why.startswith('мёртвая функция'):
                 if name in scan.get('dead_funcs', {}):
                     d['dead_funcs'][name] = scan['dead_funcs'][name]
-        jp = os.path.join(self._cfg_dir(), 'triggers_delete.json')
+        jp = cfgwork.file(self._cfg_path(), 'triggers_delete.json')
         with io.open(jp, 'wb') as _f:
             _f.write(json.dumps(d, ensure_ascii=False, indent=1).encode('utf-8'))
         lbl.configure(text='демо...' if dry else 'удаление...')
@@ -4164,7 +4364,7 @@ class App(ctk.CTk):
         protect = {}
         if _prot_on:
             self.cfg.setdefault('cleanup', {})['protect'] = True
-            pp = os.path.join(self._cfg_dir(), 'cleanup_protect.json')
+            pp = cfgwork.file(self._cfg_path(), 'cleanup_protect.json')
             if os.path.exists(pp):
                 try:
                     protect = json.load(io.open(pp, 'rb'))
@@ -4273,11 +4473,12 @@ class App(ctk.CTk):
             del_list.setdefault(t, []).append(sid)
         tgt = st['dir']
         # 21.10: пути чистки настраиваемые (cleanup.log_dir/backup_dir),
-        # дефолт прежний: logs/ и transfer_backup/cleanup у конфига
+        # дефолт прежний: logs/ и transfer_backup/cleanup, но внутри
+        # <имя конфига>_work (03.11: изоляция конфигов)
         ccfg = self.cfg.get('cleanup', {})
         sbd = self.cfg.get('safety', {}).get('backup_dir', 'transfer_backup')
-        log_dir = ccfg.get('log_dir') or os.path.join(self._cfg_dir(), 'logs')
-        bdir = ccfg.get('backup_dir') or os.path.join(self._cfg_dir(), sbd, 'cleanup')
+        log_dir = ccfg.get('log_dir') or os.path.join(cfgwork.dir(self._cfg_path()), 'logs')
+        bdir = ccfg.get('backup_dir') or os.path.join(cfgwork.dir(self._cfg_path()), sbd, 'cleanup')
         self._log('>>> Чистка: %s %d объектов ...' % ('демо' if dry else 'удаление', len(sel)))
 
         def work():
@@ -4348,9 +4549,10 @@ class App(ctk.CTk):
         self._log('>>> Починка: %s ...' % ('скан' if first else 'применение'))
         cfgp = self._cfg_path()
         # 21.10: пути починки настраиваемые (repair.backup_dir/log_dir)
+        # 03.11: дефолт — внутри <имя конфига>_work
         rcfg = self.cfg.get('repair', {})
         sbd = self.cfg.get('safety', {}).get('backup_dir', 'transfer_backup')
-        bdir = rcfg.get('backup_dir') or os.path.join(self._cfg_dir(), sbd, 'repair')
+        bdir = rcfg.get('backup_dir') or os.path.join(cfgwork.dir(self._cfg_path()), sbd, 'repair')
 
         def work():
             lb = getattr(self, '_cleanup_lbl', None)
@@ -4372,7 +4574,7 @@ class App(ctk.CTk):
                         _st['repair_ran'] = True
                     self._log('>>> Починка: скан — найдено %d проблем. Запусти ещё раз для применения (бэкап + лог).' % total, 'warn')
                 else:
-                    ldir = rcfg.get('log_dir') or os.path.join(self._cfg_dir(), 'logs')
+                    ldir = rcfg.get('log_dir') or os.path.join(cfgwork.dir(self._cfg_path()), 'logs')
                     os.makedirs(ldir, exist_ok=True)
                     lp = os.path.join(ldir, 'repair-%s.md' % time.strftime('%Y-%m-%d'))
                     with io.open(lp, 'ab') as _f:
@@ -5063,7 +5265,7 @@ class App(ctk.CTk):
                 mapname = os.path.basename(os.path.dirname(norm))
             else:
                 mapname = os.path.basename(norm)
-            bdir = os.path.join(HERE, 'transfer_backup', 'manual',
+            bdir = os.path.join(cfgwork.dir(self._cfg_path()), 'transfer_backup', 'manual',
                                 '%s_globals_dedup_%s' % (mapname, time.strftime('%Y-%m-%d')))
             st = {}
             col = []
@@ -5283,7 +5485,7 @@ class App(ctk.CTk):
         self.cfg['rawconv']['last_mode'] = base_mode
         self._save_cfg()
         bdir = self.cfg.get('rawconv', {}).get('backup_dir') or \
-            os.path.join(self._cfg_dir(), 'transfer_backup', 'rawconv')
+            os.path.join(cfgwork.dir(self._cfg_path()), 'transfer_backup', 'rawconv')
 
         def work():
             # 20.10: lines инициализируется ВСЕГДА — раньше при исключении
@@ -5334,7 +5536,7 @@ class App(ctk.CTk):
         self._repair_tables(self.e_tgt)
 
     def _cleanup_open_log(self):
-        p = os.path.join(self._cfg_dir(), 'logs')
+        p = os.path.join(cfgwork.dir(self._cfg_path()), 'logs')
         if os.path.isdir(p):
             fs = sorted([f for f in os.listdir(p) if f.startswith('cleanup-')])
             if fs:
