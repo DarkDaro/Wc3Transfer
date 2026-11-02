@@ -1046,6 +1046,9 @@ def main():
         # 22.10: переименование InitTrig_/gg_trg_ конфликтных — и в шапке
         if trig_sub is not None:
             hs2 = trig_sub(hs2)
+        # 02.11: сдвиг координат и в шапке
+        if shift_xy is not None:
+            hs2 = shift_coords_in_code(hs2, shift_xy[0], shift_xy[1], shift_stats)
         # 21.09: null-конверт и в шапке (code.j донора тоже ссылается на юнитов)
         if cfg['code'].get('null_broken_gguits', True) and map_units is not None:
             def _gg_null_h(m):
