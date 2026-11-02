@@ -871,6 +871,23 @@ def main():
         if dx or dy:
             shift_xy = (dx, dy)
             print('сдвиг координат кода: dx=%s dy=%s' % (dx, dy))
+    # 02.11 (powered transfer): монолит дедупируется НА ИСТОЧНИКЕ, до
+    # записи в приёмник — без отдельного прохода по дереву. Эталоны
+    # функций: шапка code.j донора + остальные .j донора (code-split
+    # и trigger-дерево) — они уже уходят в приёмник своим числом.
+    mono_others = []
+    if cfg['code'].get('include_monolith'):
+        if skip_header:
+            mono_others.append(header_src)
+        cs2 = os.path.join(src, 'code-split')
+        if os.path.isdir(cs2):
+            mono_others += [os.path.join(cs2, f) for f in sorted(os.listdir(cs2))
+                            if f.endswith('.j')]
+        for rp, ds, fs in os.walk(trig_src):
+            for f in fs:
+                if f.endswith('.j'):
+                    mono_others.append(os.path.join(rp, f))
+    _mono_src = os.path.join('map', 'war3map.j')
     for p in files:
         if skip_header and os.path.abspath(p) == os.path.abspath(header_src):
             continue
@@ -924,6 +941,16 @@ def main():
             # папка верхнего уровня trigger\). Монолит/code-split — в <entry>.
             dst = os.path.join(tgt, _dst(p))
             os.makedirs(os.path.dirname(dst), exist_ok=True)
+            # 02.11: монолит (map/war3map.j донора) — дедуп по донорским
+            # файлам ДО записи, дубли в приёмник не заводятся.
+            if os.path.relpath(p, src).replace(os.sep, '/') == _mono_src and mono_others:
+                tmp = os.path.join(os.environ.get('TEMP', ''), 'opencode',
+                                   'mono_dedup_inplace.j')
+                os.makedirs(os.path.dirname(tmp), exist_ok=True)
+                io.open(tmp, 'wb').write(s2.encode('utf-8'))
+                dedup_monolith_file(tmp, mono_others)
+                s2 = io.open(tmp, 'rb').read().decode('utf-8', errors='surrogateescape')
+                s2 = s2.replace('\r\n', '\n')
             io.open(dst, 'wb').write(s2.encode('utf-8'))
             written.append(os.path.relpath(dst, tgt).replace(os.sep, '/'))
             n += 1
