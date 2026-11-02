@@ -39,7 +39,6 @@
       "UI/Console",
       "UI/"
     ],
-    "check_missing_refs": true,
     "allow_override": true
   },
   "ui": {
@@ -50,7 +49,6 @@
   "code": {
     "enabled": true,
     "folders": "flat",
-    "trigger_dirs": [],
     "shift_coords": {
       "enabled": false,
       "dx": 0.0,
@@ -75,7 +73,6 @@
     "recount_z": false,
     "w3e": {
       "enabled": true,
-      "force": false,
       "water": true,
       "cliffs": true,
       "cliff_perimeter": false,
@@ -104,8 +101,6 @@
   "mapping": {
     "pkl": "transfer_mapping.pkl",
     "registry": "target_id_registry.json",
-    "case_conflict_check": true,
-    "duplicate_name_check": true,
     "mode": "smart",
     "prebuilt_dir": "G:\\w3x2lni_enUS_v2.7.2\\data\\ruRU-1.26.0\\prebuilt\\Custom"
   },
@@ -119,7 +114,7 @@
   "safety": {
     "backup_dir": "transfer_backup",
     "state_file": "transfer_state.json",
-    "dry_run_first": true,
+    "backup_keep_old": 20,
     "stop_on_error": true,
     "stage_timeout_min": 60.0
   },

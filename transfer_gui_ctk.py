@@ -141,6 +141,9 @@ DEFAULT_CFG = {
                # 22.10 (аудит): dry_run_first никем не читался (мёртвый
                # ключ), вынесен; stop_on_error читается GUI-галочкой
                'stop_on_error': True,
+               # 03.11 (аудит): лимит каталогов в backup/_old; лишние
+               # пакуются в zip (ничего не удаляется), 0 = без лимита
+               'backup_keep_old': 20,
                'stage_timeout_min': 15},
     'deps': {'roots': []},
     'code_cut': {'enabled': False, 'entries': [], 'output': 'cut_heroes.j', 'auto_expand': True},
@@ -2506,13 +2509,13 @@ class App(ctk.CTk):
             cfg['geometry']['types'] = _types_old
         else:
             cfg['geometry'].pop('types', None)
-        # 22.10: ландшафт (w3e); force в конфиге вручную (предохранитель)
+        # 22.10: ландшафт (w3e)
         if self.v_w3e.get():
-            # 26.10: категорийные галочки (вода/клифы/текстуры) — конфиг↔UI вместе;
-            # force сохраняется из конфига (предохранитель, правится вручную)
-            _w3e_old = self.cfg.get('geometry', {}).get('w3e', {})
-            _w3e = {'enabled': True,
-                    'force': bool(_w3e_old.get('force', False))}
+            # 26.10: категорийные галочки (вода/клифы/текстуры) — конфиг↔UI вместе.
+            # 03.11 (аудит): ключ w3e.force больше не пишется — движок его
+            # не читает (с 26.10 режим текстур — tile_mode), а GUI при
+            # каждом сохранении переписывал force в False
+            _w3e = {'enabled': True}
             _wm, _wc = self.v_w3e_water.get(), self.v_w3e_cliffs.get()
             _wt, _tm = self.v_w3e_tex.get(), self.v_w3e_tmode.get()
             if _tm != 'keep':
