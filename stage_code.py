@@ -206,7 +206,10 @@ def dedup_globals_tree(trig_tgt, protect_rels, stats,
     02.11 (GUI): dry=True — файлы не пишет, дубли (имя, [(rank, rel,
     тип)...]) складывает в collect, возвращает число имён-дублей.
     Не-dry с backup_dir: перед перезаписью каждого файла — копия
-    в backup_dir (относительный путь сохраняется)."""
+    в backup_dir (относительный путь сохраняется).
+    02.11: не-dry с collect — в collect кладутся только имена-дубли,
+    которые НЕ были вырезаны (то есть конфликты типов); это позволяет
+    GUI показать «остаток после фикса» без второго обхода дерева."""
     rels = {}
     for rp, ds, fs in os.walk(trig_tgt):
         for f in fs:
@@ -274,6 +277,12 @@ def dedup_globals_tree(trig_tgt, protect_rels, stats,
         io.open(p, 'wb').write(out.encode('utf-8', errors='surrogateescape'))
         stats['globals_dup'] = stats.get('globals_dup', 0) + len(idxs)
         n += len(idxs)
+    # 02.11: collect в недry-режиме — только оставшиеся дубли (конфликты
+    # типов), которые не были вырезаны. Этим заменяется второй dry-обход
+    # дерева в GUI при показе «остаток после фикса».
+    if collect is not None:
+        for nm in typ_warn:
+            collect.append((nm, decls[nm]))
     return n
 
 

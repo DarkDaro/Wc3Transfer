@@ -4162,7 +4162,7 @@ class App(ctk.CTk):
         import threading
         threading.Thread(target=work, daemon=True).start()
 
-    # 02.11: дедуп глобалов (п.0 TODO) — режим Обслуживания
+    # 02.11: дедуп глобалов — режим Обслуживания
 
     def _gdedup_window(self):
         """02.11: глобальный дедуп дублей глобалов ЛЮБОЙ lni-карты
@@ -4279,9 +4279,12 @@ class App(ctk.CTk):
             bdir = os.path.join(HERE, 'transfer_backup', 'manual',
                                 '%s_globals_dedup_%s' % (mapname, time.strftime('%Y-%m-%d')))
             st = {}
-            n = sc.dedup_globals_tree(td, {'code.j'}, st, backup_dir=bdir)
             col = []
-            sc.dedup_globals_tree(td, {'code.j'}, {}, dry=True, collect=col)
+            # 02.11: collect передаётся в недry-режим — функция сама
+            # собирает оставшиеся дубли (конфликты типов) после вырезки,
+            # второй обход дерева не нужен.
+            n = sc.dedup_globals_tree(td, {'code.j'}, st, backup_dir=bdir,
+                                      collect=col)
             _say('Вырезано %d объявлений.\nБэкап: %s\n\nОстаток после фикса:\n%s'
                  % (n, bdir, _fmt(col)))
 

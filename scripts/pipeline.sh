@@ -75,8 +75,12 @@ fi
 
 # ---------- 3. Следы незакрытых правок ----------
 bold "[3/4] Следы правок: TODO/FIXME/XXX и git-конфликты"
-# Исключения: CHANGELOG (история, там TODO уместны), сам pipeline.sh
-exclude_pattern='^\(CHANGELOG\.md\|scripts/pipeline\.sh\)$'
+# Исключения: CHANGELOG (история, там TODO уместны) и сам pipeline.sh
+# (в его комментариях упоминаются слова TODO/FIXME/XXX как описание проверок).
+# Паттерн с двоеточием на конце: git grep -n возвращает «файл:строка:текст»,
+# отсекаем по файлу до первого двоеточия.
+# Используем extended regex (grep -E): скобки и | без экранирования.
+exclude_pattern='^(CHANGELOG\.md|scripts/pipeline\.sh):'
 # git-конфликты ищем везде (в том числе в CHANGELOG — это всегда баг)
 conflict_files=$(git grep -lE '^(<<<<<<< |=======|>>>>>>> )' 2>/dev/null || true)
 if [ -n "$conflict_files" ]; then
@@ -94,7 +98,7 @@ todo_hits=$(git grep -nE '\b(TODO|FIXME|XXX)\b' 2>/dev/null \
 if [ -n "$todo_hits" ]; then
     yellow "  ⚠ TODO/FIXME/XXX (информация, не блокирует):"
     printf '%s\n' "$todo_hits" | sed 's/^/    /'
-    # TODO не блокирует, но фиксируем — хозяин решит
+    # TODO не блокирует, но фиксируем — автор проекта решит
 else
     green "  ✓ TODO/FIXME/XXX в коде/конфигах нет"
 fi
