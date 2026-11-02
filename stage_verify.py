@@ -676,6 +676,53 @@ def main():
             print('JASS: баланс ок (%d функций, if %d/%d)' % (len(_fnames), _ifd, _endif))
 
 
+    # 02.11: дубли глобалов между скриптом приёмника map/war3map.j и
+    # trigger-деревом. jasshelper собирает всё в один скрипт — имя,
+    # объявленное и там, и там, = 'multiply defined' при сборке.
+    # Дедуп stage_code (скрипт приёмника — первый владелец) вырезает
+    # такие из trigger-дерева; проверка ловит остаток. Конфликты типов
+    # дедуп не режет — они тоже попадут сюда для ручного разбора.
+    if _vc.get('globals', True) and os.path.exists(_jp):
+        _gdef = re.compile(
+            r'^\s*(?:constant\s+)?(\w+)\s+(?:array\s+)?(\w+)\s*(?:=.*)?(?://.*)?$')
+        _gmarker = re.compile(r'^(globals|endglobals)\b')
+
+        def _gnames(_p):
+            _out = {}
+            _in = False
+            try:
+                _ls = io.open(_p, 'rb').read().decode(
+                    'utf-8', errors='surrogateescape').replace('\r\n', '\n').split('\n')
+            except OSError:
+                return _out
+            for _l in _ls:
+                _s = _l.strip()
+                _m = _gmarker.match(_s.split('//', 1)[0].strip())
+                if _m:
+                    _in = (_m.group(1) == 'globals')
+                    continue
+                if _in:
+                    _m = _gdef.match(_l)
+                    if _m:
+                        _out[_m.group(2)] = _m.group(1)
+            return _out
+        _map_g = _gnames(_jp)
+        _trig_g = {}
+        for _r, _d, _fs in os.walk(os.path.join(tgt, 'trigger')):
+            for _f in _fs:
+                if _f.endswith('.j'):
+                    for _n, _t in _gnames(os.path.join(_r, _f)).items():
+                        _trig_g.setdefault(_n, _t)
+        _xg = sorted(n for n in _trig_g if n in _map_g)
+        if _xg:
+            print('ГЛОБАЛЫ: %d имён объявлены и в map/war3map.j, и в trigger/ '
+                  '(multiply defined при сборке): %s' % (
+                      len(_xg), ', '.join(_xg[:8]) + ('...' if len(_xg) > 8 else '')))
+            errs += 1
+        else:
+            print('ГЛОБАЛЫ: пересечений map/war3map.j и trigger/ нет (%d + %d имён)'
+                  % (len(_map_g), len(_trig_g)))
+
     # Аудит trigger-папок (27.10)
     if _vc.get('trig', True):
         _mani_p = os.path.join(here, 'deploy_manifest.json')

@@ -15,9 +15,27 @@ import deploy_manifest
 # где-то ещё в trigger приёмника, и globals-строки с именами, которые
 # уже объявлены в другой globals-секции. Монолит остаётся только с
 # уникальным для него кодом.
+# 02.11 (вечер): главный источник «глобалки всё равно дублируются» —
+# собственный скрипт приёмника map/war3map.j: он компилируется ВМЕСТЕ
+# с trigger-деревом, но деревом не является, и дедуп его не видел.
+# Имена донора, совпавшие с глобалами скрипта приёмника (родственные
+# карты — имена udg_/gg_ пересекаются массово), выживали до сборки
+# ('multiply defined'). Теперь скрипт приёмника — владелец рангом выше
+# code.j; сам файл не режется никогда. Заодно: хвостовые комментарии
+# в объявлениях и маркерах блока разбираются корректно, а имя,
+# объявленное в одном файле дважды, режется до одного объявления.
 FUNC_DEF = re.compile(r'^\s*function\s+([A-Za-z_]\w*)\s+takes\b')
 FUNC_END = re.compile(r'^\s*endfunction\b')
-GLOBAL_DEF = re.compile(r'^\s*(?:constant\s+)?(\w+)\s+(?:array\s+)?(\w+)\s*(?:=.*)?$')
+GLOBAL_DEF = re.compile(r'^\s*(?:constant\s+)?(\w+)\s+(?:array\s+)?(\w+)\s*(?:=.*)?(?://.*)?$')
+
+
+def _gmark(st):
+    """Маркер globals-блока с учётом хвостового комментария.
+    'globals // донор' и 'endglobals // x' — тоже маркеры, раньше
+    такой блок целиком пропускался парсером."""
+    if '//' in st:
+        st = st.split('//', 1)[0].strip()
+    return st if st in ('globals', 'endglobals') else None
 
 
 def _read_lines(path):
@@ -109,10 +127,11 @@ def _globals_names(text):
     in_g = False
     for l in lines:
         st = l.strip()
-        if st == 'globals':
+        mk = _gmark(st)
+        if not in_g and mk == 'globals':
             in_g = True
             continue
-        if in_g and st == 'endglobals':
+        if in_g and mk == 'endglobals':
             in_g = False
             continue
         if in_g:
@@ -130,10 +149,11 @@ def _strip_globals(lines, other_gvars):
         if i == 0:
             l = l.replace('\ufeff', '')
         st = l.strip()
-        if not in_g and st == 'globals':
+        mk = _gmark(st)
+        if not in_g and mk == 'globals':
             in_g = True
             continue
-        if in_g and st == 'endglobals':
+        if in_g and mk == 'endglobals':
             in_g = False
             continue
         if in_g:
@@ -207,9 +227,13 @@ def dedup_globals_tree(trig_tgt, protect_rels, stats,
     тип)...]) складывает в collect, возвращает число имён-дублей.
     Не-dry с backup_dir: перед перезаписью каждого файла — копия
     в backup_dir (относительный путь сохраняется).
-    02.11: не-dry с collect — в collect кладутся только имена-дубли,
-    которые НЕ были вырезаны (то есть конфликты типов); это позволяет
-    GUI показать «остаток после фикса» без второго обхода дерева."""
+    02.11 (вечер): собственный скрипт приёмника map/war3map.j (родитель
+    trigger/) — владелец рангом -1, выше code.j. Он компилируется вместе
+    с деревом, поэтому имя, объявленное в скрипте и в trigger-файле,
+    это дубль. Сам скрипт не режется никогда. Не-dry с collect — в
+    collect кладутся только имена-дубли, которые НЕ были вырезаны (то
+    есть конфликты типов); это позволяет GUI показать «остаток после
+    фикса» без второго обхода дерева."""
     rels = {}
     for rp, ds, fs in os.walk(trig_tgt):
         for f in fs:
@@ -218,20 +242,29 @@ def dedup_globals_tree(trig_tgt, protect_rels, stats,
                 rel = os.path.relpath(p, trig_tgt).replace(os.sep, '/')
                 owner = 0 if rel in protect_rels else 1
                 rels.setdefault((owner, rel), p)
-    # порядок защиты: code.j первым, потом алфавит
-    order = sorted(rels, key=lambda k: (k[0], k[1]))
-    decls = {}   # name -> (owner_rank, rel, type, line_idx_list по файлам)
+    # порядок защиты: скрипт приёмника, code.j, потом алфавит
+    seq = []
+    map_j = os.path.join(os.path.dirname(os.path.abspath(trig_tgt)),
+                         'map', 'war3map.j')
+    MAP_REL = 'map/war3map.j (скрипт приёмника)'
+    if os.path.exists(map_j):
+        seq.append((-1, MAP_REL, map_j))
+    seq += [(ow, rel, rels[(ow, rel)])
+            for ow, rel in sorted(rels, key=lambda k: (k[0], k[1]))]
+    never_cut = {MAP_REL}
+    decls = {}   # name -> [(rank, rel, type), ...] в порядке приоритета
     file_decls = {}   # rel -> {line_idx: name}
-    for rank, (ow, rel) in enumerate(order):
-        t, nl = _read_lines(rels[(ow, rel)])
+    for rank, rel, path in seq:
+        t, nl = _read_lines(path)
         in_g = False
         decls_f = {}
         for i, l in enumerate(nl):
             st = l.strip()
-            if not in_g and st == 'globals':
+            mk = _gmark(st)
+            if not in_g and mk == 'globals':
                 in_g = True
                 continue
-            if in_g and st == 'endglobals':
+            if in_g and mk == 'endglobals':
                 in_g = False
                 continue
             if in_g:
@@ -247,14 +280,21 @@ def dedup_globals_tree(trig_tgt, protect_rels, stats,
         if len(lst) < 2:
             continue
         types = {tp for _, _, tp in lst}
-        first = lst[0]
+        if len(types) > 1:
+            typ_warn.append(nm)
+            continue   # расхождение типа — не трогаем совсем
+        # живёт одно объявление: первое у первого владельца. У него же
+        # лишние копии режутся (имя может быть объявлено в файле дважды),
+        # у остальных владельцев — все объявления.
+        first_rel = lst[0][1]
         for rank, rel, tp in lst[1:]:
-            if types != {tp}:
-                if nm not in typ_warn:
-                    typ_warn.append(nm)
-                continue   # расхождение типа — не трогаем
-            cuts.setdefault(rel, set()).add(
-                next(i for i, n in file_decls[rel].items() if n == nm))
+            if rel in never_cut:
+                continue
+            idxs = sorted(i for i, n in file_decls[rel].items() if n == nm)
+            if rel == first_rel:
+                idxs = idxs[1:]
+            if idxs:
+                cuts.setdefault(rel, set()).update(idxs)
     if typ_warn:
         print('ВНИМАНИЕ: глобалы с разными типами у владельцев (не тронуты): %s ...'
               % ', '.join(typ_warn[:15]))
@@ -265,8 +305,9 @@ def dedup_globals_tree(trig_tgt, protect_rels, stats,
                     collect.append((nm, lst))
         return len([1 for nm, lst in decls.items() if len(lst) >= 2])
     n = 0
+    paths = {rel: path for _, rel, path in seq}
     for rel, idxs in cuts.items():
-        p = rels[(1, rel)]
+        p = paths[rel]
         if backup_dir:
             dst = os.path.join(backup_dir, rel.replace('/', os.sep))
             os.makedirs(os.path.dirname(dst) or backup_dir, exist_ok=True)
@@ -1199,11 +1240,11 @@ def main():
                 g_start = g_end = None
                 depth = 0
                 for i, l in enumerate(hlines := hs2.replace('\r\n', '\n').split('\n')):
-                    st = l.strip()
-                    if st == 'globals' and g_start is None:
+                    mk = _gmark(l.strip())
+                    if mk == 'globals' and g_start is None:
                         g_start = i
                         depth += 1
-                    elif st == 'endglobals' and g_start is not None:
+                    elif mk == 'endglobals' and g_start is not None:
                         g_end = i
                         break
                 if g_start is not None and g_end is not None:
@@ -1212,20 +1253,21 @@ def main():
                     # родной globals приёмника: первая globals...endglobals
                     t_start = t_end = None
                     for i, l in enumerate(th.replace('\r\n', '\n').split('\n')):
-                        st = l.strip()
-                        if st == 'globals' and t_start is None:
+                        mk = _gmark(l.strip())
+                        if mk == 'globals' and t_start is None:
                             t_start = i
-                        elif st == 'endglobals' and t_start is not None:
+                        elif mk == 'endglobals' and t_start is not None:
                             t_end = i
                             break
                     if t_start is not None and t_end is not None:
                         tl = th.replace('\r\n', '\n').split('\n')
                         # 21.09: имя globals-строки = [constant] TYPE (array)? NAME
                         # ('boolean array seen' -> seen, 'integer n = 0' -> n)
-                        GV = r'\s*(?:constant\s+)?(\w+)\s+(?:array\s+)?(\w+)\s*(?:=.*)?$'
-
+                        # 02.11 (вечер): GLOBAL_DEF — с хвостовым комментарием;
+                        # раньше 'integer x // init' не разбирался и строка
+                        # донора не попадала ни в have, ни в добавку.
                         def gname(line):
-                            mm = re.match(GV, line)
+                            mm = GLOBAL_DEF.match(line)
                             return mm.group(2) if mm else None
                         have = set()
                         for l in tl[t_start + 1:t_end]:
@@ -1304,13 +1346,19 @@ def main():
 
     # 01.11: дедуп монолита — из trigger/<entry>/war3map.j вырезаются
     # функции и globals-строки, которые уже определены в других .j
-    # дерева приёмника (шапка code.j, триггеры). Монолит остаётся только
-    # с уникальным кодом донора; переменные монолита, потерявшие все
-    # использования, безвредны.
+    # дерева приёмника (шапка code.j, триггеры). 02.11 (вечер): в others
+    # входит и собственный скрипт приёмника map/war3map.j — иначе глобалы
+    # и функции монолита, совпавшие со скриптом приёмника, доживали до
+    # сборки ('multiply defined'). Монолит остаётся только с уникальным
+    # для него кодом; переменные монолита, потерявшие все использования,
+    # безвредны.
     if cfg['code'].get('include_monolith') and not dry:
         mono = os.path.join(trig_tgt, entry_name, 'war3map.j')
         if os.path.exists(mono):
             others = []
+            _map_j = os.path.join(tgt, 'map', 'war3map.j')
+            if os.path.exists(_map_j):
+                others.append(_map_j)
             for _rp, _ds, _fs in os.walk(trig_tgt):
                 for _f in _fs:
                     if _f.endswith('.j'):
