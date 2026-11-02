@@ -117,10 +117,10 @@ def main():
         cand = _glob.glob(os.path.join(_srcdir, '*', 'data', '*', 'prebuilt', 'Custom'))
         if not cand:
             cand = _glob.glob(os.path.join(_srcdir, 'data', '*', 'prebuilt', 'Custom'))
-        if not cand:
-            # 22.09: fallback на установленный w3x2lni (реальный путь,
-            # старый был с двойной вложенностью и не существовал)
-            cand = _glob.glob(r'G:\w3x2lni_enUS_v2.7.2\data\*\prebuilt\Custom')
+        # 03.11 (аудит): зашитый fallback G:\w3x2lni... удалён — на любой
+        # другой машине путь не существует, а на этой дублировал
+        # mapping.prebuilt_dir. Не хватает автопоиска — путь задаётся
+        # явно в mapping.prebuilt_dir.
         PB = cand[0] if cand else ''
     pb = {}
     if os.path.isdir(PB):
@@ -128,6 +128,11 @@ def main():
             if f.endswith('.ini'):
                 s2 = io.open(os.path.join(PB, f), 'rb').read().decode('utf-8', errors='replace')
                 pb[f[:-4]] = set(re.findall(r'^\[([A-Za-z][A-Za-z0-9]{3})\]', s2, re.M))
+    else:
+        # 03.11 (аудит): раньше тишина — прогон выглядел проверенным,
+        # хотя стандартные _parent не сверялись вовсе (как в stage_mapping)
+        print('ВНИМАНИЕ: prebuilt не найден (%r) — сверка стандартных _parent '
+              'ограничена; задай mapping.prebuilt_dir' % PB)
 
     # 1+2: секции на месте + lowercase уникальность
     for t in cfg['tables']:
