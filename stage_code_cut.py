@@ -9,6 +9,7 @@
 # Выход: target/trigger/<deploy_to>/<имя>.j + code_cut_report.txt
 import io, os, sys, json, re, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work
 import deploy_manifest
 
 def parse_monolith2(s):
@@ -68,7 +69,7 @@ def main():
         print('code_cut.entries пуст — укажи init-функции героев')
         return
     src = cfg['source']
-    mp = json.load(io.open(os.path.join(here, cfg['mapping']['pkl'].replace('.pkl', '.json')), 'rb'))
+    mp = json.load(io.open(cfgwork.file(cfgp, cfg['mapping']['pkl'].replace('.pkl', '.json')), 'rb'))
     lit = {}
     for k, new in mp.items():
         t, old = k.split(':', 1)
@@ -199,7 +200,7 @@ def main():
 
         # авто-расширение deps: непокрытые литералы -> deps_result.json
         if cc.get('auto_expand') and uncovered:
-            deps_p2 = os.path.join(here, 'deps_result.json')
+            deps_p2 = cfgwork.file(cfgp, 'deps_result.json')
             deps = json.load(io.open(deps_p2, 'rb')) if os.path.exists(deps_p2) else {'objects': {}, 'assets': []}
             added = []
             for tok in sorted(uncovered):

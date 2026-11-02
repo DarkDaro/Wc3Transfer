@@ -15,6 +15,8 @@
 # эталоном, его код и поведение не меняются.
 import io, os, sys, json, re
 
+import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work
+
 
 def write_bytes_atomic(path, data):
     """25.10: запись таблицы через tmp и os.replace.
@@ -321,7 +323,7 @@ def main():
         return _secs[p]
 
     # маппинг
-    mp_json = os.path.join(here, cfg['mapping']['pkl'].replace('.pkl', '.json'))
+    mp_json = cfgwork.file(cfgp, cfg['mapping']['pkl'].replace('.pkl', '.json'))
     mp = json.load(io.open(mp_json, 'rb'))
     # ref_map для замен в полях: old -> new (только ability/buff/item/unit)
     ref_map = {}
@@ -344,14 +346,14 @@ def main():
 
     # 20.10: переименованные при импорте ассеты и поля replace_std
     renames = {}
-    deps_p = os.path.join(here, 'deps_result.json')
+    deps_p = cfgwork.file(cfgp, 'deps_result.json')
     if os.path.exists(deps_p):
         try:
             renames = json.load(io.open(deps_p, 'rb')).get('assets_renames') or {}
         except ValueError:
             renames = {}
     ren = AssetRenamer(renames)
-    std_p = os.path.join(here, 'replace_std.json')
+    std_p = cfgwork.file(cfgp, 'replace_std.json')
     std_all = {}
     if os.path.exists(std_p):
         try:
@@ -400,7 +402,8 @@ def main():
     # 24.10: приёмник в ключе — смена target сбрасывает пропуски
     _key_parts.append('tgt:' + tgt)
     _upd_key = hashlib.md5('|'.join(_key_parts).encode('utf-8')).hexdigest()
-    _key_p = os.path.join(here, 'tables_upd_key.json')
+    _key_p = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                          'tables_upd_key.json')  # справочник утилиты, не рабочий файл
     _prev_key = None
     if os.path.exists(_key_p):
         try:

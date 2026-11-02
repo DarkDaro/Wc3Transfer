@@ -5,6 +5,8 @@
 # Выход: отчёт (stdout) + deps_result.json
 import io, os, sys, json, re
 
+import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work
+
 def _prev_full_renames(outp):
     """23.10: carry-over assets_renames из прошлого deps_result.json."""
     try:
@@ -95,7 +97,7 @@ def main():
                 for f in files:
                     rel = os.path.relpath(os.path.join(root, f), res)
                     assets.append(rel.replace(os.sep, '\\'))
-        outp = os.path.join(os.path.dirname(os.path.abspath(cfgp)), 'deps_result.json')
+        outp = cfgwork.file(cfgp, 'deps_result.json')
         # 23.10: carry читается ДО открывания wb (io.open(wb) усекает
         # файл сразу, а json.dumps вычисляется при .write — иначе
         # helper читает уже пустой файл и замены путей теряются)
@@ -234,7 +236,7 @@ def main():
             print('  ', a)
 
     if not dry:
-        outp = os.path.join(os.path.dirname(os.path.abspath(cfgp)), 'deps_result.json')
+        outp = cfgwork.file(cfgp, 'deps_result.json')
         # 17.09: сохранить auto_added (добавленные code_cut) —
         # иначе пересчёт от roots их стирает
         prev_auto = {}

@@ -8,6 +8,8 @@
 # Dry-run: только отчёт, файлы не пишутся.
 import io, os, sys, json, struct, re, math
 
+import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work
+
 def parse_doo(d):
     """Записи doo + хвост. Хвост = 8 байт секции спец-декораций
     (Cliff/Terrain): int формат (0) + int количество. Если хвост потерять,
@@ -389,8 +391,7 @@ def w3e_applied_log(cfgp, action='read', params=None, sha=None):
     """26.10: журнал применённого переноса рельефа рядом с конфигом.
     action='read' -> dict или None; action='write' -> записать params+sha."""
     import json
-    log_path = os.path.join(os.path.dirname(os.path.abspath(cfgp)),
-                            'geometry_applied.json')
+    log_path = cfgwork.file(cfgp, 'geometry_applied.json')
     if action == 'read':
         if not os.path.exists(log_path):
             return None
@@ -692,7 +693,7 @@ def main():
             return
     dx, dy = offset
 
-    mp = json.load(io.open(os.path.join(here, cfg['mapping']['pkl'].replace('.pkl', '.json')), 'rb'))
+    mp = json.load(io.open(cfgwork.file(cfgp, cfg['mapping']['pkl'].replace('.pkl', '.json')), 'rb'))
     def map_id(kind, did):
         return mp.get(kind + ':' + did) or did
 

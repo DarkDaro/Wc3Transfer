@@ -6,6 +6,8 @@
 # и в prebuilt) -> замена на дефолтного родителя типа.
 import io, os, re, sys, json, time, shutil
 
+import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work
+
 TYPES = ['unit', 'ability', 'buff', 'item', 'upgrade', 'doodad', 'destructable']
 DEFAULT_PARENT = {
     'unit': 'hpea',        # пехотинец
@@ -215,14 +217,14 @@ if __name__ == '__main__':
     # с пайплайном): repair.log_dir / repair.backup_dir, иначе
     # logs/ и safety.backup_dir/repair у конфига.
     rcfg = cfg.get('repair', {})
-    backup_dir = rcfg.get('backup_dir') or os.path.join(here, cfg['safety']['backup_dir'], 'repair')
+    backup_dir = rcfg.get('backup_dir') or os.path.join(cfgwork.dir(sys.argv[1]), cfg['safety']['backup_dir'], 'repair')
     if do:
         os.makedirs(backup_dir, exist_ok=True)
     report, total = repair(tgt, None, backup_dir, do=do, cfgp=sys.argv[1])
     for l in report:
         print(l)
     if do:
-        ldir = rcfg.get('log_dir') or cfg.get('log_dir') or os.path.join(here, 'logs')
+        ldir = rcfg.get('log_dir') or cfg.get('log_dir') or os.path.join(cfgwork.dir(sys.argv[1]), 'logs')
         os.makedirs(ldir, exist_ok=True)
         lp = os.path.join(ldir, 'repair-%s.md' % time.strftime('%Y-%m-%d'))
         io.open(lp, 'ab').write(('\n'.join(report) + '\n\n').encode('utf-8'))

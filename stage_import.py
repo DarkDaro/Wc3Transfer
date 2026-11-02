@@ -11,6 +11,8 @@
 # Dry-run: только отчёт.
 import io, os, sys, json, hashlib, shutil, time, re
 
+import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work
+
 def md5(p):
     return hashlib.md5(io.open(p, 'rb').read()).hexdigest()
 
@@ -22,7 +24,7 @@ def main():
     src = cfg['source']
     tgt = cfg['target']
 
-    deps_p = os.path.join(here, 'deps_result.json')
+    deps_p = cfgwork.file(cfgp, 'deps_result.json')
     if not os.path.exists(deps_p):
         print('deps_result.json нет — импорт по списку ассетов невозможен')
         # 21.10: это не успешный no-op, иначе оркестратор запишет
@@ -33,12 +35,12 @@ def main():
     # Раньше откат восстанавливал только imp.ini, а скопированные
     # ассеты оставались в приёмнике навсегда. Открываем ДО раннего
     # выхода, чтобы пустой прогон тоже очищал прошлый список.
-    created_p = os.path.join(here, 'import_created.txt')
+    created_p = cfgwork.file(cfgp, 'import_created.txt')
     created_f = None
     if not dry:
         # 21.10: прошлый список не затираем молча — кладём копию в архив.
         if os.path.exists(created_p) and os.path.getsize(created_p):
-            adir = os.path.join(here, cfg.get('safety', {}).get(
+            adir = os.path.join(cfgwork.dir(cfgp), cfg.get('safety', {}).get(
                 'backup_dir', 'transfer_backup'))
             os.makedirs(adir, exist_ok=True)
             shutil.copy2(created_p, os.path.join(

@@ -14,6 +14,8 @@
 #      | --delete <delete.json>
 import io, os, re, sys, json, time, shutil, struct
 
+import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work
+
 TRIGGER_FLAGS = {'Disab', 'Disable', 'Closed', 'Close',
                  'Comment', 'Run', 'Отключён', 'Отключен',
                  'Закрыт', 'Комментарий'}
@@ -501,7 +503,7 @@ def main():
                 chunk = {k: res['dead_funcs'][k] for k in keys[k0:k0 + 1000]}
                 print('@@TRIG ' + json.dumps({'dead_funcs': chunk},
                                              ensure_ascii=False))
-        outp = os.path.join(here, 'triggers_scan.json')
+        outp = cfgwork.file(sys.argv[1], 'triggers_scan.json')
         wp(outp, json.dumps(res, ensure_ascii=False, indent=1))
         print('скан ->', outp)
         # краткая сводка
@@ -519,7 +521,7 @@ def main():
         # 21.10: пути чистки триггеров настраиваемые и рядом с конфигом
         # (консистентно с пайплайном): trigclean.log_dir / trigclean.backup_dir
         tcfg = cfg.get('trigclean', {})
-        broot = tcfg.get('backup_dir') or os.path.join(here, cfg['safety']['backup_dir'], 'triggers')
+        broot = tcfg.get('backup_dir') or os.path.join(cfgwork.dir(sys.argv[1]), cfg['safety']['backup_dir'], 'triggers')
         bdir = os.path.join(broot, stamp)
         if not DRY:
             os.makedirs(bdir, exist_ok=True)
@@ -713,7 +715,7 @@ def main():
         if not DRY:
             log.append('Бэкап: %s' % bdir)
         # 21.10: лог чистки тоже настраиваемый и рядом с конфигом
-        ldir = tcfg.get('log_dir') or cfg.get('log_dir') or os.path.join(here, 'logs')
+        ldir = tcfg.get('log_dir') or cfg.get('log_dir') or os.path.join(cfgwork.dir(sys.argv[1]), 'logs')
         os.makedirs(ldir, exist_ok=True)
         lp = os.path.join(ldir, 'triggers-%s%s.md'
                           % (time.strftime('%Y-%m-%d'), '-demo' if DRY else ''))

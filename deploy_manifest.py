@@ -12,8 +12,10 @@
 # }
 import io, os, json, hashlib, re
 
+import cfgwork  # 03.11: манифест деплоя — рабочий файл в <имя конфига>_work
+
 def manifest_path(cfgp):
-    return os.path.join(os.path.dirname(os.path.abspath(cfgp)), 'deploy_manifest.json')
+    return cfgwork.file(cfgp, 'deploy_manifest.json')
 
 def load_manifest(cfgp, expect_pair=None):
     """26.10: манифест действителен только для своей пары карт.

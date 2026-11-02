@@ -11,6 +11,8 @@
 # import РАНЬШЕ tables: renames конфликтов доступны tables сразу)
 import io, os, sys, json, hashlib, shutil, time, threading
 
+import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work, изоляция конфигов
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 # 17.09: конфиг можно указать аргументом (--config X.json) — несколько
 # источников сливаются в 1 приёмник ПОСЛЕДОВАТЕЛЬНЫМИ ПРОГОНАМИ,
@@ -120,13 +122,10 @@ def load_cfg():
         sys.exit(2)
     return json.load(io.open(CFG_PATH, 'rb'))
 
-def cfg_dir():
-    # 17.09: рабочие файлы (state/mapping/deps/backup) живут рядом
-    # с конфигом — разные конфиги не перекрываются
-    return os.path.dirname(os.path.abspath(CFG_PATH))
-
 def load_state(cfg):
-    p = os.path.join(cfg_dir(), cfg['safety']['state_file'])
+    # 03.11: рабочие файлы в <имя конфига>_work — разные конфиги
+    # одного каталога больше не делят state/mapping/deps/backup
+    p = cfgwork.file(CFG_PATH, cfg['safety']['state_file'])
     # 17.09: state привязан к паре карт — смена source/target
     # сбрасывает completed (иначе докатка пропускает этапы
     # от чужого переноса)
@@ -142,7 +141,7 @@ def save_state(cfg, st):
     # 17.09: пара карт пишется в state
     sig = cfg.get('source', '') + '->' + cfg.get('target', '')
     st['pair'] = sig
-    io.open(os.path.join(cfg_dir(), cfg['safety']['state_file']), 'wb').write(
+    io.open(cfgwork.file(CFG_PATH, cfg['safety']['state_file']), 'wb').write(
         json.dumps(st, indent=2, ensure_ascii=False).encode('utf-8'))
 
 _log_lock = threading.Lock()
@@ -156,7 +155,7 @@ def log(cfg, msg):
         if msg.startswith('@@'):
             print(msg)
             return
-        d = cfg.get('log_dir') or os.path.join(cfg_dir(), 'logs')
+        d = cfg.get('log_dir') or os.path.join(cfgwork.dir(CFG_PATH), 'logs')
         if d and os.path.isdir(d) is False:
             os.makedirs(d, exist_ok=True)
         line = '%s  %s' % (time.strftime('%Y-%m-%d %H:%M:%S'), msg)
@@ -175,11 +174,11 @@ def fhash(p):
 
 def snapshot(cfg, stage, files):
     """Бэкап файлов перед этапом."""
-    bdir = os.path.join(cfg_dir(), cfg['safety']['backup_dir'], stage)
+    bdir = os.path.join(cfgwork.dir(CFG_PATH), cfg['safety']['backup_dir'], stage)
     # 21.10: прошлый бэкап этапа не удаляем, а переносим в архив
     # (правило «ничего не удалять»); откат всегда берёт свежий bdir.
     if os.path.isdir(bdir):
-        adir = os.path.join(cfg_dir(), cfg['safety']['backup_dir'], '_old',
+        adir = os.path.join(cfgwork.dir(CFG_PATH), cfg['safety']['backup_dir'], '_old',
                             '%s_%d' % (stage, time.time_ns()))
         os.makedirs(adir, exist_ok=True)
         shutil.move(bdir, adir)
@@ -392,7 +391,7 @@ def main():
     # 29.10: --remap = легальная смена пары (он сам пересоздаёт registry+mapping
     # и пишет новую пару в mapping_pair.json) — защита его не стопит.
     if not args.remap and [s for s in stages if s in ('deps', 'mapping', 'tables', 'code', 'globals', 'code_cut')]:
-        _pp = os.path.join(cfg_dir(), 'mapping_pair.json')
+        _pp = cfgwork.file(CFG_PATH, 'mapping_pair.json')
         if os.path.exists(_pp):
             try:
                 _old = json.load(io.open(_pp, encoding='utf-8'))
@@ -425,7 +424,7 @@ def main():
         # этого свежий приёмник получал старые предупреждения (или молча
         # «наша» FOREIGN-защита от прошлого прогона)
         for aux in ('geometry_applied.json', 'deploy_manifest.json'):
-            aux_path = os.path.join(cfg_dir(), aux)
+            aux_path = cfgwork.file(CFG_PATH, aux)
             if os.path.exists(aux_path):
                 os.remove(aux_path)
                 print('сброшен:', aux)
@@ -439,7 +438,7 @@ def main():
         if not last:
             print('Нет успешных этапов для отката')
             return
-        bdir = os.path.join(cfg_dir(), cfg['safety']['backup_dir'], last)
+        bdir = os.path.join(cfgwork.dir(CFG_PATH), cfg['safety']['backup_dir'], last)
         if not os.path.isdir(bdir):
             print('Бэкап этапа', last, 'не найден')
             return
@@ -456,10 +455,10 @@ def main():
         # Ничего не удаляем: переносим их в архив отката, откуда можно
         # вернуть. Список пишет stage_import, бэкап import содержит imp.ini.
         moved = 0
-        arch = os.path.join(cfg_dir(), cfg['safety']['backup_dir'],
+        arch = os.path.join(cfgwork.dir(CFG_PATH), cfg['safety']['backup_dir'],
                             'rollback_import_%s_%d' % (
                                 time.strftime('%Y%m%d-%H%M%S'), time.time_ns()))
-        created_p = os.path.join(cfg_dir(), 'import_created.txt')
+        created_p = cfgwork.file(CFG_PATH, 'import_created.txt')
         if last == 'import' and os.path.exists(created_p):
             tgt_abs = os.path.abspath(cfg['target']) + os.sep
             for line in io.open(created_p, encoding='utf-8'):
@@ -498,11 +497,13 @@ def main():
         print('Профиль:', profile, '-> этапы:', ', '.join(stages))
         print('Движок таблиц:', engine, '(legacy = эталон, fast = эксперимент)')
         print('Таблицы:', ', '.join(cfg['tables']))
-        print('Пропуск таблиц:', ', '.join(cfg['skip_tables']))
-        print('Импорт:', 'вкл' if cfg['import']['enabled'] else 'выкл')
-        print('UI:', 'вкл (ОСТОРОЖНО)' if cfg['ui']['enabled'] else 'выкл')
-        print('Геометрия:', 'вкл' if cfg['geometry']['enabled'] else 'выкл')
-        print('Координаты кода:', cfg['code'].get('shift_coords', {}))
+        # 03.11 (аудит): --plan ронял KeyError на минимальном конфиге
+        # без необязательных ключей — диагностика должна работать всегда
+        print('Пропуск таблиц:', ', '.join(cfg.get('skip_tables', [])))
+        print('Импорт:', 'вкл' if cfg.get('import', {}).get('enabled') else 'выкл')
+        print('UI:', 'вкл (ОСТОРОЖНО)' if cfg.get('ui', {}).get('enabled') else 'выкл')
+        print('Геометрия:', 'вкл' if cfg.get('geometry', {}).get('enabled') else 'выкл')
+        print('Координаты кода:', cfg.get('code', {}).get('shift_coords', {}))
         return
 
     # 19.09: --remap — пересчёт реестра и маппинга под текущую пару карт.
@@ -658,7 +659,7 @@ def _deps_sig(cfg):
     # 17.09: сигнатура deps (содержимое, не count) для сравнения итераций
     # 20.10: рабочие файлы живут у конфига, а не у скрипта (мультиконфиг)
     import json
-    p = os.path.join(cfg_dir(), 'deps_result.json')
+    p = cfgwork.file(CFG_PATH, 'deps_result.json')
     if not os.path.exists(p):
         return ''
     d = json.load(io.open(p, 'rb'))

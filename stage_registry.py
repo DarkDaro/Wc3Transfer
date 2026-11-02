@@ -3,6 +3,8 @@
 # Использование: python stage_registry.py <config.json> [--dry-run]
 import io, os, sys, json, re
 
+import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work
+
 def parse_ini_sections(path):
     """Секции ini: {ID: body}"""
     out = {}
@@ -111,8 +113,7 @@ def main():
     # 19.09: реестр пишем и в dry-run — это рабочий файл утилиты
     # (не приёмник). Без записи в dry-run маппинг считался по СТАРОМУ
     # реестру от чужой пары карт -> коллизии ID при реальном прогоне.
-    out = os.path.join(HERE := os.path.dirname(os.path.abspath(cfgp)),
-                       cfg['mapping']['registry'])
+    out = cfgwork.file(cfgp, cfg['mapping']['registry'])
     io.open(out, 'wb').write(json.dumps({
         'tables': registry,
         'name_duplicates': dups,

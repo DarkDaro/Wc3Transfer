@@ -6,6 +6,8 @@
 # 5. Баланс скобок в .j приёмника (только перенесённые файлы)
 import io, os, sys, json, re, hashlib
 
+import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work
+
 def parse_sections(path):
     # с поддержкой [=[ ]=] блоков (текст внутри — не секции)
     out = set()
@@ -70,7 +72,7 @@ def main():
     # mapping.json может отсутствовать, проверки 1 и 3
     # (по маппингу) пропускаются, остальное работает.
     mp = {}
-    mp_p = os.path.join(here, cfg['mapping']['pkl'].replace('.pkl', '.json'))
+    mp_p = cfgwork.file(cfgp, cfg['mapping']['pkl'].replace('.pkl', '.json'))
     # 25.10 (T9a): раньше отсутствие маппинга молча превращало проверку
     # в «только приёмник», и этап рапортовал успех, хотя перенесённые
     # секции и ссылки не проверялись. Теперь без явного --no-map это
@@ -87,7 +89,7 @@ def main():
     else:
         mp = json.load(io.open(mp_p, 'rb'))
     # 28.10: грабли маппинга — предупреждение, если маппинг от другой пары
-    _pp = os.path.join(here, 'mapping_pair.json')
+    _pp = cfgwork.file(cfgp, 'mapping_pair.json')
     if os.path.exists(_pp):
         try:
             _old = json.load(io.open(_pp, encoding='utf-8'))
@@ -199,7 +201,7 @@ def main():
     # пропуск импорта); (б) проверять ТОЛЬКО ассеты, на которые
     # реально ссылаются таблицы приёмника (deps тащит и от
     # неперенесённых таблиц — doodad/destructable — ложные «нет ассета»)
-    deps_p = os.path.join(here, 'deps_result.json')
+    deps_p = cfgwork.file(cfgp, 'deps_result.json')
     if os.path.exists(deps_p):
         deps = json.load(io.open(deps_p, 'rb'))
         excl = [e.lower().replace('\\', '/') for e in cfg.get('import', {}).get('exclude_paths', [])]
@@ -785,7 +787,7 @@ def main():
 
     # Аудит trigger-папок (27.10)
     if _vc.get('trig', True):
-        _mani_p = os.path.join(here, 'deploy_manifest.json')
+        _mani_p = cfgwork.file(cfgp, 'deploy_manifest.json')
         if os.path.exists(_mani_p):
             _mani = json.load(io.open(_mani_p, encoding='utf-8'))
             _mf = _mani.get('files', {})

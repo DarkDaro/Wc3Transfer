@@ -8,6 +8,8 @@
 # Выход: transfer_mapping.json + .pkl + mapping_report.txt (решения по объектам)
 import io, os, sys, json, re, pickle, shutil, time
 
+import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work
+
 def parse_sections(path):
     out = {}
     if not os.path.exists(path):
@@ -74,13 +76,13 @@ def main():
     else:
         print('ВНИМАНИЕ: prebuilt не найден:', PB, '— классификация стандарт/кастом ограничена')
 
-    deps_p = os.path.join(here, 'deps_result.json')
+    deps_p = cfgwork.file(cfgp, 'deps_result.json')
     wanted = None
     if os.path.exists(deps_p):
         deps = json.load(io.open(deps_p, 'rb'))
         wanted = {t: set(ids) for t, ids in deps['objects'].items()}
 
-    reg_p = os.path.join(here, cfg['mapping']['registry'])
+    reg_p = cfgwork.file(cfgp, cfg['mapping']['registry'])
     # 03.11 (аудит): на свежей паре карт registry не запускался — был
     # FileNotFoundError с трейсбеком
     if not os.path.exists(reg_p):
@@ -105,7 +107,7 @@ def main():
     # донора/приёмника подхватывались старые назначения — объекты
     # получали ID от прошлой карты. --remap теперь ещё и --fresh.
     fresh = '--fresh' in sys.argv
-    pair_p = os.path.join(here, 'mapping_pair.json')
+    pair_p = cfgwork.file(cfgp, 'mapping_pair.json')
     pair_now = [os.path.normcase(os.path.abspath(src)),
                 os.path.normcase(os.path.abspath(cfg['target']))]
     pair_old = None
@@ -115,7 +117,7 @@ def main():
         except ValueError:
             pair_old = None
     same_pair = pair_old is None or pair_old == pair_now
-    prev_p = os.path.join(here, cfg['mapping']['pkl'].replace('.pkl', '.json'))
+    prev_p = cfgwork.file(cfgp, cfg['mapping']['pkl'].replace('.pkl', '.json'))
     prev = {}
     if os.path.exists(prev_p) and same_pair and not fresh:
         prev = json.load(io.open(prev_p, 'rb'))
@@ -184,32 +186,32 @@ def main():
     # сохранить (17.09: пишем и в dry-run — маппинг это рабочая
     # папка утилиты, не приёмник; без записи tables в dry-run
     # берёт СТАРЫЙ маппинг и показывает мусор)
-    mp_json = os.path.join(here, cfg['mapping']['pkl'].replace('.pkl', '.json'))
+    mp_json = cfgwork.file(cfgp, cfg['mapping']['pkl'].replace('.pkl', '.json'))
     # 21.10: при смене пары/--remap старые рабочие файлы не затираем
     # молча — складываем в архив рядом с бэкапами.
     if fresh or (pair_old is not None and not same_pair):
-        adir = os.path.join(here, cfg.get('safety', {}).get(
+        adir = os.path.join(cfgwork.dir(cfgp), cfg.get('safety', {}).get(
                             'backup_dir', 'transfer_backup'),
                             'mapping_%s_%d' % (
                                 time.strftime('%Y%m%d-%H%M%S'), time.time_ns()))
         os.makedirs(adir, exist_ok=True)
-        for p in (mp_json, os.path.join(here, cfg['mapping']['pkl']),
-                  os.path.join(here, 'replace_std.json')):
+        for p in (mp_json, cfgwork.file(cfgp, cfg['mapping']['pkl']),
+                  cfgwork.file(cfgp, 'replace_std.json')):
             if os.path.exists(p):
                 shutil.copy2(p, os.path.join(adir, os.path.basename(p)))
         print('старый маппинг сохранён в архив:', adir)
     io.open(mp_json, 'wb').write(json.dumps(
         {'%s:%s' % k: v for k, v in mapping.items()},
         indent=1, ensure_ascii=False).encode('utf-8'))
-    with open(os.path.join(here, cfg['mapping']['pkl']), 'wb') as pf:
+    with open(cfgwork.file(cfgp, cfg['mapping']['pkl']), 'wb') as pf:
         pickle.dump({'table': dict(mapping)}, pf)
     # 21.10: replace_std перезаписываем ВСЕГДА (пустой тоже), иначе
     # после смены донора применялись поля прошлой карты.
-    io.open(os.path.join(here, 'replace_std.json'), 'wb').write(json.dumps(
+    io.open(cfgwork.file(cfgp, 'replace_std.json'), 'wb').write(json.dumps(
         {'%s:%s' % k: v for k, v in replace_std.items()},
         indent=1, ensure_ascii=False).encode('utf-8'))
     io.open(pair_p, 'wb').write(json.dumps(pair_now, ensure_ascii=False).encode('utf-8'))
-    io.open(os.path.join(here, 'mapping_report.txt'), 'wb').write(
+    io.open(cfgwork.file(cfgp, 'mapping_report.txt'), 'wb').write(
         chr(10).join(report).encode('utf-8'))
     print('маппинг: %d записей, replace_std: %d, отчёт: mapping_report.txt' % (len(mapping), len(replace_std)))
 

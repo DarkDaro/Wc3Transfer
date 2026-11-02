@@ -3,18 +3,20 @@
 # Генерирует mdlog/transfer/transfer-manifest-<дата>.md
 import io, os, sys, json, time
 
+import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work
+
 def main():
     cfgp = sys.argv[1]
     cfg = json.load(io.open(cfgp, 'rb'))
     here = os.path.dirname(os.path.abspath(cfgp))
-    log_dir = cfg.get('log_dir') or os.path.join(here, 'logs')
+    log_dir = cfg.get('log_dir') or os.path.join(cfgwork.dir(cfgp), 'logs')
     os.makedirs(log_dir, exist_ok=True)
 
-    mp_p = os.path.join(here, cfg['mapping']['pkl'].replace('.pkl', '.json'))
+    mp_p = cfgwork.file(cfgp, cfg['mapping']['pkl'].replace('.pkl', '.json'))
     mp = json.load(io.open(mp_p, 'rb')) if os.path.exists(mp_p) else {}
-    deps_p = os.path.join(here, 'deps_result.json')
+    deps_p = cfgwork.file(cfgp, 'deps_result.json')
     deps = json.load(io.open(deps_p, 'rb')) if os.path.exists(deps_p) else {}
-    st_p = os.path.join(here, cfg['safety']['state_file'])
+    st_p = cfgwork.file(cfgp, cfg['safety']['state_file'])
     st = json.load(io.open(st_p, 'rb')) if os.path.exists(st_p) else {}
 
     conflicts = sum(1 for k, v in mp.items() if k.split(':', 1)[1] != v)

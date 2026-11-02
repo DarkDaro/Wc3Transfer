@@ -6,6 +6,8 @@
 # Бэкап: backup/cleanup/<дата>/ перед удалением.
 import io, os, re, sys, json, time, struct
 
+import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work
+
 TYPES = ['unit', 'ability', 'buff', 'item', 'upgrade', 'doodad', 'destructable']
 PREFIX = {
     'unit': 'ehnou',
@@ -449,12 +451,12 @@ if __name__ == '__main__':
         manual = cfg.get('cleanup', {}).get('manual_ids', {})
         # 19.09: защитный список из внешнего файла рядом с конфигом
         protect = {}
-        pp = os.path.join(here, 'cleanup_protect.json')
+        pp = cfgwork.file(ap[1], 'cleanup_protect.json')
         if os.path.exists(pp):
             protect = json.load(io.open(pp, 'rb'))
             print('защитный список:', {k: len(v) for k, v in protect.items()})
         res = scan(tgt, patterns, manual, protect, cfgp=ap[1])
-        out = os.path.join(here, 'cleanup_scan.json')
+        out = cfgwork.file(ap[1], 'cleanup_scan.json')
         io.open(out, 'wb').write(json.dumps(res, indent=2, ensure_ascii=False).encode('utf-8'))
         print('скан ->', out)
         for k in ['suffix', 'badcode']:
@@ -462,14 +464,14 @@ if __name__ == '__main__':
             print(k, n)
         print('unused:', sum(len(v) for v in res['unused'].values()), '+ волн:', len(res['waves']) - 1 if res['waves'] else 0)
     elif '--delete' in ap:
-        dp = os.path.join(here, 'cleanup_delete.json')
+        dp = cfgwork.file(ap[1], 'cleanup_delete.json')
         dl = json.load(io.open(dp, 'rb'))
         # 21.10: пути чистки настраиваемые и рядом с конфигом (консистентно
         # с пайплайном переноса): cleanup.log_dir / cleanup.backup_dir,
         # иначе logs/ и safety.backup_dir/cleanup у конфига.
         ccfg = cfg.get('cleanup', {})
-        ldir = ccfg.get('log_dir') or cfg.get('log_dir') or os.path.join(here, 'logs')
-        broot = ccfg.get('backup_dir') or os.path.join(here, cfg['safety']['backup_dir'], 'cleanup')
+        ldir = ccfg.get('log_dir') or cfg.get('log_dir') or os.path.join(cfgwork.dir(ap[1]), 'logs')
+        broot = ccfg.get('backup_dir') or os.path.join(cfgwork.dir(ap[1]), cfg['safety']['backup_dir'], 'cleanup')
         lines = delete(tgt, dl, ldir, broot)
         for l in lines:
             print(l)

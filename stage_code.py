@@ -6,6 +6,7 @@
 # B-замены требуют подтверждения (выводятся в отчёт, заменяются только с --allow-b).
 import io, os, sys, json, re
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work
 import deploy_manifest
 
 # 01.11: дедуп монолита (map/war3map.j донора, перенесённого в trigger).
@@ -383,7 +384,7 @@ def main():
     src = cfg['source']
     tgt = cfg['target']
 
-    mp = json.load(io.open(os.path.join(here, cfg['mapping']['pkl'].replace('.pkl', '.json')), 'rb'))
+    mp = json.load(io.open(cfgwork.file(cfgp, cfg['mapping']['pkl'].replace('.pkl', '.json')), 'rb'))
     # литералы: old != new. 21.10: один и тот же равкод в разных типах
     # может получить разные ID — такую замену не угадываем, пропускаем.
     lit = {}
@@ -555,7 +556,7 @@ def main():
     # строках слэши удвоены — покрываем обе формы, замена возвращает
     # удвоенные тоже. Файл не существует у донора — не заменяем.
     path_sub = None
-    deps_p2 = os.path.join(here, 'deps_result.json')
+    deps_p2 = cfgwork.file(cfgp, 'deps_result.json')
     if os.path.exists(deps_p2):
         try:
             _ren = json.load(io.open(deps_p2, 'rb')).get('assets_renames') or {}

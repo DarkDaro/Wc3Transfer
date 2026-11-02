@@ -5,6 +5,8 @@
 # Выход: <target>/trigger/<deploy_to>/90-TestSpawn.j
 import io, os, sys, json, re
 
+import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work
+
 def main():
     cfgp = sys.argv[1]
     dry = '--dry-run' in sys.argv
@@ -16,12 +18,12 @@ def main():
         return
     src = cfg['source']
     tgt = cfg['target']
-    mp = json.load(io.open(os.path.join(here, cfg['mapping']['pkl'].replace('.pkl', '.json')), 'rb'))
+    mp = json.load(io.open(cfgwork.file(cfgp, cfg['mapping']['pkl'].replace('.pkl', '.json')), 'rb'))
 
     # герои: из конфига или все unit из deps
     heroes = ts.get('heroes', [])
     if not heroes:
-        deps_p = os.path.join(here, 'deps_result.json')
+        deps_p = cfgwork.file(cfgp, 'deps_result.json')
         if os.path.exists(deps_p):
             deps = json.load(io.open(deps_p, 'rb'))
             heroes = deps['objects'].get('unit', [])
@@ -50,7 +52,7 @@ def main():
 
     # предметы (кастомные из deps, кроме prebuilt)
     items = []
-    deps_p = os.path.join(here, 'deps_result.json')
+    deps_p = cfgwork.file(cfgp, 'deps_result.json')
     if ts.get('items', True) and os.path.exists(deps_p):
         deps = json.load(io.open(deps_p, 'rb'))
         for old in deps['objects'].get('item', []):
