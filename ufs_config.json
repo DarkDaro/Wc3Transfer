@@ -52,8 +52,7 @@
     "shift_coords": {
       "enabled": false,
       "dx": 0.0,
-      "dy": 0.0,
-      "ufs_range": 4000.0
+      "dy": 0.0
     },
     "deploy_to": "UFS",
     "include_monolith": true,

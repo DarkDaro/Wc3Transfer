@@ -17,7 +17,9 @@
   причина падения теперь видна целиком.
 - **Мёртвые ключи конфига убраны**: import.check_missing_refs,
   mapping.case_conflict_check, mapping.duplicate_name_check,
-  safety.dry_run_first, code.trigger_dirs, geometry.w3e.force — удалены
+  safety.dry_run_first, code.trigger_dirs, geometry.w3e.force (и
+  доп. находка того же вечера — code.shift_coords.ufs_range: движок
+  читает только enabled/dx/dy, GUI ключ и так выбрасывал) — удалены
   из transfer_config.json / transfer_config2.json / ufs_config.json;
   GUI больше не пишет w3e.force (переписывал в False при каждом
   сохранении); оркестратор при старте предупреждает о таких ключах,

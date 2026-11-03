@@ -759,6 +759,9 @@ _DEAD_KEYS = (
     ('safety', 'dry_run_first'),
     ('code', 'trigger_dirs'),
     ('geometry.w3e', 'force'),
+    # 03.11 (доп.): shift_coords читается (enabled/dx/dy), а ufs_range —
+    # нет; GUI при сохранении его и так выбрасывает
+    ('code.shift_coords', 'ufs_range'),
 )
 
 def warn_dead_keys(cfg):
