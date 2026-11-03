@@ -116,11 +116,41 @@ def tables_engine(cfg):
 def load_cfg():
     # 18.09: читаем файл один раз (было двойное чтение)
     # 20.10: дружелюбное сообщение вместо трейсбека на свежем клоне
+    # 03.11 (аудит): битый JSON и нехватка обязательных ключей — внятная
+    # ошибка вместо трейсбека в середине прогона
     if not os.path.exists(CFG_PATH):
         print('ОШИБКА: конфиг не найден: %s' % CFG_PATH)
         print('Запусти GUI (Утилита переноса.bat) — он создаст конфиг по умолчанию.')
         sys.exit(2)
-    return json.load(io.open(CFG_PATH, 'rb'))
+    try:
+        cfg = json.load(io.open(CFG_PATH, 'rb'))
+    except json.JSONDecodeError as e:
+        print('ОШИБКА: конфиг не читается (битый JSON): %s' % CFG_PATH)
+        print('  строка %d, столбец %d: %s' % (e.lineno, e.colno, e.msg))
+        print('  GUI при сохранении запишет корректный файл (битый уйдёт в .bak),')
+        print('  либо поправь JSON руками / восстанови из резервной копии.')
+        sys.exit(2)
+    _need = []
+    for k in ('source', 'target', 'tables'):
+        if k not in cfg:
+            _need.append(k)
+    _sf = cfg.get('safety')
+    if not isinstance(_sf, dict):
+        _need.append('safety (секция целиком)')
+    else:
+        _need += ['safety.' + k for k in ('backup_dir', 'state_file', 'stop_on_error')
+                  if k not in _sf]
+    _mp = cfg.get('mapping')
+    if not isinstance(_mp, dict):
+        _need.append('mapping (секция целиком)')
+    else:
+        _need += ['mapping.' + k for k in ('pkl', 'registry') if k not in _mp]
+    if _need:
+        print('ОШИБКА: в конфиге нет обязательных ключей: %s' % ', '.join(_need))
+        print('  конфиг: %s' % CFG_PATH)
+        print('  Заполни вручную или запусти GUI — он запишет полный каркас.')
+        sys.exit(2)
+    return cfg
 
 def load_state(cfg):
     # 03.11: рабочие файлы в <имя конфига>_work — разные конфиги
@@ -282,6 +312,26 @@ def target_files(cfg, stage):
         return out
     return []
 
+def _rotate_stage_logs(cfg, d):
+    """03.11 (аудит): stage-логи копятся по файлу на каждый этап каждого
+    прогона. Ротация удалением самых старых (информация о прогоне
+    остаётся в transfer.log, полный вывод последних N этапов — в logs/).
+    Лимит — safety.stage_log_keep (по умолчанию 30; 0 = без лимита)."""
+    try:
+        keep = int(cfg.get('safety', {}).get('stage_log_keep', 30))
+    except (TypeError, ValueError):
+        keep = 30
+    if keep <= 0 or not os.path.isdir(d):
+        return
+    logs = [f for f in os.listdir(d)
+            if f.startswith('stage_') and f.endswith('.log')]
+    # по времени изменения: имена группируются по этапу, а не по хронологии
+    for f in sorted(logs, key=lambda f: os.path.getmtime(os.path.join(d, f)))[:-keep]:
+        try:
+            os.remove(os.path.join(d, f))
+        except OSError:
+            pass
+
 def run_stage(cfg, stage, dry):
     """Запуск этапа. Скрипты этапов лежат рядом и читают конфиг сами (v2).
     В v1 оркестратор вызывает существующие скрипты-этапы по имени."""
@@ -389,6 +439,8 @@ def run_stage(cfg, stage, dry):
             sf = os.path.join(d, 'stage_%s_%s.log'
                               % (stage, time.strftime('%Y%m%d-%H%M%S')))
             io.open(sf, 'wb').write(out.encode('utf-8', errors='replace'))
+            # 03.11: ротация старых stage-логов — не безлимитно
+            _rotate_stage_logs(cfg, d)
             log(cfg, '  полный вывод этапа: %s' % os.path.basename(sf))
         except OSError as e:
             log(cfg, '  полный вывод этапа не сохранён: %s' % e)
