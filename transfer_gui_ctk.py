@@ -5315,6 +5315,25 @@ class App(ctk.CTk):
         e_dep.insert(0, 'IMP')
         Tooltip(e_dep, 'Имя папки в trigger/ приёмника, куда влить\nфайлы донора (как deploy_to в этапе code).')
 
+        # 04.11: импорт отключёнными — флаг Disab под каждой записью
+        # каталога (конф↔UI: значение сразу в import_trig.disabled)
+        v_disab = tk.BooleanVar(
+            value=bool(self.cfg.get('import_trig', {}).get('disabled', False)))
+
+        def _disab_save(_v=None):
+            self.cfg.setdefault('import_trig', {})['disabled'] = bool(v_disab.get())
+            self._save_cfg()
+        cb_disab = ctk.CTkCheckBox(
+            ti, text='Импортировать отключёнными (Disab)',
+            variable=v_disab, font=FONT_SMALL, command=_disab_save,
+            checkbox_width=18, checkbox_height=18)
+        cb_disab.pack(anchor='w', pady=(6, 0))
+        Tooltip(cb_disab, 'Под каждой записью каталога пишется флаг Disab\n'
+                          '(та же разметка, что у отключённых триггеров донора):\n'
+                          'редактор НЕ запускает их на старте карты. Удобно\n'
+                          'для чужого/проверочного кода — включать по одному\n'
+                          'в редакторе, по мере проверки. Пусто = триггеры включены.')
+
         out = ctk.CTkTextbox(win, font=FONT_MONO, height=200)
         out.pack(fill='both', expand=True, padx=8, pady=6)
         out.insert('1.0',
@@ -5327,6 +5346,8 @@ class App(ctk.CTk):
             '     и как они лягут в приёмник, без записи.\n'
             '  2. Импорт — кнопка «Импортировать» копирует .j в\n'
             '     trigger/<деплой>/ и записывает секцию catalog.lml.\n'
+            '     Галочка «Отключёнными (Disab)» пишет под каждой\n'
+            '     записью флаг Disab — редактор не запустит их на старте.\n'
             '     После копирования вызывается дедуп глобалов.\n'
             '  3. Равкоды НЕ заменяются по маппингу (в разборных\n'
             '     монолитах ссылок на объекты донора нет). Если в .j\n'
@@ -5351,6 +5372,8 @@ class App(ctk.CTk):
                             % (e_tgt.get().strip(),), kind='err')
                 return
             dep = e_dep.get().strip() or 'IMP'
+            _dis = bool(v_disab.get())
+            _disab_save()   # 04.11: галочка в конфиг и до запуска (не только по клику)
             out.configure(state='normal')
             out.delete('1.0', 'end')
             out.configure(state='disabled')
@@ -5359,6 +5382,7 @@ class App(ctk.CTk):
             _log_line('источник: %s' % src)
             _log_line('приёмник: %s' % tgt)
             _log_line('деплой:   %s' % dep)
+            _log_line('отключёнными (Disab): %s' % ('да' if _dis else 'нет'))
             _log_line('')
 
             def work():
@@ -5366,6 +5390,7 @@ class App(ctk.CTk):
                     import stage_import_trig as sit
                     n, stems = sit.copy_trigger_set(
                         src, tgt, dep, dry=dry, dedup=True,
+                        disabled=_dis,
                         log=lambda m: self.after(0, _log_line, m))
                     # 03.11: %d раньше был только в ветке записи — тост
                     # проверки показывал сырой «%d файлов»
