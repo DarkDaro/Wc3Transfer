@@ -52,7 +52,7 @@
     "enabled": true,
     "folders": "folders_rename",
     "shift_coords": {
-      "enabled": false,
+      "enabled": true,
       "dx": 0.0,
       "dy": 0.0
     },
@@ -69,7 +69,7 @@
     "enabled": true,
     "offset": [
       -18944.0,
-      8192.0
+      7424.0
     ],
     "recount_z": true,
     "w3e": {
@@ -86,7 +86,10 @@
         "Zvin": "Avin"
       }
     },
-    "auto_offset": false
+    "auto_offset": false,
+    "regions": {
+      "prefix": "SG"
+    }
   },
   "testspawn": {
     "enabled": true,
