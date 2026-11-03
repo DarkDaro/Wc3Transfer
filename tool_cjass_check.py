@@ -11,9 +11,14 @@
 
   1. находит маркеры диалекта в map/war3map.j и trigger/**/*.j;
   2. классифицирует файлы: диалект (CJass/Zinc) или чистый JASS;
-  3. для всех файлов проверяет баланс блоков с учётом {}: function/
-     endfunction, if...then/endif, loop/endloop и парные {};
-  4. печатает вердикт: каскад классического чекера на диалекте — шум.
+  3. для всех файлов проверяет баланс блоков с учётом {} И конструкций
+     VJass (jasshelper): library/endlibrary, scope/endscope,
+     struct/endstruct, module/endmodule, interface/endinterface,
+     method/endmethod, static if ... then/endif, //! textmacro ...
+     //! endtextmacro, модификаторы private/public/readonly/override;
+  4. печатает вердикт: каскад классического чекера на диалекте — шум;
+     ПЕРВАЯ блок-ошибка файла — вероятная причина падения парсера
+     редактора (дальше по файлу — каскад).
 
 Баланс понимает смешанный стиль: сигнатура `function F takes...` с телом
 в {} (endfunction не требуется), `void F() {`, `} else {`, однострочные
@@ -40,6 +45,32 @@ MARK_WHILEB = re.compile(r'\bwhile\s*\(.*\)\s*\{')
 MARK_COPS = re.compile(r'\+\+|--|\+=|-=|\*=|/=|%=')
 DIALECT_KEYS = ('#-директивы', 'C-сигнатуры', 'for()', 'while(){',
                 'C-операторы')
+
+# 04.11: VJass (jasshelper) — модификаторы доступа перед ключевым словом
+VJ_MODS = ('private', 'public', 'static', 'readonly', 'override')
+VJ_OPEN = ('library', 'scope', 'struct', 'module', 'interface', 'method')
+VJ_CLOSE = {
+    'endlibrary': 'library', 'endscope': 'scope', 'endstruct': 'struct',
+    'endmodule': 'module', 'endinterface': 'interface',
+    'endmethod': 'method',
+}
+# 04.11: //! textmacro NAME [takes ...] — блочная директива препроцессора
+TM_OPEN = re.compile(r'^\s*//!\s*textmacro\b')
+TM_CLOSE = re.compile(r'^\s*//!\s*endtextmacro\b')
+# static if ... then — блочный if VJass (закрывается endif) — покрывается
+# _strip_mods ('static' срезается, остаётся 'if ... then')
+
+
+def _strip_mods(st):
+    """04.11: срезать VJass-модификаторы доступа перед ключевым словом
+    (private function / static method / readonly struct...). Нужно,
+    иначе w0 = 'private' и блок-парсер не видит открытие function/method."""
+    while True:
+        m = re.match(r'^(\w+)\s+(\S.*)$', st)
+        if m and m.group(1) in VJ_MODS and m.group(1) != 'if':
+            st = m.group(2)
+        else:
+            return st
 
 
 def _code_part(line):
@@ -79,27 +110,47 @@ def _read(path):
 
 
 def analyze_text(text, rel):
-    """Анализ одного файла: маркеры диалекта + баланс блоков с учётом {}."""
+    """Анализ одного файла: маркеры диалекта + баланс блоков с учётом {}
+    и VJass-конструкций."""
     lines = text.replace('\ufeff', '').split('\n')
     marks = {'{}-блоки': 0, '#-директивы': 0, 'C-сигнатуры': 0,
-             'for()': 0, 'while(){': 0, 'C-операторы': 0}
+             'for()': 0, 'while(){': 0, 'C-операторы': 0, 'VJass': 0}
     blocks = []   # (строка, сообщение)
     parens = []   # строки с непарными круглыми скобками
-    stack = []    # [kind, строка, сигнатура_без_тела]; kind: function/if/loop/brace
+    stack = []    # [kind, строка, сигнатура_без_тела]; kind: function/if/
+                  # loop/brace/method/library/scope/struct/module/interface/
+                  # textmacro
     for n, raw in enumerate(lines, 1):
         code, unclosed = _code_part(raw)
         if unclosed:
             blocks.append((n, 'незакрытая строка "'))
         if code.count('(') != code.count(')'):
             parens.append(n)
+        # 04.11: //! textmacro — БЛОЧНАЯ директива, проверяется ПО СЫРОЙ
+        # строке ДО _code_part-комментариев (иначе "//!" срезается как
+        # комментарий и пустая строка уходит в continue). //! runtextmacro
+        # и //! textmacroraw не матчатся (\b после textmacro).
+        if TM_OPEN.match(raw):
+            stack.append(['textmacro', n, False])
+            marks['VJass'] += 1   # jasshelper-конструкция = диалект
+            continue
+        if TM_CLOSE.match(raw):
+            if stack and stack[-1][0] == 'textmacro':
+                stack.pop()
+            else:
+                blocks.append((n, '//! endtextmacro без //! textmacro'))
+            continue
         st = code.strip()
         if not st:
             continue
         if st.startswith('//!'):
-            continue  # jasshelper-директивы есть и в чистом JASS — не маркер
+            continue  # прочие jasshelper-директивы — не маркер и не блок
         w0 = st.split(None, 1)[0]
         if w0 == 'constant' and re.match(r'constant\s+function\b', st):
             w0 = 'function'
+        # 04.11: VJass-модификаторы (private/static/...) перед словом
+        st2 = _strip_mods(st)
+        w02 = st2.split(None, 1)[0]
         mcs = None if w0 in ('function', 'native', 'constant') \
             else MARK_CSIG.match(st)
         # --- маркеры
@@ -117,7 +168,7 @@ def analyze_text(text, rel):
             marks['C-операторы'] += 1
         # --- баланс: ключевые слова, затем {} (} раньше { — для "} else {")
         pushed = False
-        if w0 == 'function':
+        if w02 == 'function':
             stack.append(['function', n, True])
             pushed = True
         elif w0 == 'endfunction':
@@ -125,8 +176,8 @@ def analyze_text(text, rel):
                 stack.pop()
             else:
                 blocks.append((n, 'endfunction без function'))
-        elif w0 == 'if':
-            if re.search(r'\bthen\s*$', st):
+        elif w02 == 'if':
+            if re.search(r'\bthen\s*$', st2):
                 stack.append(['if', n, False])
                 pushed = True
             # иначе — однострочный if или if(...){: блок держит {
@@ -135,7 +186,7 @@ def analyze_text(text, rel):
                 stack.pop()
             else:
                 blocks.append((n, 'endif без if'))
-        elif w0 == 'loop':
+        elif w02 == 'loop':
             stack.append(['loop', n, False])
             pushed = True
         elif w0 == 'endloop':
@@ -143,6 +194,22 @@ def analyze_text(text, rel):
                 stack.pop()
             else:
                 blocks.append((n, 'endloop без loop'))
+        elif w0 in VJ_CLOSE:
+            # 04.11: endlibrary/endscope/endstruct/endmodule/endinterface/
+            # endmethod — закрывают ровно свой блок
+            if stack and stack[-1][0] == VJ_CLOSE[w0]:
+                stack.pop()
+            else:
+                _open = ('строке %d' % stack[-1][1]) if stack else '??'
+                blocks.append((n, '%s без %s (вершина стека: %s, %s)'
+                               % (w0, VJ_CLOSE[w0],
+                                  stack[-1][0] if stack else 'пусто', _open)))
+        elif w02 in VJ_OPEN:
+            # 04.11: VJass-контейнер или метод; method может нести тело
+            # в {} (как CJass-функция) — сигнатурный флаг True
+            stack.append([w02, n, w02 == 'method'])
+            pushed = True
+            marks['VJass'] += 1
         elif mcs:
             # CJass-сигнатура void Foo() — тело в {} или на следующих строках
             stack.append(['function', n, True])
@@ -150,8 +217,9 @@ def analyze_text(text, rel):
         n_pop = code.count('}')
         n_push = code.count('{')
         if (not pushed and not n_pop and not n_push
-                and stack and stack[-1][0] == 'function' and stack[-1][2]):
-            # тело функции началось без {} — будет ждать endfunction
+                and stack and stack[-1][0] in ('function', 'method')
+                and stack[-1][2]):
+            # тело функции/метода началось без {} — будет ждать end*
             stack[-1][2] = False
         for _ in range(n_pop):
             if stack and stack[-1][0] == 'brace':
@@ -160,9 +228,11 @@ def analyze_text(text, rel):
                 blocks.append((n, '} без { (или закрывает не тот блок)'))
         for _ in range(n_push):
             # сигнатура с телом в {}: function Foo takes... { / void F() {
-            # / { на строке сразу после сигнатуры; иначе {} — свой блок
-            if (stack and stack[-1][0] == 'function' and stack[-1][2]
-                    and (st == '{' or w0 == 'function' or mcs)):
+            # / method M takes... { / { на строке сразу после сигнатуры;
+            # иначе {} — свой блок
+            if (stack and stack[-1][0] in ('function', 'method')
+                    and stack[-1][2]
+                    and (st == '{' or w02 in ('function', 'method') or mcs)):
                 stack[-1][0] = 'brace'
                 stack[-1][2] = False
             else:
@@ -182,7 +252,8 @@ def is_dialect(marks):
     """Любой маркер — диалект: все они в чистом JASS невозможны."""
     return bool(marks['{}-блоки'] or marks['#-директивы']
                 or marks['C-сигнатуры'] or marks['for()']
-                or marks['while(){'] or marks['C-операторы'])
+                or marks['while(){'] or marks['C-операторы']
+                or marks.get('VJass'))
 
 
 def collect(root):
@@ -311,6 +382,49 @@ FIXTURES = [
      '        call DoNothing()\n'
      '    }\n'
      'endfunction\n', True, 0),
+    # 04.11: VJass (jasshelper) — баланс понимает библиотеки/структуры/методы
+    ('VJass: library+struct+method+static if+private function',
+     'library MyLib initializer Init\n'
+     '    struct Data\n'
+     '        integer x\n'
+     '        private method foo takes nothing returns nothing\n'
+     '            if (this.x > 0) then\n'
+     '                call BJDebugMsg("a")\n'
+     '            endif\n'
+     '        endmethod\n'
+     '    endstruct\n'
+     '    private function Init takes nothing returns nothing\n'
+     '        static if DEBUG_MODE then\n'
+     '            call BJDebugMsg("dbg")\n'
+     '        endif\n'
+     '    endfunction\n'
+     'endlibrary\n', True, 0),
+    ('VJass битый: endmethod без method (метод вырезан)',
+     'library L\n'
+     '    struct S\n'
+     '        integer x\n'
+     '        endmethod\n'
+     '    endstruct\n'
+     'endlibrary\n', True, 1),
+    ('VJass битый: не закрыт struct',
+     'struct S\n'
+     '    method foo takes nothing returns nothing\n'
+     '        call BJDebugMsg("x")\n'
+     '    endmethod\n', True, 1),
+    ('VJass: //! textmacro с функцией внутри, runtextmacro не блок',
+     '//! textmacro MakeUnit takes ID, NAME\n'
+     'function Create$NAME$ takes nothing returns nothing\n'
+     '    call CreateUnit(Player(0), $ID$, 0, 0, 270)\n'
+     'endfunction\n'
+     '//! endtextmacro\n'
+     '//! runtextmacro MakeUnit("hfoo", "Footman")\n', True, 0),
+    ('VJass+CJass: method с телом в {}',
+     'struct S\n'
+     '    method foo takes integer i returns nothing\n'
+     '    {\n'
+     '        call BJDebugMsg("x")\n'
+     '    }\n'
+     'endstruct\n', True, 0),
 ]
 
 
