@@ -44,6 +44,9 @@ GLOB_DEF = re.compile(
     r'^\s*(?:constant\s+)?(\w+)\s+(?:array\s+)?([A-Za-z_]\w*)\s*(?:=[^=].*)?$')
 CALL_RE = re.compile(r'\b([A-Za-z_]\w*)\s*\(')
 FUNCREF_RE = re.compile(r'\bfunction\s+([A-Za-z_]\w*)')
+# 03.11: CJass-сигнатура void Foo() — имя функции регистрируем тоже
+CSIG_DEF = re.compile(
+    r'^\s*(?:void|bool|int|float|real|integer|string)\s+([A-Za-z_]\w*)\s*\([^)]*\)')
 SETGG_RE = re.compile(r'\bset\s+(gg_[A-Za-z_]\w*)\s*=')
 IDGG_RE = re.compile(r'\b(?:udg|gg)_[A-Za-z_]\w*')
 IMPORT_RE = re.compile(r'^\s*//!\s*import\s+(.+?)\s*$')
@@ -101,6 +104,7 @@ def scan_file(path, rel):
         'uses': {},            # имя -> [(строка) места использования]
         'gg_used': set(), 'udg_used': set(), 'gg_set': set(),
         'imports': [],         # (строка, файл из //! import)
+        'cj_braces': 0,        # 03.11: строк с {} вне литералов (CJass/Zinc)
     }
     stack = []      # баланс блоков
     def_stack = []  # открытые function для пары к endfunction
@@ -117,6 +121,8 @@ def scan_file(path, rel):
             r['imports'].append((n, mimp.group(1).strip()))
         if st.startswith('//!'):
             continue  # препроцессор jasshelper — в баланс не мешаем
+        if '{' in code or '}' in code:  # 03.11: маркер CJass/Zinc-диалекта
+            r['cj_braces'] += 1
         if code.count('(') != code.count(')'):
             r['parens'].append(n)
         w0 = st.split(None, 1)[0]
@@ -159,6 +165,11 @@ def scan_file(path, rel):
                 stack.pop()
             else:
                 r['blocks'].append((n, 'endloop без loop'))
+        elif CSIG_DEF.match(st):
+            # 03.11: CJass-сигнатура void Foo() — регистрируем имя функции
+            # (тело в {}, endfunction не будет — хэш остаётся '?')
+            r['funcs'].setdefault(
+                CSIG_DEF.match(st).group(1), []).append((n, None))
         # globals-блок
         if first == 'globals':
             in_g = True
@@ -251,15 +262,30 @@ def report(root, scans, lml_uses, donor_scans, entry_prefix):
     print('=== КОД: %s' % root)
     print('файлов .j: %d, функций: %d, глобалов: %d, строк: %d'
           % (n_files, all_funcs, all_globs, n_lines))
+    # 03.11: файлы с {}-блоками — диалект (CJass/Zinc), классический баланс
+    # по ним фиктивен (каскад «endif без if»); вердикт — tool_cjass_check
+    n_cj = sum(1 for s in scans if s.get('cj_braces'))
+    if n_cj:
+        print('внимание: в %d файлах {}-блоки (CJass/Zinc) — их блок-ошибки'
+              % n_cj)
+        print('ниже — фиктивный каскад от препроцессора; вердикт по диалекту:')
+        print('кнопка «CJass: проверить...» (tool_cjass_check.py)')
 
     # 1: баланс/кодировка
     n_bad = 0
+    cascade = 0  # 03.11: блок-ошибки диалектных файлов — фиктивный каскад
     for s in scans:
         msgs = []
+        cj = bool(s.get('cj_braces'))
         for ln, msg in s['blocks']:
-            errs += 1
-            n_bad += 1
-            msgs.append('  %s:%d — %s' % (s['rel'], ln, msg))
+            if cj:
+                cascade += 1
+                msgs.append('  * %s:%d — %s (диалектный файл, счёт фиктивный?)'
+                            % (s['rel'], ln, msg))
+            else:
+                errs += 1
+                n_bad += 1
+                msgs.append('  %s:%d — %s' % (s['rel'], ln, msg))
         if s['parens']:
             warns += 1
             _sh, _tl = cap(s['parens'], 8)
@@ -283,8 +309,13 @@ def report(root, scans, lml_uses, donor_scans, entry_prefix):
                             % (s['rel'], ln, fn))
         for m in msgs:
             print(m)
+    if cascade:
+        print('каскад диалекта: %d сообщений НЕ считаются ошибками —'
+              % cascade)
+        print('баланс диалектных файлов считает «CJass: проверить...»')
     if not n_bad:
-        print('баланс: чисто (function/if/loop, строки)')
+        print('баланс чистых файлов: чисто (function/if/loop, строки)'
+              if cascade else 'баланс: чисто (function/if/loop, строки)')
 
     # 2: дубли функций
     fd = {}
