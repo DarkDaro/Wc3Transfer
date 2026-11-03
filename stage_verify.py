@@ -216,6 +216,15 @@ def main():
                     return True
             return False
         # реальные ссылки: собрать Art/Model-пути из таблиц приёмника
+        # 03.11: ini хранит пути с ДВОЙНЫМИ слешами ("A\\B.blp") — раньше
+        # они попадали в used_paths как есть (получалось «a//b»), сверка
+        # с deps не совпадала и проверка молча пропускала почти все
+        # ассеты (потому иконки пропадали без единого сообщения).
+        def _norm_path(x):
+            x = x.replace('\\\\', '\\').replace('\\', '/')
+            while '//' in x:
+                x = x.replace('//', '/')
+            return x.lower()
         used_paths = set()
         for t2 in ('unit', 'ability', 'buff', 'item', 'upgrade', 'doodad', 'destructable'):
             tp2 = os.path.join(tgt, 'table', t2 + '.ini')
@@ -223,21 +232,35 @@ def main():
                 continue
             s2 = io.open(tp2, 'rb').read().decode('utf-8', errors='replace')
             for m in re.finditer(r'"([^"]+\.(?:blp|mdx|mdl|mp3|wav))"', s2, re.I):
-                used_paths.add(m.group(1).replace('\\', '/').lower())
+                used_paths.add(_norm_path(m.group(1)))
+        _std_missing = []
         for a in deps.get('assets', []):
-            al = a.lower().replace('\\', '/')
+            al = _norm_path(a)
             if is_excluded(al):
                 continue  # намеренно исключён — молчим
             if used_paths and al not in used_paths:
                 continue  # таблицы приёмника на него не ссылаются
             p = os.path.join(tgt, 'resource', a.replace('\\', os.sep))
             if not os.path.exists(p):
+                # 03.11: bare-имя w3x2lni кладёт в war3mapImported\ — это не битое
+                _base = os.path.basename(a)
+                if '\\' not in a and os.path.exists(os.path.join(
+                        tgt, 'resource', 'war3mapImported', _base)):
+                    continue
                 # стандартный путь WC3 (mpq) — warning
+                # 03.11: раньше молча (+1 к невидимым предупреждениям);
+                # теперь сводная строка, поимённый разбор — tool_icons_check.py
                 if a.startswith('Abilities') or a.startswith('Units') or a.startswith('ReplaceableTextures'):
                     warns += 1
+                    _std_missing.append(a)
                 else:
                     print('НЕТ АССЕТА в приёмнике:', a)
                     errs += 1
+        if _std_missing:
+            print('СТАНДАРТНЫЕ ПУТИ без файла в импорте: %d (иконки игры или '
+                  'потерянные файлы; поимённо — tool_icons_check.py): %s%s'
+                  % (len(_std_missing), ', '.join(_std_missing[:10]),
+                     ' ...' if len(_std_missing) > 10 else ''))
 
     # 5: баланс скобок в ПЕРЕНЕСЁННЫХ .j (не во всех!)
     # 18.09 (v4): подпапки deploy_to лежат в КОРНЕ trigger/.
