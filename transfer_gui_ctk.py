@@ -1818,6 +1818,23 @@ class App(ctk.CTk):
            "«Код (JASS)» — фиктивный шум препроцессора, НЕ ошибки переноса.\n"
            "Сам CJass-препроцессор (AdicHelper/JNGP) в утилите недоступен —\n"
            "компиляцию проверить нельзя. Пустое поле + Проверить = самотест.")
+        # 04.11: единая проверка сборки (tool_trigger_check) — прогнать
+        # ПЕРЕД открытием карты в редакторе: редактор при битом коде падает
+        # молча и место не называет; чекер называет файл:строку
+        self.b_buildchk = ab_svc('Проверка и чистка', "Сборка: проверить триггеры...",
+           lambda: self._diag_window(
+               'buildchk', 'Проверка сборки триггеров (JASS/VJass/CJass)',
+               [('Карта/папка trigger:', lambda: self.e_tgt.get().strip(), 'dir',
+                 'lni-карта (map/war3map.j + trigger/**) или сама папка\ntrigger. Файлы не изменяются.'),
+                ('Отчёт в файл (необязательно):', lambda: '', 'file',
+                 'Копия отчёта в .txt (utf-8) — удобно передать/сохранить.\nПусто — только в окно.')],
+               lambda v: self._cmd_build_check(v)),
+           "Один прогон перед открытием карты в редакторе: баланс блоков\n"
+           "с учётом CJass/VJass (library/struct/method, {}, textmacro) —\n"
+           "ПЕРВАЯ ошибка файла = вероятная причина падения парсера\n"
+           "редактора (файл:строка); дубли функций/глобалов; сверка\n"
+           "catalog.lml: запись -> .j-файл -> InitTrig_<имя> (сорванный\n"
+           "импорт ловится здесь). Родственный батник: check_triggers.bat.")
         self.b_iconchk = ab_svc('Проверка и чистка', "Иконки/ассеты: проверить...",
            lambda: self._diag_window(
                'iconchk', 'Проверка путей ассетов и иконок',
@@ -1864,7 +1881,8 @@ class App(ctk.CTk):
                             self.b_geom, self.b_geom_dry, self.b_testmap]
         self._svc_btns = [self.b_verify, self.b_cleanup, self.b_repair,
                           self.b_trigclean, self.b_gdedup, self.b_umodels,
-                          self.b_codechk, self.b_iconchk,
+                          self.b_codechk, self.b_cjasschk, self.b_buildchk,
+                          self.b_iconchk,
                           self.b_rawconv, self.b_deob, self.b_import_trig,
                           self.b_split_mono, self.b_manifest,
                           self.b_openfolder, self.b_w3rchk]
@@ -3543,6 +3561,18 @@ class App(ctk.CTk):
         return ''
 
     # 03.11: сборщики команд для окон диагностики (tool_*.py — только чтение)
+    def _cmd_build_check(self, vals):
+        # 04.11: единая проверка сборки триггеров (tool_trigger_check.py)
+        tgt = vals[0] if len(vals) > 0 else ''
+        if not tgt:
+            raise ValueError('Укажи карту (lni-папку) или папку trigger.')
+        cmd = [sys.executable, '-u',
+               os.path.join(HERE, 'tool_trigger_check.py'), tgt]
+        rep = (vals[1] if len(vals) > 1 else '') or ''
+        if rep:
+            cmd += ['--report', rep]
+        return cmd
+
     def _cmd_code_check(self, vals):
         tgt = vals[0] if len(vals) > 0 else ''
         if not tgt:
