@@ -1,7 +1,7 @@
 {
   "_comment": "Конфиг переноса объектов между lni-картами. Заполнить под пару карт, затем: python transfer_run.py --plan",
   "source": "C:/AgentLetta/LG_v_0.9112dev",
-  "target": "C:/AgentLetta/LOWWWW",
+  "target": "C:/AgentLetta/LOWWWWNEW",
   "name": "LOWSG",
   "tables": [
     "unit",
@@ -40,12 +40,13 @@
       "UI/Console",
       "UI/"
     ],
-    "allow_override": true
+    "allow_override": true,
+    "mdl_autocopy": true
   },
   "ui": {
     "enabled": false,
     "_comment": "true ТОЛЬКО для полного переноса карты-источника как отдельного проекта",
-    "mode": "transfer"
+    "mode": "service"
   },
   "code": {
     "enabled": true,
@@ -84,7 +85,8 @@
         "Zbks": "Xwmb",
         "Zvin": "Avin"
       }
-    }
+    },
+    "auto_offset": false
   },
   "testspawn": {
     "enabled": true,
@@ -139,7 +141,7 @@
   "gui": {
     "autolog": true,
     "log_font": 9,
-    "geometry": "1851x990+15+24",
+    "geometry": "1851x1057+15+24",
     "theme": "dark",
     "path_history": {
       "j": [
@@ -147,6 +149,7 @@
         ""
       ],
       "map": [
+        "C:/AgentLetta/LOWWWWNEW",
         "C:/AgentLetta/LOWWWW",
         "C:/AgentLetta/LOWSLOWSG1",
         "C:/AgentLetta/LOWSIKSG",
