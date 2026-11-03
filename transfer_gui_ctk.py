@@ -144,6 +144,9 @@ DEFAULT_CFG = {
                # 03.11 (аудит): лимит каталогов в backup/_old; лишние
                # пакуются в zip (ничего не удаляется), 0 = без лимита
                'backup_keep_old': 20,
+               # 03.11: лимит stage-логов в logs/ (старые удаляются),
+               # 0 = без лимита
+               'stage_log_keep': 30,
                'stage_timeout_min': 15},
     'deps': {'roots': []},
     'code_cut': {'enabled': False, 'entries': [], 'output': 'cut_heroes.j', 'auto_expand': True},
@@ -1797,6 +1800,10 @@ class App(ctk.CTk):
                       command=lambda: self.log.delete("1.0", "end")).pack(side="left", padx=4)
         ctk.CTkButton(lbar, text="Копировать всё", width=110, height=26,
                       command=self._log_copy).pack(side="left", padx=2)
+        # 03.11: полный вывод этапов лежит в <конфиг>_work/logs/stage_*.log —
+        # открыть папку в один клик (файловый журнал показывает только хвост)
+        ctk.CTkButton(lbar, text="Папка журналов", width=110, height=26,
+                      command=self._open_logdir).pack(side="left", padx=2)
         ctk.CTkButton(lbar, text="А-", width=30, height=26,
                       command=lambda: self._log_font(-1)).pack(side="left", padx=(8, 1))
         ctk.CTkButton(lbar, text="А+", width=30, height=26,
@@ -2103,6 +2110,21 @@ class App(ctk.CTk):
         self.clipboard_clear()
         self.clipboard_append(txt)
         self.status.configure(text='журнал скопирован в буфер (%d символов)' % len(txt))
+
+    def _open_logdir(self):
+        # 03.11: открыть папку полных логов этапов (<конфиг>_work/logs)
+        d = os.path.join(cfgwork.dir(self._cfg_path()), 'logs')
+        os.makedirs(d, exist_ok=True)
+        try:
+            if hasattr(os, 'startfile'):        # Windows
+                os.startfile(d)
+            else:                               # прочие (запасной путь)
+                import subprocess
+                subprocess.Popen(['xdg-open', d])
+            self.status.configure(text='открыта папка журналов: ' + d)
+        except OSError as e:
+            self._log('не открыть папку журналов (%s): %s' % (d, e), 'err')
+            self._toast('Папку журналов не открыть', 'err')
 
     def _log_font(self, delta):
         self.log_size = max(7, min(16, self.log_size + delta))

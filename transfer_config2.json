@@ -108,6 +108,7 @@
     "backup_dir": "transfer_backup",
     "state_file": "transfer_state.json",
     "backup_keep_old": 20,
+    "stage_log_keep": 30,
     "stop_on_error": true,
     "stage_timeout_min": 60.0
   },
