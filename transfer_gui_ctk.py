@@ -2546,12 +2546,12 @@ class App(ctk.CTk):
             _wt, _tm = self.v_w3e_tex.get(), self.v_w3e_tmode.get()
             if _tm != 'keep':
                 _w3e['tile_mode'] = _tm
-            if _tm == 'off':
-                _w3e['textures'] = False
             elif not _wt:
                 # 26.10: галочка «Текстуры» снята = режим off (сообщение в журнал этапа)
-                _w3e['textures'] = False
                 _w3e['tile_mode'] = 'off'
+            # 03.11 (аудит): ключ textures рядом больше не пишется — движок
+            # его не читает (текстуры управляются tile_mode; тот же случай,
+            # что w3e.force)
             if _wm and _wc:
                 pass  # оба True = ключи категорий не пишем («переносить всё»)
             else:
@@ -2591,7 +2591,6 @@ class App(ctk.CTk):
             _ext = [t.strip() for t in (self.e_w3e_extend.get() or '').split(',') if t.strip()]
             if _ext:
                 _w3e['extend_tiles'] = _ext
-                _w3e['textures'] = _wt
             cfg['geometry']['w3e'] = _w3e
         else:
             cfg['geometry'].pop('w3e', None)
@@ -2874,13 +2873,15 @@ class App(ctk.CTk):
         _w3e_cfg = self.cfg.get('geometry', {}).get('w3e', {})
         self.v_w3e_water.set(bool(_w3e_cfg.get('water', True)))
         self.v_w3e_cliffs.set(bool(_w3e_cfg.get('cliffs', True)))
-        self.v_w3e_tex.set(bool(_w3e_cfg.get('textures', True)))
         self.v_w3e_cliff_perim.set(bool(_w3e_cfg.get('cliff_perimeter', False)))
         # 26.10: tile_mode — восстановление (нет ключа = keep)
         _tm = _w3e_cfg.get('tile_mode', 'keep')
         if _tm not in ('keep', 'force', 'off'):
             _tm = 'keep'
         self.v_w3e_tmode.set(_tm)
+        # 03.11 (аудит): галочка «Текстуры» выводится из tile_mode — ключ
+        # w3e.textures в конфиг больше не пишется (движок его не читал)
+        self.v_w3e_tex.set(_tm != 'off')
         # 26.10: неименованные текстуры — restore
         _tmap_cfg = _w3e_cfg.get('tile_map') or {}
         _has_dflt = bool(_tmap_cfg.get('_default'))
