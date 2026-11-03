@@ -46,7 +46,7 @@ def list_j_files(src):
 
 
 def copy_trigger_set(src, tgt, deploy_to='IMP', dry=False, dedup=True,
-                     log=print):
+                     log=print, disabled=False):
     """Копирует .j из src в tgt/trigger/<deploy_to>/ и пишет секцию
     каталога. Возвращает (число скопированных, список записей каталога).
     Идемпотентно: секция заменяется целиком, дублей не создаёт.
@@ -58,7 +58,13 @@ def copy_trigger_set(src, tgt, deploy_to='IMP', dry=False, dedup=True,
 
     dedup=True вызывает глобальный дедуп (dedup_globals_tree из
     stage_code) после копирования — имена, объявленные в нескольких
-    .j, вырезаются у не-первого владельца (code.j защищён)."""
+    .j, вырезаются у не-первого владельца (code.j защищён).
+
+    04.11: disabled=True пишет под каждой записью флаг Disab
+    (8-индент, как у донора в stage_code — фикс C 21.09):
+    триггеры импортируются ОТКЛЮЧЁННЫМИ, редактор их не запускает
+    на старте карты. По умолчанию False — записи голые (включены),
+    как было раньше."""
     src = os.path.abspath(src)
     tgt = os.path.abspath(tgt)
     if not os.path.isdir(src):
@@ -116,7 +122,15 @@ def copy_trigger_set(src, tgt, deploy_to='IMP', dry=False, dedup=True,
     sec_lines = [_kv(deploy_to, disp_of(deploy_to), '')]
     for stem in stems:
         sec_lines.append(_kv(stem, disp_of(stem), '    '))
+        # 04.11: флаг отключённого триггера — той же разметкой,
+        # что у донора (8-индент). Purge-регекс секции захватывает
+        # и 8-индент ('    [^\n]*' матчит строку с 8 пробелами),
+        # значит замена набора не оставляет старые флаги.
+        if disabled:
+            sec_lines.append('        Disab')
     sec_text = chr(10).join(sec_lines) + chr(10)
+    if disabled:
+        log('каталог: записи с флагом Disab — импорт ОТКЛЮЧЁННЫМИ')
 
     # purge старой секции deploy_to (смена набора не оставляет старое)
     pat = re.compile(r"^'?" + re.escape(deploy_to) + r"'?:[^\n]*\n"
@@ -178,11 +192,15 @@ def main():
                     help='без записи: показать план')
     ap.add_argument('--no-dedup', action='store_true',
                     help='не вызывать глобальный дедуп после импорта')
+    # 04.11: импорт отключёнными — флаг Disab под каждой записью
+    ap.add_argument('--disabled', action='store_true',
+                    help='импортировать триггеры отключёнными (Disab)')
     args = ap.parse_args()
     try:
         n, stems = copy_trigger_set(args.src, args.tgt, args.deploy_to,
                                     dry=args.dry_run,
-                                    dedup=not args.no_dedup)
+                                    dedup=not args.no_dedup,
+                                    disabled=args.disabled)
         print('Импорт: %d файлов, записей каталога %d' % (n, len(stems)))
         if args.dry_run:
             print('dry-run: запись не выполнена')
