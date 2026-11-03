@@ -159,6 +159,20 @@ DEFAULT_CFG = {
             'toast': True, 'sounds': True},
 }
 
+# 04.11: стандартные типы таблиц lni — для галочек карточки «4. Таблицы».
+# Порядок = порядок вывода в конфиг; всё сверх списка — ручное доп. поле.
+TABLE_ORDER = ['unit', 'ability', 'buff', 'item',
+               'upgrade', 'doodad', 'destructable']
+TABLE_HINTS = {
+    'unit': 'Юниты: герои, бойцы, строения, дамми',
+    'ability': 'Способности героев и юнитов',
+    'buff': 'Баффы — эффекты способностей (переносят вместе с ними)',
+    'item': 'Предметы',
+    'upgrade': 'Исследования (апгрейды)',
+    'doodad': 'Декор: деревья, пропсы',
+    'destructable': 'Разрушаемые объекты: стены, ворота, мосты',
+}
+
 STAGES = ['mapping', 'registry', 'deps', 'tables', 'import', 'code', 'code_cut', 'globals', 'geometry', 'testspawn', 'verify']
 STAGE_LABELS = {
     'mapping': 'Маппинг ID',
@@ -1314,11 +1328,30 @@ class App(ctk.CTk):
         # 4. Таблицы
         cf2, ci2 = self._card(right, "4. Таблицы")
         cf2.pack(fill="x", pady=4)
-        ctk.CTkLabel(ci2, text="Переносить таблицы (через запятую):",
+        ctk.CTkLabel(ci2, text="Переносить таблицы:",
                      font=FONT_SMALL, anchor="w").pack(fill="x")
-        self.e_tables = ctk.CTkEntry(ci2, font=FONT_MONO, height=28)
-        self.e_tables.pack(fill="x")
-        Tooltip(self.e_tables, "unit, ability, buff, item, upgrade, doodad, destructable")
+        # 04.11: вместо поля «через запятую» — галочки стандартных таблиц
+        # (опечатка/затёртый символ в ручном вводе молча выпадал из
+        # переноса). Всё сверх списка — в доп. поле ниже (e_tables_x).
+        self.table_vars = {n: tk.BooleanVar(value=False) for n in TABLE_ORDER}
+        grid_t = ctk.CTkFrame(ci2, fg_color="transparent")
+        grid_t.pack(fill="x")
+        for i, n in enumerate(TABLE_ORDER):
+            cb = ctk.CTkCheckBox(grid_t, text=n, variable=self.table_vars[n],
+                                 font=FONT_SMALL,
+                                 checkbox_width=18, checkbox_height=18)
+            cb.grid(row=i // 2, column=i % 2, sticky="w", padx=(0, 10),
+                    pady=1)
+            Tooltip(cb, TABLE_HINTS.get(n, n))
+        grid_t.grid_columnconfigure(0, weight=1)
+        grid_t.grid_columnconfigure(1, weight=1)
+        ctk.CTkLabel(ci2, text="Доп. (через запятую, редко нужно):",
+                     font=FONT_SMALL, anchor="w").pack(fill="x", pady=(6, 0))
+        self.e_tables_x = ctk.CTkEntry(ci2, font=FONT_MONO, height=28)
+        self.e_tables_x.pack(fill="x")
+        Tooltip(self.e_tables_x, "Ручные имена таблиц сверх стандартных галочек.\n"
+                                 "Обычно пусто: misc и w3i НЕ переносят (ломают карту) —\n"
+                                 "они в поле «Пропускать» ниже.")
         ctk.CTkLabel(ci2, text="Пропускать (w3i, misc):",
                      font=FONT_SMALL, anchor="w").pack(fill="x", pady=(6, 0))
         self.e_skip = ctk.CTkEntry(ci2, font=FONT_MONO, height=28)
@@ -2524,18 +2557,42 @@ class App(ctk.CTk):
         if p:
             self.preset_desc.configure(text=p['desc'])
 
+    # 04.11: селектор таблиц — чтение/запись через галочки + доп. поле.
+    # Порядок вывода канонический (TABLE_ORDER), нестандартные имена
+    # живут в доп. поле как есть (регистр сохраняется). Ручной ввод
+    # списком через запятую больше не нужен — опечатка больше не
+    # выбрасывает таблицу из переноса молча.
+    def _tables_get(self):
+        out = [n for n in TABLE_ORDER if self.table_vars[n].get()]
+        out += [t.strip() for t in self.e_tables_x.get().split(',') if t.strip()]
+        return out
+
+    def _tables_set(self, names):
+        names = [str(n).strip() for n in (names or []) if str(n).strip()]
+        low = [n.lower() for n in names]
+        for n in TABLE_ORDER:
+            self.table_vars[n].set(n in low)
+        extra = [n for n in names if n.lower() not in TABLE_ORDER]
+        self.e_tables_x.delete(0, 'end')
+        if extra:
+            self.e_tables_x.insert(0, ', '.join(extra))
+
     def _apply_preset(self):
         """Пресет: этапы, таблицы, галочки. Dry-run и ID героев
         не трогаются (решения остаются на пользователе)."""
         p = PRESETS.get(self.preset_box.get())
         if not p:
+            # 04.11: CTkComboBox редактируемый — опечатка в имени пресета
+            # раньше молча ничего не делала; теперь видимое предупреждение
+            self._log('пресет %r не найден — доступные: %s'
+                      % (self.preset_box.get(), ', '.join(PRESETS)), 'err')
             return
         st = p['stages']
         for s in STAGES:
             self.stage_vars[s].set(bool(st.get(s, False)))
         if p['tables'] is not None:
-            self.e_tables.delete(0, 'end')
-            self.e_tables.insert(0, p['tables'])
+            # 04.11: строка пресета — в галочки селектора + доп. поле
+            self._tables_set(p['tables'].split(','))
         if p['roots'] is not None:
             self.e_roots.delete(0, 'end')
             if p['roots']:
@@ -2554,7 +2611,7 @@ class App(ctk.CTk):
         cfg['source'] = self.e_src.get().strip()
         cfg['target'] = self.e_tgt.get().strip()
         cfg['name'] = self.e_name.get().strip()
-        cfg['tables'] = [t.strip() for t in self.e_tables.get().split(',') if t.strip()]
+        cfg['tables'] = self._tables_get()   # 04.11: галочки + доп. поле
         cfg['skip_tables'] = [t.strip() for t in self.e_skip.get().split(',') if t.strip()]
         # 21.10: галочка обновления существующих секций
         cfg['tables_update_existing'] = bool(self.v_tupd.get())
@@ -2943,7 +3000,7 @@ class App(ctk.CTk):
         self.e_src.delete(0, 'end'); self.e_src.insert(0, self.cfg.get('source', ''))
         self.e_tgt.delete(0, 'end'); self.e_tgt.insert(0, self.cfg.get('target', ''))
         self.e_name.delete(0, 'end'); self.e_name.insert(0, self.cfg.get('name', ''))
-        self.e_tables.delete(0, 'end'); self.e_tables.insert(0, ', '.join(self.cfg.get('tables', [])))
+        self._tables_set(list(self.cfg.get('tables', [])))   # 04.11: селектор
         self.e_skip.delete(0, 'end'); self.e_skip.insert(0, ', '.join(self.cfg.get('skip_tables', [])))
         # 03.11: профиль — восстановление
         self.v_profile.set(self.cfg.get('profile', 'custom'))
