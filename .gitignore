@@ -116,3 +116,6 @@ htmlcov/
 .DS_Store
 Thumbs.db
 *.log
+
+# 03.11: черновики экспериментов — на диске, в репо не нужны
+/tools_scratch/
