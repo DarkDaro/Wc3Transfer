@@ -343,6 +343,46 @@ def report_text(mapdir, unused_models, unused_tex, tex_owner, kept):
     return chr(10).join(L)
 
 
+def deletable_tex(unused_tex, tex_owner, selected_models):
+    """Текстуры, которые можно забрать ВМЕСТЕ с выбранными моделями:
+    без владельцев (нигде не упомянуты) или все владельцы — в списке на
+    удаление. Владельцы из используемых моделей сюда не попадают — такие
+    текстуры вообще не в unused_tex."""
+    out = []
+    for t in unused_tex:
+        owners = tex_owner.get(t, [])
+        if not owners or all(m in selected_models for m in owners):
+            out.append(t)
+    return out
+
+
+def backup_selected(mapdir, models, textures, bdir):
+    """Перенос выбранных файлов в бэкап с сохранением относительных путей
+    + манифест. Ничего не стирается: только shutil.move. Возвращает
+    (моделей, текстур, путь манифеста или None)."""
+    man = []
+    nm = nt = 0
+    for rel in list(models) + list(textures):
+        src = os.path.join(mapdir, rel)
+        if not os.path.isfile(src):
+            continue
+        dst = os.path.join(bdir, rel)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        shutil.move(src, dst)
+        man.append(rel.replace(os.sep, '/'))
+        if rel.lower().endswith(MODEL_EXT):
+            nm += 1
+        else:
+            nt += 1
+    mp = None
+    if man:
+        mp = os.path.join(bdir, 'manifest.txt')
+        io.open(mp, 'wb').write(
+            ('перенесено в бэкап %s (%d моделей, %d текстур)\n%s\n'
+             % (time.strftime('%Y-%m-%d %H:%M'), nm, nt, '\n'.join(man))).encode('utf-8'))
+    return nm, nt, mp
+
+
 def main():
     ap = sys.argv
     cfgp = None
@@ -381,16 +421,14 @@ def main():
                                 'unused_models', stamp)
         else:
             bdir = os.path.join(mapdir, '..', 'unused_models_backup', stamp)
-        n = 0
-        for m in unused_models:
-            src = os.path.join(mapdir, m)
-            dst = os.path.join(bdir, m)
-            os.makedirs(os.path.dirname(dst), exist_ok=True)
-            shutil.move(src, dst)
-            n += 1
-            print('в бэкап: %s' % m.replace(os.sep, '/'))
-        print('перенесено моделей: %d, бэкап: %s' % (n, bdir))
-        print('Текстуры НЕ тронуты: сверь владельцев в отчёте.')
+        # 03.11: CLI по-прежнему переносит только модели; текстуры — через
+        # GUI-окно (граф модель->текстура) или backup_selected напрямую
+        nm, nt, mp = backup_selected(mapdir, unused_models, [], bdir)
+        print('перенесено моделей: %d, бэкап: %s' % (nm, bdir))
+        if mp:
+            print('манифест: %s' % mp)
+        print('Текстуры НЕ тронуты: сверь владельцев в отчёте '
+              '(GUI-окно «Неисп. модели» умеет забирать их вместе с моделями).')
 
 
 if __name__ == '__main__':

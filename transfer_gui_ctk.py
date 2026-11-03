@@ -1723,11 +1723,11 @@ class App(ctk.CTk):
            "Чистка триггеров карты: пустые папки, отключённые/\nзакрытые триггеры, неиспользуемые глобалки,\nмёртвые функции. Скан -> список -> подтверждение -> удаление.")
         self.b_gdedup = ab_svc('Проверка и чистка', "Дедуп глобалов...", self._gdedup_window,
            "Глобальный дедуп дублей глобалов ЛЮБОЙ lni-карты:\nимя объявлено в globals более чем в одном .j\n= 'multiply defined' в редакторе.\nПроверить = список дублей (dry), Починить =\nвырезка у не-первого владельца + бэкап.\ncode.j — защищённый первый владелец.")
-        # 03.11 (TODO): скан неиспользуемых моделей и их blp — доказательная
-        # база: w3i/skin/misc/imp, текстуры из mdl/mdx, вариации, провенанс
-        self.b_umodels = ab_svc('Проверка и чистка', "Неисп. модели (скан)",
-           lambda: self._umodels_scan(),
-           "Скан приёмника на модели (.mdl/.mdx) без ссылок:\nтаблицы, код, war3map.w3i/skin/misc/imp, текстуры ВНУТРИ\nmdl (Image) и mdx (TEXS), вариации декора (база+цифра).\nОтчёт с «кто ссылается» — в журнал и\n<конфиг>_work/unused_models_report.txt.\nУдаление моделей — только через CLI (--delete --yes),\nперенос в бэкап. Текстуры только перечисляются с владельцами.")
+        # 03.11 (чанк C): окно очистки неиспользуемых моделей и их blp:
+        # скан -> список с галочками -> подтверждение -> перенос в бэкап
+        self.b_umodels = ab_svc('Проверка и чистка', "Неисп. модели...",
+           lambda: self._umodels_window(),
+           "Очистка приёмника от моделей (.mdl/.mdx) без ссылок и\nсвязанных .blp. Скан учитывает таблицы, код, w3i/skin/misc/imp,\nтекстуры ВНУТРИ mdl/mdx (Image/TEXS), вариации декора.\nСкан -> список с галочками -> подтверждение -> перенос в\n<конфиг>_work/transfer_backup/unused_models/<штамп>/\n(манифест внутри). Текстуры забираются только вместе со\nсвоими моделями. Ничего не стирается — только перенос в бэкап.")
         self.b_rawconv = ab_svc('Триггеры и код', "Конверт равкодов...", self._rawconv_window,
            "Разовый конверт 0xXXXXXXXX -> 'RAWC' (base-256) в скрипте карты.\nВход: файл .j или папка карты (ищет map/war3map.j, war3map.j,\ntrigger/code.j). Скан -> конверт (бэкап + лог замен).")
         self.b_deob = ab_svc('Триггеры и код', "Деобфускация имён...", self._deob_window,
@@ -3214,26 +3214,212 @@ class App(ctk.CTk):
 
         self._bg(work, done)
 
-    # 03.11: скан неиспользуемых моделей/текстур — доказательная база.
-    # Вывод стримится в журнал, отчёт остаётся
-    # в <конфиг>_work/unused_models_report.txt. Удаления из GUI нет
-    # сознательно: сначала сверить список на живых картах.
-    def _umodels_scan(self):
-        self._save_cfg()
-        cmd = [sys.executable, '-u', os.path.join(HERE, 'tool_unused_models.py'),
-               self._cfg_path()]
-        self._log('>>> Скан неиспользуемых моделей (заготовка)', 'ok')
+    # 03.11 (чанк C): окно очистки неиспользуемых моделей/текстур.
+    # Скан в фоне (in-process), список с галочками, подтверждение,
+    # перенос в бэкап через tool_unused_models.backup_selected;
+    # после переноса — повторный скан (список должен опустеть).
+    def _umodels_window(self):
+        w0 = self._win_existing('umodels')
+        if w0 is not None:
+            return w0
+        win = ctk.CTkToplevel(self)
+        win.title('Неиспользуемые модели и текстуры')
+        try:
+            win.geometry('940x660')
+        except Exception:
+            pass
 
-        def work():
-            return self._run_streamed(cmd)
+        def _front():
+            try:
+                win.lift()
+                win.focus_force()
+            except Exception:
+                pass
+        win.after(200, _front)
 
-        def done(res):
-            code = res[0] if isinstance(res, tuple) else 1
-            self._log('>>> Скан моделей: код %d%s'
-                      % (code, '' if code == 0 else ' — смотри журнал'),
-                      'ok' if code == 0 else 'err')
+        import tool_unused_models as tum
 
-        self._bg(work, done)
+        top, ti = self._card(win, 'Карта (lni)')
+        top.pack(fill='x', padx=8, pady=6)
+        row = ctk.CTkFrame(ti, fg_color="transparent")
+        row.pack(fill="x")
+        ctk.CTkLabel(row, text='Папка карты:', font=FONT_SMALL).pack(side='left')
+        e_dir = ctk.CTkEntry(row, font=FONT_MONO, height=30)
+        e_dir.pack(side='left', fill='x', expand=True, padx=6)
+        e_dir.insert(0, self.e_tgt.get().strip())
+        self._add_hist(e_dir, 'map')
+
+        def _pick():
+            import tkinter.filedialog as fd
+            d = fd.askdirectory(initialdir=e_dir.get() or HERE)
+            if d:
+                e_dir.delete(0, 'end')
+                e_dir.insert(0, d)
+        ctk.CTkButton(row, text='...', width=36, height=30,
+                      command=_pick).pack(side='left')
+
+        rowb = ctk.CTkFrame(ti, fg_color="transparent")
+        rowb.pack(fill="x", pady=(6, 0))
+        b_scan = ctk.CTkButton(rowb, text='Скан', width=100, height=30,
+                               command=lambda: _scan())
+        b_scan.pack(side='left', padx=3)
+        b_del = ctk.CTkButton(rowb, text='Перенести в бэкап', width=160,
+                              height=30, state='disabled',
+                              command=lambda: _delete())
+        b_del.pack(side='left', padx=3)
+        lbl = ctk.CTkLabel(rowb, text='', font=FONT_SMALL)
+        lbl.pack(side='left', padx=6)
+
+        body = ctk.CTkScrollableFrame(win, fg_color="transparent")
+        body.pack(fill='both', expand=True, padx=8, pady=4)
+
+        st = {'models': [], 'tex': [], 'tex_owner': {}}
+        mv = {}     # модель -> BooleanVar
+        tv = {}     # текстура -> BooleanVar
+        tcb = {}    # текстура -> чекбокс (для enable/disable)
+
+        def _busy(on):
+            b_scan.configure(state='disabled' if on else 'normal')
+            if on:
+                b_del.configure(state='disabled')
+            # в normal b_del возвращает _render (по факту кандидатов)
+            # или _ferr (после ошибки переноса)
+
+        def _update_tex():
+            # текстура зачёркнута и прижата, если хоть один её владелец
+            # остаётся на карте (не выбран в списке на перенос)
+            sel = {m for m, v in mv.items() if v.get()}
+            dtex = set(tum.deletable_tex(st['tex'], st['tex_owner'], sel))
+            for t, v in tv.items():
+                ok = t in dtex
+                if not ok:
+                    v.set(False)
+                try:
+                    tcb[t].configure(state='normal' if ok else 'disabled')
+                except Exception:
+                    pass
+
+        def _render(res):
+            for wdg in body.winfo_children():
+                wdg.destroy()
+            unused_models, unused_tex, tex_owner, kept, total = res
+            st.update(models=unused_models, tex=unused_tex,
+                      tex_owner=tex_owner)
+            mv.clear(); tv.clear(); tcb.clear()
+            if not unused_models and not unused_tex:
+                ctk.CTkLabel(body, text='Неиспользуемых моделей и текстур нет '
+                                        '(сохранено со ссылками: %d).' % len(kept),
+                             font=FONT_SMALL).pack(anchor='w', padx=8, pady=10)
+                lbl.configure(text='кандидатов: 0')
+                b_del.configure(state='disabled')
+                return
+            ctk.CTkLabel(body, text='Модели без ссылок (%d):' % len(unused_models),
+                         font=FONT_SMALL).pack(anchor='w', padx=8, pady=(6, 2))
+            for m in unused_models:
+                v = ctk.BooleanVar(value=True)
+                mv[m] = v
+                ctk.CTkCheckBox(body, text=m.replace(os.sep, '/'), variable=v,
+                                command=_update_tex, font=FONT_MONO,
+                                checkbox_width=20, checkbox_height=20
+                                ).pack(anchor='w', padx=16, pady=1)
+            ctk.CTkLabel(body, text='Текстуры (%d) — зачёркнуты, пока жива хоть одна модель-владелец:'
+                         % len(unused_tex), font=FONT_SMALL
+                         ).pack(anchor='w', padx=8, pady=(8, 2))
+            for t in unused_tex:
+                owners = tex_owner.get(t, [])
+                note = ('  <- ' + ', '.join(x.replace(os.sep, '/') for x in owners[:2])
+                        + ('...' if len(owners) > 2 else '')) if owners else '  <- без владельцев'
+                v = ctk.BooleanVar(value=False)
+                tv[t] = v
+                cb = ctk.CTkCheckBox(body, text=t.replace(os.sep, '/') + note,
+                                     variable=v, font=FONT_MONO,
+                                     checkbox_width=20, checkbox_height=20)
+                cb.pack(anchor='w', padx=16, pady=1)
+                tcb[t] = cb
+            _update_tex()
+            lbl.configure(text='моделей: %d, текстур: %d (сохранено со ссылками: %d)'
+                          % (len(unused_models), len(unused_tex), len(kept)))
+            b_del.configure(state='normal')
+
+        def _scan():
+            md = e_dir.get().strip().strip('"')
+            if not md or not os.path.isdir(md):
+                lbl.configure(text='папка карты не найдена: %r' % md)
+                return
+            _busy(True)
+            lbl.configure(text='скан...')
+
+            def _thread():
+                try:
+                    res = tum.scan_map(md)
+                except Exception as e:
+                    res = e
+
+                def _fin():
+                    _busy(False)
+                    if isinstance(res, Exception):
+                        lbl.configure(text='ОШИБКА скана: %s' % res)
+                        return
+                    _render(res)
+                    try:
+                        # res: (models, tex, owner, kept, total) — отчёту нужны первые 4
+                        txt = tum.report_text(md, *res[:4])
+                        io.open(os.path.join(cfgwork.dir(self._cfg_path()),
+                                             'unused_models_report.txt'),
+                                'wb').write(txt.encode('utf-8'))
+                    except Exception:
+                        pass
+                self._safe_after(win, _fin)
+            threading.Thread(target=_thread, daemon=True).start()
+
+        def _delete():
+            md = e_dir.get().strip().strip('"')
+            models = [m for m, v in mv.items() if v.get()]
+            sel = set(models)
+            dtex = set(tum.deletable_tex(st['tex'], st['tex_owner'], sel))
+            texs = [t for t, v in tv.items() if v.get() and t in dtex]
+            if not os.path.isdir(md):
+                lbl.configure(text='папка карты не найдена: %r' % md)
+                return
+            if not models and not texs:
+                lbl.configure(text='ничего не выбрано')
+                return
+            bdir = os.path.join(cfgwork.dir(self._cfg_path()), 'transfer_backup',
+                                'unused_models', time.strftime('%Y%m%d-%H%M%S'))
+            if not messagebox.askyesno(
+                    'Подтверждение',
+                    'Перенести в бэкап: моделей %d, текстур %d.\n'
+                    'Файлы НЕ стираются — переносятся в:\n%s\nПродолжить?'
+                    % (len(models), len(texs), bdir)):
+                return
+            _busy(True)
+            lbl.configure(text='перенос в бэкап...')
+
+            def _thread():
+                try:
+                    nm, nt, mp = tum.backup_selected(md, models, texs, bdir)
+                    res2 = tum.scan_map(md)
+
+                    def _fin():
+                        _busy(False)
+                        _render(res2)
+                        msg = '>>> Неисп. модели: перенесено %d моделей, %d текстур. Бэкап: %s' % (nm, nt, bdir)
+                        self._log(msg, 'ok')
+                        lbl.configure(text='перенесено %d моделей, %d текстур; бэкап: %s'
+                                      % (nm, nt, bdir))
+                    self._safe_after(win, _fin)
+                except Exception as e:
+                    def _ferr():
+                        _busy(False)
+                        b_del.configure(state='normal')
+                        lbl.configure(text='ОШИБКА: %s' % e)
+                        self._log('>>> Неисп. модели: ошибка переноса: %s' % e, 'err')
+                    self._safe_after(win, _ferr)
+            threading.Thread(target=_thread, daemon=True).start()
+
+        # 03.11: регистрация — одно окно на тип (повторное открытие поднимает)
+        self._win_reg('umodels', win)
+        return win
 
     # 22.10: пресет-сборер — считать замыкание deps от «Корни deps» и
     # записать transfer_config_set.json (include с типами; существующие
