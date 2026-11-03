@@ -572,7 +572,12 @@ class App(ctk.CTk):
 
     def _bg(self, work, done=None):
         """20.10: фоновая задача без заморозки UI. work() -> результат,
-        done(результат) выполняется в главном потоке."""
+        done(результат) выполняется в главном потоке.
+        03.11: done доставляется через очередь (маркер __bgdone__):
+        after() из рабочего потока в новых tkinter бросает RuntimeError
+        («main thread is not in main loop»), который глотался except'ом —
+        done не вызывался никогда. При сбое work() done НЕ вызывается
+        (как и раньше), сбой виден в журнале."""
         def run():
             try:
                 res = work()
@@ -580,16 +585,16 @@ class App(ctk.CTk):
                 self._log('ОШИБКА в фоновой задаче: %s' % e, 'err')
                 return
             if done is not None:
-                try:
-                    self.after(0, lambda: done(res))
-                except Exception:
-                    pass
+                self.q.put(('__bgdone__', (done, res), None))
         threading.Thread(target=run, daemon=True).start()
 
     def _safe_after(self, win, fn):
-        """after() из рабочего потока: окно могло быть закрыто."""
+        """after() из рабочего потока: окно могло быть закрыто.
+        03.11: через очередь — after() из рабочего потока в новых tkinter
+        бросает RuntimeError («main thread is not in main loop»), прежний
+        try/except молча терял вызов (таймеры окон замирали)."""
         try:
-            win.after(0, fn)
+            self.q.put(('__winafter__', (win, fn), None))
         except Exception:
             pass
 
@@ -1609,6 +1614,23 @@ class App(ctk.CTk):
         # НЕ трогается (оркестратор требует эти ключи, pop ломал бы CLI)
         self.e_sbak = srv_row('safety', 'backup_dir', 'Бэкапы этапов:')
         self.e_sstate = srv_row('safety', 'state_file', 'Файл state:')
+        # 03.11: лимиты каталогов — числа, поэтому без кнопки выбора папки
+        def srv_num(key, label, tip):
+            r = ctk.CTkFrame(pi7, fg_color="transparent")
+            r.pack(fill="x", pady=1)
+            ctk.CTkLabel(r, text=label, width=132, anchor="w",
+                         font=FONT_SMALL).pack(side="left")
+            e = ctk.CTkEntry(r, font=FONT_MONO, height=26, width=90)
+            e.pack(side="left", padx=4, anchor="w")
+            Tooltip(e, tip)
+            return e
+        self.e_bkeep = srv_num(
+            'backup_keep_old', 'Бэкапов держать:',
+            "Лимит каталогов в backup/_old (safety.backup_keep_old):\n"
+            "лишние пакуются в zip (ничего не удаляется).\n0 = без лимита. Пусто = дефолт оркестратора (20).")
+        self.e_lkeep = srv_num(
+            'stage_log_keep', 'Логов этапов держать:',
+            "Лимит stage-логов в logs/ (safety.stage_log_keep),\nстарые удаляются. 0 = без лимита.\nПусто = дефолт оркестратора (30).")
 
         # 03.11: что проверяет верификация (stage_verify, verify_check) —
         # раньше только вручную в JSON
@@ -1732,6 +1754,33 @@ class App(ctk.CTk):
         self.b_umodels = ab_svc('Проверка и чистка', "Неисп. модели...",
            lambda: self._umodels_window(),
            "Очистка приёмника от моделей (.mdl/.mdx) без ссылок и\nсвязанных .blp. Скан учитывает таблицы, код, w3i/skin/misc/imp,\nтекстуры ВНУТРИ mdl/mdx (Image/TEXS), вариации декора.\nСкан -> список с галочками -> подтверждение -> перенос в\n<конфиг>_work/transfer_backup/unused_models/<штамп>/\n(манифест внутри). Текстуры забираются только вместе со\nсвоими моделями. Ничего не стирается — только перенос в бэкап.")
+        # 03.11: диагностика кода/иконок — инструменты CLI (tool_code_check,
+        # tool_icons_check) получили кнопки: редактор при битом JASS падает
+        # молча и место ошибки не называет, пропавшие иконки по путям не ищет
+        self.b_codechk = ab_svc('Проверка и чистка', "Код (JASS): проверить...",
+           lambda: self._diag_window(
+               'codechk', 'Проверка JASS-кода карты',
+               [('Карта (lni):', lambda: self.e_tgt.get().strip(), 'dir',
+                 'Приёмник: проверяются map/war3map.j и trigger/**/*.j,\nфайлы не изменяются.'),
+                ('Донор (необязательно):', lambda: self.e_src.get().strip(), 'dir',
+                 'Сверка с донором: вызовы функций, которых в приёмнике НЕТ,\nа в доноре ЕСТЬ (потеря при дедупе/переносе).'),
+                ('Префикс входов:', lambda: (self.cfg.get('code') or {}).get('func_prefix', ''), 'text',
+                 'Функции-входы с префиксом, которых никто не вызывает —\nпрямая причина «логика не стартует» (из конфига code.func_prefix).')],
+               lambda v: self._cmd_code_check(v)),
+           "Проверка JASS приёмника БЕЗ изменений, с местом ошибки\n(файл:строка) — редактор при битом коде падает молча:\nдисбаланс function/if/loop, незакрытые строки, дубли функций\n(«тела РАЗНЫЕ») и глобалов («multiply defined», расхождение\nтипов), необъявленные udg_/gg_, gg_ без set (в игре null),\nвходы с префиксом без вызова, потерянные при дедупе функции донора.")
+        self.b_iconchk = ab_svc('Проверка и чистка', "Иконки/ассеты: проверить...",
+           lambda: self._diag_window(
+               'iconchk', 'Проверка путей ассетов и иконок',
+               [('Карта (lni):', lambda: self.e_tgt.get().strip(), 'dir',
+                 'Приёмник: пути из таблиц (Art/Model/file) и строк кода\nсверяются с resource/sound и table/imp.ini.'),
+                ('Донор (необязательно):', lambda: self.e_src.get().strip(), 'dir',
+                 'Где искать файл, если в приёмнике его нет: «есть в доноре\nвот тут — скопируй сюда и впиши в imp.ini».'),
+                ('Фильтр (подстрока):', lambda: '', 'text',
+                 'Только пути с этой подстрокой, например: bloodstrike.\nПусто = все пути.'),
+                ('Prebuilt (--std):', lambda: (self.cfg.get('mapping') or {}).get('prebuilt_dir', ''), 'dir',
+                 'prebuilt/Custom из w3x2lni — эталон стандартных иконок игры\n(без него стандартные пути помечаются «нет файла»).')],
+               lambda v: self._cmd_icons_check(v)),
+           "По каждому пути ассета (.blp/.tga/.mdx/.mp3...): файл лежит\nв resource/sound ПО ЭТОМУ пути? вписан в table/imp.ini (без\nзаписи при сборке не упакуется)? стандартная иконка игры?\nесть ли файл в доноре и где. Группы: ЦЕЛЫЕ / СТАНДАРТНЫЕ /\nПРЕДУПРЕЖДЕНИЯ / БИТЫЕ ПУТИ — с ссылками «таблица:секция поле»\nи «код файл:строка».")
         self.b_rawconv = ab_svc('Триггеры и код', "Конверт равкодов...", self._rawconv_window,
            "Разовый конверт 0xXXXXXXXX -> 'RAWC' (base-256) в скрипте карты.\nВход: файл .j или папка карты (ищет map/war3map.j, war3map.j,\ntrigger/code.j). Скан -> конверт (бэкап + лог замен).")
         self.b_deob = ab_svc('Триггеры и код', "Деобфускация имён...", self._deob_window,
@@ -1747,6 +1796,15 @@ class App(ctk.CTk):
         # 03.11: «Открыть папку» и «Манифест» теперь в _svc_btns — в обоих
         # режимах ведут себя как остальные сервисные кнопки
         self.b_openfolder = ab_svc('Отчёты и прочее', "Открыть папку", self._open_here)
+        # 03.11: разбор war3map.w3r без изменений — после мержа областей
+        # показывает, что вставилось и остался ли родной хвост приёмника
+        self.b_w3rchk = ab_svc('Отчёты и прочее', "Области (w3r): проверить...",
+           lambda: self._diag_window(
+               'w3rchk', 'Разбор war3map.w3r (области)',
+               [('Файл w3r:', self._default_w3r, 'file',
+                 'war3map.w3r приёмника (lni: map/war3map.w3r).\nБез изменений; можно указать файл донора.')],
+               lambda v: self._cmd_w3r_check(v)),
+           "Разбор war3map.w3r: версия, счётчик шапки против числа записей,\nразмер родного хвоста (мусор приёмника, 42..84 байт — норма),\nсписок областей с координатами. После мержа областей ожидание:\nразобрано == счётчику, хвост не изменился. Код 1 — файл не\nразобрался (покажет смещение и hex).")
 
         # 22.10 (рефактор A): единые списки кнопок для _apply_mode —
         # добавление новой кнопки не требует правки режима вручную
@@ -1756,9 +1814,10 @@ class App(ctk.CTk):
                             self.b_geom, self.b_geom_dry, self.b_testmap]
         self._svc_btns = [self.b_verify, self.b_cleanup, self.b_repair,
                           self.b_trigclean, self.b_gdedup, self.b_umodels,
+                          self.b_codechk, self.b_iconchk,
                           self.b_rawconv, self.b_deob, self.b_import_trig,
                           self.b_split_mono, self.b_manifest,
-                          self.b_openfolder]
+                          self.b_openfolder, self.b_w3rchk]
 
         # --- статусбар ---
         # 22.10 (UI): перенесён выше вкладок (до них по порядку паковки).
@@ -2340,6 +2399,23 @@ class App(ctk.CTk):
                 # 20.10 (аудит): чипы прогресса — после каждого этапа
                 self._refresh_progress()
                 continue
+            if msg == '__bgdone__':
+                # 03.11: завершение _bg — done() строго в главном потоке
+                fn, res = tag
+                try:
+                    fn(res)
+                except Exception as e:
+                    self._log('ОШИБКА в коллбэке фоновой задачи: %s' % e, 'err')
+                continue
+            if msg == '__winafter__':
+                # 03.11: _safe_after — вызов fn в главном потоке; окно могло
+                # закрыться — сбой виджета не роняет обработчик очереди
+                w, fn = tag
+                try:
+                    fn()
+                except Exception:
+                    pass
+                continue
             if msg == '__done__':
                 self.running = False
                 self.b_stop.configure(state='disabled')
@@ -2766,6 +2842,21 @@ class App(ctk.CTk):
         _ss = self.e_sstate.get().strip()
         if _ss:
             cfg.setdefault('safety', {})['state_file'] = _ss
+        # 03.11: лимиты каталогов (числа) — пусто = ключ удаляется и
+        # работает дефолт оркестратора (20 / 30); 0 = без лимита
+        for _ent, _key in ((getattr(self, 'e_bkeep', None), 'backup_keep_old'),
+                           (getattr(self, 'e_lkeep', None), 'stage_log_keep')):
+            if _ent is None:
+                continue
+            _v = _ent.get().strip()
+            _c = cfg.setdefault('safety', {})
+            if not _v:
+                _c.pop(_key, None)
+                continue
+            try:
+                _c[_key] = int(_v)
+            except ValueError:
+                self._log('safety.%s: «%s» — не число, ключ оставлен прежним' % (_key, _v), 'warn')
         # 03.11: группы проверок верификации (нет ключа = проверять)
         _vc = {}
         if not self.v_vc_jass.get():
@@ -2987,6 +3078,16 @@ class App(ctk.CTk):
         self.v_vc_globals.set(bool(_vc_cfg.get('globals', True)))
         self.v_vc_regions.set(bool(_vc_cfg.get('regions', True)))
         self.v_vc_trig.set(bool(_vc_cfg.get('trig', True)))
+        # 03.11: лимиты каталогов — восстановление из конфига
+        for _attr, _key in (('e_bkeep', 'backup_keep_old'),
+                            ('e_lkeep', 'stage_log_keep')):
+            _ent = getattr(self, _attr, None)
+            if _ent is None:
+                continue
+            _val = self.cfg.get('safety', {}).get(_key)
+            _ent.delete(0, 'end')
+            if _val is not None:
+                _ent.insert(0, str(_val))
         # 22.10: пути Обслуживания — восстановление из конфига
         for attr, sec, key in [('e_clog', 'cleanup', 'log_dir'),
                                ('e_cbak', 'cleanup', 'backup_dir'),
@@ -3231,6 +3332,175 @@ class App(ctk.CTk):
             self._log('>>> Манифест: код %d' % code, 'ok' if code == 0 else 'err')
 
         self._bg(work, done)
+
+    # ---------- 03.11: универсальное окно диагностики ----------
+    # Поля: (подпись, значение_или_callable, тип, тултип); тип 'dir' —
+    # выбор папки, 'file' — выбор файла, 'text' — строка. Значение-callable
+    # вычисляется при ОТКРЫТИИ окна (self.cfg к моменту _build ещё пуст).
+    # build_cmd(значения) -> список команды; ValueError — текст в окно.
+    # Вывод инструмента: построчно в журнал (_run_streamed) и целиком в
+    # окно результата с «Копировать» — редактор место ошибки не называет,
+    # поэтому отчёт удобно копировать в чат.
+    def _diag_window(self, key, title, fields, build_cmd, note=None):
+        w0 = self._win_existing(key)
+        if w0 is not None:
+            return w0
+        win = ctk.CTkToplevel(self)
+        win.title(title)
+        try:
+            win.geometry('880x640')
+        except Exception:
+            pass
+
+        def _front():
+            try:
+                win.lift()
+                win.focus_force()
+            except Exception:
+                pass
+        win.after(200, _front)
+
+        top, ti = self._card(win, 'Параметры')
+        top.pack(fill='x', padx=8, pady=6)
+        if note:
+            ctk.CTkLabel(ti, text=note, font=FONT_MICRO, justify='left',
+                         anchor='w').pack(fill='x', pady=(0, 4))
+        entries = []
+        for lbl, init, kind, tip in fields:
+            row = ctk.CTkFrame(ti, fg_color='transparent')
+            row.pack(fill='x', pady=2)
+            ctk.CTkLabel(row, text=lbl, font=FONT_SMALL,
+                         anchor='w').pack(side='left', padx=(0, 6))
+            e = ctk.CTkEntry(row, font=FONT_MONO, height=28)
+            e.pack(side='left', fill='x', expand=True)
+            v = init() if callable(init) else init
+            if v:
+                e.insert(0, v)
+            if tip:
+                Tooltip(e, tip)
+            if kind in ('dir', 'file'):
+                def _pick(e=e, kind=kind):
+                    import tkinter.filedialog as fd
+                    cur = e.get().strip()
+                    if kind == 'dir':
+                        d = fd.askdirectory(initialdir=cur or HERE)
+                    else:
+                        d = fd.askopenfilename(
+                            initialdir=os.path.dirname(cur) or HERE)
+                    if d:
+                        e.delete(0, 'end')
+                        e.insert(0, d.replace('/', '\\'))
+                ctk.CTkButton(row, text='...', width=32, height=26,
+                              command=_pick).pack(side='left', padx=(4, 0))
+            entries.append(e)
+
+        rb, ri = self._card(win, 'Результат')
+        rb.pack(fill='both', expand=True, padx=8, pady=(0, 6))
+        brow = ctk.CTkFrame(ri, fg_color='transparent')
+        brow.pack(fill='x')
+        st = ctk.CTkLabel(brow, text='', font=FONT_SMALL, anchor='w')
+        st.pack(side='left', fill='x', expand=True)
+        b_chk = ctk.CTkButton(brow, text='Проверить', width=120, height=28,
+                              command=lambda: None,
+                              fg_color=OKGREEN, hover_color=OKGREEN_H)
+        b_chk.pack(side='right')
+        ctk.CTkButton(brow, text='Копировать', width=110, height=28,
+                      command=lambda: self._diag_copy(out, st)).pack(
+                          side='right', padx=(0, 6))
+        out = ctk.CTkTextbox(ri, font=FONT_MONO)
+        out.pack(fill='both', expand=True, pady=(4, 0))
+
+        def _check():
+            vals = [e.get().strip() for e in entries]
+            out.delete('1.0', 'end')
+            # 03.11: text_color=None в CTkLabel запрещён — нейтральный цвет
+            st.configure(text='', text_color=("gray35", "gray62"))
+            try:
+                cmd = build_cmd(vals)
+            except ValueError as ex:
+                out.insert('end', '%s\n' % ex)
+                return
+            b_chk.configure(state='disabled')
+            st.configure(text='идёт...')
+            self._log('>>> %s' % title, 'ok')
+
+            def work():
+                # 03.11: сбои запуска не глушатся в _bg — done получит кортеж
+                # (код, текст), окно выйдет из состояния «идёт...»
+                try:
+                    return self._run_streamed(cmd)
+                except Exception as e:
+                    return (1, 'ошибка запуска: %s' % e)
+
+            def done(res):
+                code = res[0] if isinstance(res, tuple) else 1
+                text = res[1] if isinstance(res, tuple) else ''
+                out.insert('end', text + ('\n' if text else ''))
+                out.insert('end', '>>> код выхода: %d\n' % code)
+                st.configure(text='готово, код %d' % code,
+                             text_color=(OKGREEN if code == 0 else DANGER))
+                try:
+                    b_chk.configure(state='normal')
+                except Exception:
+                    pass
+            self._bg(work, done)
+        b_chk.configure(command=_check)
+        self._win_reg(key, win)
+        return win
+
+    def _diag_copy(self, out, st):
+        """03.11: копия отчёта диагностики в буфер — для чата/баг-репорта."""
+        try:
+            txt = out.get('1.0', 'end').strip()
+        except Exception:
+            return
+        if txt:
+            self.clipboard_clear()
+            self.clipboard_append(txt)
+            st.configure(text='скопировано в буфер')
+
+    # 03.11: дефолт поля w3r — war3map.w3r приёмника (lni: map/), если есть
+    def _default_w3r(self):
+        t = self.e_tgt.get().strip()
+        if t:
+            p = os.path.join(t, 'map', 'war3map.w3r')
+            if os.path.exists(p):
+                return p.replace('/', '\\')
+        return ''
+
+    # 03.11: сборщики команд для окон диагностики (tool_*.py — только чтение)
+    def _cmd_code_check(self, vals):
+        tgt = vals[0] if len(vals) > 0 else ''
+        if not tgt:
+            raise ValueError('Укажи карту (lni-папку приёмника).')
+        cmd = [sys.executable, '-u', os.path.join(HERE, 'tool_code_check.py'), tgt]
+        if len(vals) > 1 and vals[1]:
+            cmd.append(vals[1])
+        pfx = (vals[2] if len(vals) > 2 else '') or ''
+        if pfx:
+            cmd += ['--entry-prefix', pfx]
+        return cmd
+
+    def _cmd_icons_check(self, vals):
+        tgt = vals[0] if len(vals) > 0 else ''
+        if not tgt:
+            raise ValueError('Укажи карту (lni-папку приёмника).')
+        cmd = [sys.executable, '-u', os.path.join(HERE, 'tool_icons_check.py'), tgt]
+        if len(vals) > 1 and vals[1]:
+            cmd.append(vals[1])
+        focus = (vals[2] if len(vals) > 2 else '') or ''
+        if focus:
+            cmd += ['--focus', focus]
+        std = (vals[3] if len(vals) > 3 else '') or ''
+        if std:
+            cmd += ['--std', std]
+        return cmd
+
+    def _cmd_w3r_check(self, vals):
+        p = vals[0] if vals else ''
+        if not p:
+            raise ValueError('Укажи файл war3map.w3r (lni: map/war3map.w3r).')
+        return [sys.executable, '-u', os.path.join(HERE, 'tool_w3r_check.py'), p]
 
     # 03.11 (чанк C): окно очистки неиспользуемых моделей/текстур.
     # Скан в фоне (in-process), список с галочками, подтверждение,
