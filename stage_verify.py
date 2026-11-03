@@ -740,8 +740,11 @@ def main():
             _rb = io.open(os.path.join(tgt, 'map', 'war3map.w3r'), 'rb').read()
             _rw = _sgw.parse_w3r(_rb)
             if _rw['consumed'] != len(_rb):
-                errs += 1
-                print('W3R: %d байт хвоста файла не разобраны (записей %d)'
+                # 03.11: родной мусорный хвост приёмника (LOWSTOUFS/LOWWWWNEW
+                # 42..54 байт) сохраняется переносом — не ошибка формата
+                warns += 1
+                print('W3R: %d байт родного хвоста за последней записью '
+                      '(сохранены как есть, записей %d)'
                       % (len(_rb) - _rw['consumed'], _rw['count']))
             _ids, _nms = {}, {}
             for _rec in _rw['recs']:

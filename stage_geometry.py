@@ -63,12 +63,12 @@ def write_doo(recs, out_path, tail=None):
 
 
 # 03.11: области (war3map.w3r). Формат разобран эмпирически
-# (docs/session-2026-11-02-dedup-shift-coords.md): int version, int count;
-# запись = float left,bottom,right,top (16 байт) + int nameLen + имя
-# (nameLen байт, включая NUL) + int id + 13 байт хвоста (4 нуля + 4 нуля +
-# цвет ff 80 80 ff + 1). Длина записи переменная (зависит от имени) —
-# только последовательный разбор. LOWWWW: 203 записи = ровно 8171 байт.
-W3R_TAIL = 13  # байт хвоста записи после id
+# (docs/session-2026-11-02-dedup-shift-coords.md; проверено на LG 1 запись
+# и LOWSTOUFS/LOWWWW 203 записи): int version, int count;
+# запись = float left,bottom,right,top (16 байт) + C-имя (байты до и
+# включая NUL, поля nameLen в файле НЕТ) + int32 id + 9 байт хвоста.
+# Длина записи переменная (зависит от имени) — только последовательный разбор.
+W3R_TAIL = 9  # байт хвоста записи после id
 
 def parse_w3r(b):
     """Последовательный разбор war3map.w3r. Имя и хвост возвращаются
@@ -81,18 +81,17 @@ def parse_w3r(b):
     off = 8
     recs = []
     for k in range(cnt):
-        if off + 16 + 4 > len(b):
+        if off + 16 + 4 + 1 > len(b):
             raise ValueError('запись %d обрывается на границах (смещение %d)' % (k, off))
         left, bottom, right, top = struct.unpack_from('<4f', b, off)
         off += 16
-        nl = struct.unpack_from('<i', b, off)[0]
-        off += 4
-        if not (0 <= nl < 500):
-            raise ValueError('запись %d: nameLen %d вне 0..499' % (k, nl))
-        if off + nl + 4 + W3R_TAIL > len(b):
+        e = b.find(b'\x00', off)
+        if e < 0 or e - off > 499:
+            raise ValueError('запись %d: имя не найдено или длиннее 500' % k)
+        name = b[off:e + 1]
+        off = e + 1
+        if off + 4 + W3R_TAIL > len(b):
             raise ValueError('запись %d: имя/хвост за концом файла' % k)
-        name = b[off:off + nl]
-        off += nl
         rid = struct.unpack_from('<i', b, off)[0]
         off += 4
         tail = b[off:off + W3R_TAIL]
@@ -103,10 +102,9 @@ def parse_w3r(b):
 
 
 def _w3r_rec_bytes(left, bottom, right, top, name, rid, tail):
-    """Сборка записи w3r: границы + nameLen + имя (байты, с NUL) + id + хвост."""
+    """Сборка записи w3r: границы + C-имя (с NUL) + id + хвост."""
     return (struct.pack('<4f', left, bottom, right, top)
-            + struct.pack('<i', len(name)) + name
-            + struct.pack('<i', rid) + tail)
+            + name + struct.pack('<i', rid) + tail)
 
 def read_w3e_heights(path):
     """Высоты рельефа приёмника: {(tx, ty): height_float} по центрам тайлов.
@@ -620,14 +618,20 @@ def merge_w3r(src_map, tgt_map, dx, dy, prefix, dry, bounds=None, log=None):
         return {'added': added, 'dup': dup, 'out': out_side,
                 'tail_warn': tail_warn, 'noname': noname}
     if added:
-        nb = bytearray(t_b)
+        # 03.11: вставки идут ДО родного хвоста приёмника (мусорные байты
+        # за последней записью), иначе парсер читает хвост как запись.
+        tail = t_b[t_w['consumed']:]
+        nb = bytearray(t_b[:t_w['consumed']] + b''.join(new_recs) + tail)
         struct.pack_into('<I', nb, 4, t_w['count'] + added)
-        nb += b''.join(new_recs)
         atomic_write(tp, bytes(nb))
         # проверка: перечитать, счётчик и размер сойдутся
+        # (мусорный хвост приёмника за последней записью сохранён:
+        # consumed = consumed исходных записей + байты вставок)
         chk = parse_w3r(io.open(tp, 'rb').read())
-        assert chk['count'] == t_w['count'] + added and chk['consumed'] == len(nb), \
-            'w3r перечитан неверно: count=%d consumed=%d' % (chk['count'], chk['consumed'])
+        expect = t_w['consumed'] + sum(len(x) for x in new_recs)
+        assert chk['count'] == t_w['count'] + added and chk['consumed'] == expect, \
+            'w3r перечитан неверно: count=%d consumed=%d (ожидалось count=%d consumed=%d)' \
+            % (chk['count'], chk['consumed'], t_w['count'] + added, expect)
         _p('w3r записан: %d областей (было %d), разбор чист'
            % (chk['count'], t_w['count']))
     return {'added': added, 'dup': dup, 'out': out_side,
