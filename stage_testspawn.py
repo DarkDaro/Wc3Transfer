@@ -1,7 +1,8 @@
 # 17.09: Этап testspawn — генерация TestSpawn .j для перенесённых героев
 # Логика ufs_testspawn_v2.py, параметризованная:
 #   cfg['testspawn'] = {enabled, heroes: [ID источника] (пусто = все unit из deps),
-#                       rect: 'gg_rct_team_1_spawn', items: true}
+#                       rect: 'gg_rct_team_1_spawn',
+#                       items: true (все из deps) | false | [ID источника]}
 # Выход: <target>/trigger/<deploy_to>/90-TestSpawn.j
 import io, os, sys, json, re
 
@@ -50,15 +51,30 @@ def main():
         else:
             print('  герой %s не в маппинге — пропуск' % old)
 
-    # предметы (кастомные из deps, кроме prebuilt)
+    # 03.11: предметы. items принимает true/false/список ID источника:
+    #   true или нет ключа — все кастомные предметы из deps (как раньше);
+    #   false или [] — без предметов;
+    #   список — только эти предметы через маппинг (deps не нужен).
+    # Раньше движок понимал только bool: список от GUI давал ВСЕ предметы
+    # из deps — непустой список это истина, содержимое игнорировалось.
     items = []
-    deps_p = cfgwork.file(cfgp, 'deps_result.json')
-    if ts.get('items', True) and os.path.exists(deps_p):
-        deps = json.load(io.open(deps_p, 'rb'))
-        for old in deps['objects'].get('item', []):
-            new = mp.get('item:' + old)
-            if new:
-                items.append(new)
+    tsi = ts.get('items', True)
+    if tsi:
+        if isinstance(tsi, list):
+            for old in tsi:
+                new = mp.get('item:' + old)
+                if new:
+                    items.append(new)
+                else:
+                    print('  предмет %s не в маппинге — пропуск' % old)
+        else:
+            deps_p = cfgwork.file(cfgp, 'deps_result.json')
+            if os.path.exists(deps_p):
+                deps = json.load(io.open(deps_p, 'rb'))
+                for old in deps['objects'].get('item', []):
+                    new = mp.get('item:' + old)
+                    if new:
+                        items.append(new)
 
     # 22.09: точка спавна. 'center' или пусто = центр карты (0, 0) — видно точно.
     rect = (ts.get('rect') or 'center').strip()

@@ -126,6 +126,7 @@ DEFAULT_CFG = {
         'null_broken_gguits': True,
     },
     'geometry': {'enabled': False, 'offset': None, 'recount_z': True},
+    # items: true = все предметы из deps; false = без предметов; список = только эти ID
     'testspawn': {'enabled': False, 'heroes': [], 'items': True, 'rect': 'center'},
     'mapping': {
         'pkl': 'transfer_mapping.pkl', 'registry': 'target_id_registry.json',
@@ -1558,13 +1559,16 @@ class App(ctk.CTk):
                      font=FONT_SMALL, anchor="w").pack(fill="x", pady=(4, 0))
         self.e_ts = ctk.CTkEntry(gi2, font=FONT_MONO, height=28)
         self.e_ts.pack(fill="x", pady=(0, 6))
-        # 03.11: testspawn.items — предметы спавна (раньше только в JSON)
-        ctk.CTkLabel(gi2, text="Предметы TestSpawn (пусто = без предметов):",
+        # 03.11: testspawn.items — предметы спавна (раньше только в JSON);
+        # пусто = ВСЕ из deps (items: true, симметрично с героями)
+        ctk.CTkLabel(gi2, text="Предметы TestSpawn (пусто = все из deps):",
                      font=FONT_SMALL, anchor="w").pack(fill="x")
         self.e_tsitems = ctk.CTkEntry(gi2, font=FONT_MONO, height=28)
         self.e_tsitems.pack(fill="x", pady=(0, 6))
-        Tooltip(self.e_tsitems, "Равкоды предметов для спавна\n"
-                                "(testspawn.items), например: ratf, mlst.")
+        Tooltip(self.e_tsitems, "Равкоды предметов для спавна через запятую\n"
+                                "(testspawn.items), например: ratf, mlst.\n"
+                                "Пусто = все предметы из deps;\n"
+                                "«без предметов» — items: false в JSON.")
         # 22.09: точка спавна (center = 0,0 центр карты)
         ctk.CTkLabel(gi2, text="Точка спавна (center = 0,0 или имя региона):",
                      font=FONT_SMALL, anchor="w").pack(fill="x")
@@ -2593,8 +2597,17 @@ class App(ctk.CTk):
             cfg['geometry'].pop('w3e', None)
         cfg['testspawn']['enabled'] = self.v_ts.get()
         cfg['testspawn']['heroes'] = [t.strip() for t in self.e_ts.get().split(',') if t.strip()]
-        # 03.11: предметы спавна — конфиг↔UI вместе
-        cfg['testspawn']['items'] = [t.strip() for t in self.e_tsitems.get().split(',') if t.strip()]
+        # 03.11: предметы спавна — конфиг↔UI вместе. Пусто = ВСЕ из deps
+        # (items: true, как у героев), список = только эти ID источника;
+        # движок (stage_testspawn) понимает true/false/список.
+        # Рукописное items: false/[] («без предметов») при пустом поле
+        # сохраняется как было, а не молча включается обратно.
+        _tsi = [t.strip() for t in self.e_tsitems.get().split(',') if t.strip()]
+        if _tsi:
+            cfg['testspawn']['items'] = _tsi
+        else:
+            _old = cfg.get('testspawn', {}).get('items', True)
+            cfg['testspawn']['items'] = _old if not _old else True
         # 22.09: точка спавна — 'center' (0,0) или имя региона; конфиг↔UI вместе
         cfg['testspawn']['rect'] = self.e_tsrect.get().strip() or 'center'
         cfg['import']['exclude_paths'] = [l.strip() for l in self.t_excl.get('1.0', 'end').splitlines() if l.strip()]
@@ -2884,9 +2897,13 @@ class App(ctk.CTk):
         self.e_w3e_extend.insert(0, ', '.join(_w3e_cfg.get('extend_tiles', [])))
         self.v_ts.set(self.cfg.get('testspawn', {}).get('enabled', False))
         self.e_ts.delete(0, 'end'); self.e_ts.insert(0, ', '.join(self.cfg.get('testspawn', {}).get('heroes', [])))
-        # 03.11: предметы спавна — восстановление
+        # 03.11: предметы спавна — восстановление. items бывает true/false
+        # и списком: true = «все из deps» = пустое поле (как у героев);
+        # раньше join(true) падал с TypeError и GUI не открывал конфиг
         self.e_tsitems.delete(0, 'end')
-        self.e_tsitems.insert(0, ', '.join(self.cfg.get('testspawn', {}).get('items', [])))
+        _tsi = self.cfg.get('testspawn', {}).get('items', True)
+        if isinstance(_tsi, list):
+            self.e_tsitems.insert(0, ', '.join(_tsi))
         # 22.09: точка спавна — восстановление из конфига
         self.e_tsrect.delete(0, 'end')
         self.e_tsrect.insert(0, self.cfg.get('testspawn', {}).get('rect', 'center'))
