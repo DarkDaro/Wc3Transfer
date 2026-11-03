@@ -597,7 +597,12 @@ def merge_w3r(src_map, tgt_map, dx, dy, prefix, dry, bounds=None, log=None):
         if bx0 is not None and (x1 < bx0 or x0 > bx1 or y1 < by0 or y0 > by1):
             out_side += 1
             continue
-        if r['tail'][:8] != b'\x00' * 8:
+        # 03.11: у стандартного 9-байтового хвоста первые 4 байта нули,
+        # ненулевые — ссылка на погоду/звук (уедет как есть).
+        # Было tail[:8] != 8 нулей — под старую эмпирику 13-байтового хвоста,
+        # стандартный цветной хвост (4 нуля + ff 80 80 ff + флаг) ложно попадал
+        # в предупреждение.
+        if r['tail'][:4] != b'\x00' * 4:
             tail_warn += 1  # ссылка на погоду/звук уедет как есть
         max_id += 1
         new_recs.append(_w3r_rec_bytes(r['left'] + dx, r['bottom'] + dy,
