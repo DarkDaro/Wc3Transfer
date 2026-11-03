@@ -12,6 +12,7 @@
     "doodad",
     "destructable"
   ],
+  "tables_engine": "legacy",
   "skip_tables": [
     "w3i",
     "misc"
