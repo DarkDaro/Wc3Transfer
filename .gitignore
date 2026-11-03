@@ -2,6 +2,10 @@
 # Рабочие артефакты пайплайна (создаётся утилитой)
 # ============================================
 logs/
+# 03.11: рабочие каталоги конфигов (state/mapping/deps/backup/logs,
+# cfgwork.py) — локальные по дизайну; transfer_config_work/ не была
+# закрыта и при ручном git add . уехала бы в репо целиком
+*_work/
 transfer_backup/
 transfer_state.json
 transfer_mapping.json
