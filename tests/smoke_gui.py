@@ -182,6 +182,13 @@ try:
     check(not no_menu, 'меню %d, значение читается у всех: %s'
           % (len(menus), no_menu or 'нет'))
 
+    # 05.11 (аудит обслуживания): «Диагностика карты...» — сервисная кнопка:
+    # в режиме Обслуживание подсвечивается рамкой вместе со всеми
+    check(app.b_mapdiag in app._svc_btns,
+          '«Диагностика карты...» входит в _svc_btns')
+    check(hasattr(app, 'b_cfgrefresh') and callable(app.b_cfgrefresh.cget('command')),
+          'кнопка «Обновить» списка конфигов на месте')
+
     # 3) виджеты 04.11
     for attr, name in (('e_cmp_a', 'поле «Карта A»'),
                        ('e_cmp_b', 'поле «Карта B»'),
