@@ -1876,6 +1876,30 @@ class App(ctk.CTk):
         Tooltip(vrow, "Группы проверок этапа verify (verify_check.*).\n"
                       "Снятая галочка отключает группу: ключ пишется в конфиг\n"
                       "только когда false (нет ключа = проверять).")
+        # 04.11: фильтр «родных» предупреждений — 33 родных предупреждения
+        # приёмника маскировали новые от переноса; теперь база снимается
+        # кнопкой на чистом приёмнике, verify печатает только дельту
+        vrow2 = ctk.CTkFrame(vi8, fg_color="transparent")
+        vrow2.pack(fill="x", pady=(6, 0))
+        self.v_vc_native = tk.BooleanVar(value=False)
+        vc5 = ctk.CTkCheckBox(vrow2, text="Фильтр «родных» предупреждений",
+                              variable=self.v_vc_native, font=FONT_SMALL,
+                              checkbox_width=18, checkbox_height=18)
+        vc5.pack(side="left")
+        Tooltip(vc5, "verify_check.native_warn. Родные предупреждения приёмника\n"
+                     "(были ДО переноса) не печатаются — в конце сводка:\n"
+                     "«всего N, родных M (скрыто), НОВЫХ K» и список новых.\n"
+                     "Нужна база: кнопка «Родные: запомнить» на ЧИСТОМ приёмнике\n"
+                     "(до переноса). База: <конфиг>_work/native_warns.json.")
+        self.b_natwarn = ctk.CTkButton(vrow2, text="Родные: запомнить", width=150,
+                                       height=26, font=FONT_SMALL,
+                                       command=self._verify_native_save)
+        self.b_natwarn.pack(side="left", padx=(12, 0))
+        Tooltip(self.b_natwarn, "Снять базу родных предупреждений с приёмника:\n"
+                                "verify запускается с --save-native, результат —\n"
+                                "native_warns.json рядом с конфигом. Делать ДО\n"
+                                "переноса, на чистом приёмнике; при смене\n"
+                                "приёмника — снять заново.")
 
         # 22.10: обе группы кнопок прогона — две ровные строки на вкладке
         # Перенос; донорные под-операции («Триггеры...», TestSpawn) здесь же,
@@ -3173,6 +3197,9 @@ class App(ctk.CTk):
             _vc['regions'] = False
         if not self.v_vc_trig.get():
             _vc['trig'] = False
+        # 04.11: фильтр родных предупреждений (нет ключа/False = выключен)
+        if self.v_vc_native.get():
+            _vc['native_warn'] = True
         if _vc:
             cfg['verify_check'] = _vc
         else:
@@ -3401,6 +3428,7 @@ class App(ctk.CTk):
         self.v_vc_globals.set(bool(_vc_cfg.get('globals', True)))
         self.v_vc_regions.set(bool(_vc_cfg.get('regions', True)))
         self.v_vc_trig.set(bool(_vc_cfg.get('trig', True)))
+        self.v_vc_native.set(bool(_vc_cfg.get('native_warn', False)))
         # 03.11: лимиты каталогов — восстановление из конфига
         for _attr, _key in (('e_bkeep', 'backup_keep_old'),
                             ('e_lkeep', 'stage_log_keep')):
@@ -3716,6 +3744,45 @@ class App(ctk.CTk):
         # 03.11 (аудит): «Стоп» активен и для верификации
         self.b_stop.configure(state='normal')
         threading.Thread(target=self._worker, args=(cmd,), daemon=True).start()
+
+    def _verify_native_save(self):
+        """04.11: снять базу родных предупреждений приёмника (--save-native).
+        Использует тот же рабочий механизм, что и _verify_only, но без
+        блокировки прогона (короткий прогон без записи в карту)."""
+        if self.running:
+            messagebox.showwarning('Занято', 'Прогон уже выполняется — дождись завершения.')
+            return
+        try:
+            if not self._save_cfg():
+                raise RuntimeError('файл конфига не читается (битый JSON)')
+        except Exception as e:
+            self._log('База родных не снята: конфиг не записан: %s' % e, 'err')
+            return
+        cmd = [sys.executable, '-u', os.path.join(HERE, 'stage_verify.py'),
+               self._cfg_path(), '--save-native']
+        # база снимается с ПРИЁМНИКА без маппинга — и в режиме Обслуживания,
+        # и в Переносе: родные предупреждения не зависят от маппинга
+        cmd.append('--no-map')
+        self._log('>>> Снятие базы родных предупреждений (приёмник, --save-native)', 'ok')
+        self.status.configure(text='снятие базы родных...')
+
+        def work():
+            try:
+                return self._run_streamed(cmd)
+            except Exception as e:
+                return (1, 'ошибка запуска: %s' % e)
+
+        def done(res):
+            code = res[0] if isinstance(res, tuple) else 1
+            text = res[1] if isinstance(res, tuple) else ''
+            for ln in text.splitlines():
+                if 'БАЗА РОДНЫХ ПРЕДУПРЕЖДЕНИЙ' in ln:
+                    self._log(ln.strip(), 'ok')
+                    self._toast(ln.strip(), 'ok')
+            self._log('>>> База родных: код %d (файл <конфиг>_work/native_warns.json)'
+                      % code, 'ok' if code == 0 else 'err')
+            self.status.configure(text='готов')
+        self._bg(work, done)
 
     def _manifest(self):
         self._save_cfg()

@@ -8,6 +8,37 @@ import io, os, sys, json, re, hashlib
 
 import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work
 
+# ===== 04.11: фильтр «родных» предупреждений (verify_check.native_warn) =====
+# Все предупреждения прогона проходят через wprint/wmore: печатаются И
+# запоминаются в WARN_LIST. Если включён фильтр и есть база
+# (native_warns.json рядом с конфигом, снимается --save-native на чистом
+# приёмнике), предупреждение, уже лежащее в базе, НЕ печатается (счёт
+# остаётся честным), а в конце печатается только дельта — НОВЫЕ
+# предупреждения. База — точные строки: изменился текст (например число
+# в сводке) — предупреждение считается новым (это и надо смотреть).
+WARN_LIST = []          # все предупреждения текущего прогона (многострочные — через \n)
+_WARN_STATE = {'base': None, 'suppressed': False}
+
+
+def wprint(*a):
+    """Предупреждение: печать + запись в WARN_LIST (+ подавление родных)."""
+    msg = ' '.join(str(x) for x in a)
+    base = _WARN_STATE['base']
+    _WARN_STATE['suppressed'] = bool(base) and msg in base
+    WARN_LIST.append(msg)
+    if not _WARN_STATE['suppressed']:
+        print(msg)
+
+
+def wmore(*a):
+    """Продолжение предыдущего предупреждения (детали): та же судьба
+    (напечатано/подавлено), та же запись в WARN_LIST."""
+    msg = ' '.join(str(x) for x in a)
+    if WARN_LIST:
+        WARN_LIST[-1] += chr(10) + msg
+    if not _WARN_STATE['suppressed']:
+        print(msg)
+
 def parse_sections(path):
     # с поддержкой [=[ ]=] блоков (текст внутри — не секции)
     out = set()
@@ -67,6 +98,29 @@ def main():
     cfg = json.load(io.open(cfgp, 'rb'))
     here = os.path.dirname(os.path.abspath(cfgp))
     tgt = cfg['target']
+
+    # 04.11: фильтр «родных» предупреждений — база снимается --save-native
+    # на чистом приёмнике (до переноса); фильтр включается ключом
+    # verify_check.native_warn. База живёт в work-каталоге конфига.
+    _save_native = '--save-native' in sys.argv
+    _vc0 = (cfg.get('verify_check') or {})
+    _base_p = cfgwork.file(cfgp, 'native_warns.json')
+    _WARN_STATE['base'] = None
+    if _save_native:
+        print('режим снятия базы родных предупреждений (--save-native): '
+              'фильтр в этом прогоне не применяется')
+    elif _vc0.get('native_warn'):
+        if os.path.exists(_base_p):
+            try:
+                _WARN_STATE['base'] = set(json.load(io.open(_base_p, 'rb')))
+            except Exception as _e:
+                print('ВНИМАНИЕ: база родных предупреждений не читается (%s) — '
+                      'фильтр выключен: %s' % (_e, _base_p))
+        else:
+            print('ВНИМАНИЕ: фильтр родных предупреждений включён, но базы нет.\n'
+                  '  Сними её на чистом приёмнике (до переноса):\n'
+                  '  python stage_verify.py <конфиг> --no-map --save-native\n'
+                  '  (файл: %s) — до этого печатаются все предупреждения' % _base_p)
 
     # 19.09: режим БЕЗ донора (обслуживание карты) —
     # mapping.json может отсутствовать, проверки 1 и 3
@@ -198,7 +252,7 @@ def main():
                             print('БИТАЯ ССЫЛКА %s:%s поле %s -> %s' % (t, new, key, tok))
                             errs += 1
                         else:
-                            print('БИТАЯ ССЫЛКА (родной объект, предупреждение) %s:%s поле %s -> %s' % (t, new, key, tok))
+                            wprint('БИТАЯ ССЫЛКА (родной объект, предупреждение) %s:%s поле %s -> %s' % (t, new, key, tok))
                             warns += 1
 
     # 4: ассеты
@@ -257,10 +311,10 @@ def main():
                     print('НЕТ АССЕТА в приёмнике:', a)
                     errs += 1
         if _std_missing:
-            print('СТАНДАРТНЫЕ ПУТИ без файла в импорте: %d (иконки игры или '
-                  'потерянные файлы; поимённо — tool_icons_check.py): %s%s'
-                  % (len(_std_missing), ', '.join(_std_missing[:10]),
-                     ' ...' if len(_std_missing) > 10 else ''))
+            wprint('СТАНДАРТНЫЕ ПУТИ без файла в импорте: %d (иконки игры или '
+                   'потерянные файлы; поимённо — tool_icons_check.py): %s%s'
+                   % (len(_std_missing), ', '.join(_std_missing[:10]),
+                      ' ...' if len(_std_missing) > 10 else ''))
 
     # 5: баланс скобок в ПЕРЕНЕСЁННЫХ .j (не во всех!)
     # 18.09 (v4): подпапки deploy_to лежат в КОРНЕ trigger/.
@@ -317,7 +371,7 @@ def main():
                 rel = os.path.relpath(rp, trig_t)
                 sp = os.path.join(trig_s, rel)
                 if os.path.exists(sp) and paren_depth(sp) == depth:
-                    print('ДИСБАЛАНС СКОБОК (унаследовано из донора, не ошибка):', f, 'глубина', depth)
+                    wprint('ДИСБАЛАНС СКОБОК (унаследовано из донора, не ошибка):', f, 'глубина', depth)
                     warns += 1
                 else:
                     print('ДИСБАЛАНС СКОБОК:', f, 'глубина', depth)
@@ -400,7 +454,7 @@ def main():
         # 6b: формат ID (4 символа: буква + 3 алфанумерика)
         for sid in seen:
             if not re.match(r'^[A-Za-z][A-Za-z0-9]{3}$', sid):
-                print('УРОДЛИВЫЙ ID %s: [%s] (не ASCII 4 — родной юзера, w3x2lni пропускает)' % (t, sid))
+                wprint('УРОДЛИВЫЙ ID %s: [%s] (не ASCII 4 — родной юзера, w3x2lni пропускает)' % (t, sid))
                 warns += 1
         # 6c: _parent должен быть СТАНДАРТНЫМ объектом своего типа.
         # 28.10: frontend_updatelni.lua:9 берёт data[obj._parent] из
@@ -464,7 +518,7 @@ def main():
                                    os.path.join(res_root, 'war3mapImported'),
                                    os.path.join(snd_root, 'war3mapImported')))
             if not found:
-                print('IMP.INI (предупреждение, файл мог быть удалён ранее):', nm)
+                wprint('IMP.INI (предупреждение, файл мог быть удалён ранее):', nm)
                 warns += 1
 
     # 8-10 (24.10): проверки волн переноса, которые раньше ловили
@@ -522,7 +576,7 @@ def main():
             seen_imp[m4.group(1)] = seen_imp.get(m4.group(1), 0) + 1
         for nm4, c4 in sorted(seen_imp.items()):
             if c4 > 1:
-                print('IMP.INI (предупреждение, дублирующая запись, %d): %s' % (c4, nm4))
+                wprint('IMP.INI (предупреждение, дублирующая запись, %d): %s' % (c4, nm4))
                 warns += 1
 
     # 11 (24.10): контент-конфликт ассетов под одним именем. Пример:
@@ -575,12 +629,12 @@ def main():
                         if key in checked_warn:
                             continue
                         checked_warn.add(key)
-                        print('АССЕТ-КОНФЛИКТ (одно имя, разный контент): %s:%s -> %s'
+                        wprint('АССЕТ-КОНФЛИКТ (одно имя, разный контент): %s:%s -> %s'
                               % (t, sid, c5))
-                        print('    приёмник: %d байт md5 %s | донор: %d байт md5 %s'
+                        wmore('    приёмник: %d байт md5 %s | донор: %d байт md5 %s'
                               % (os.path.getsize(p_t), _md5(p_t)[:8],
                                  os.path.getsize(dsrc), _md5(dsrc)[:8]))
-                        print('    донорский файл импортируется как '
+                        wmore('    донорский файл импортируется как '
                               '"%s _vN" при конфликте имён — проверь замену пути в поле'
                               % c5)
                         warns += 1
@@ -594,7 +648,7 @@ def main():
             _b = io.open(_fp, 'rb').read()
             if _b.startswith(b'\xef\xbb\xbf'):
                 warns += 1
-                print('ВНИМАНИЕ: %s: BOM в ini (w3x2lni может не принять)' % _t)
+                wprint('ВНИМАНИЕ: %s: BOM в ini (w3x2lni может не принять)' % _t)
             # 27.10: surrogateescape — не-UTF8 байты rawcode это норма, а
             # литерал U+FFFD значит потерю байта при прошлой перезаписи.
             _s = _b.decode('utf-8', errors='surrogateescape')
@@ -623,7 +677,7 @@ def main():
                 # 29.10: понижено до предупреждения — донор UFS10 живёт с file=""
                 # («Горящий факел (UFS)26»). Кейс Da60 — под вопросом.
                 warns += 1
-                print('EMPTY_FILE: %s: %d секций с ПУСТЫМ file (предупреждение, донор живёт с ними)' % (_t, _n_empty))
+                wprint('EMPTY_FILE: %s: %d секций с ПУСТЫМ file (предупреждение, донор живёт с ними)' % (_t, _n_empty))
         print('декор таблицы: проверено (doodad/destructable: escape, дубли, BOM, U+FFFD)')
 
     # 28.10: карта-файлы: doo z-кратность + wpm/shd согласованность с сеткой w3e
@@ -766,9 +820,9 @@ def main():
                 # 03.11: родной мусорный хвост приёмника (LOWSTOUFS/LOWWWWNEW
                 # 42..54 байт) сохраняется переносом — не ошибка формата
                 warns += 1
-                print('W3R: %d байт родного хвоста за последней записью '
-                      '(сохранены как есть, записей %d)'
-                      % (len(_rb) - _rw['consumed'], _rw['count']))
+                wprint('W3R: %d байт родного хвоста за последней записью '
+                       '(сохранены как есть, записей %d)'
+                       % (len(_rb) - _rw['consumed'], _rw['count']))
             _ids, _nms = {}, {}
             for _rec in _rw['recs']:
                 _ids[_rec['id']] = _ids.get(_rec['id'], 0) + 1
@@ -799,7 +853,7 @@ def main():
                 pass  # w3e не разобрать — без проверки поля
             if _out:
                 warns += 1
-                print('W3R: %d областей полностью вне поля карты (границы из w3e)' % _out)
+                wprint('W3R: %d областей полностью вне поля карты (границы из w3e)' % _out)
             _geo = (cfg.get('geometry') or {})
             _rconf = _geo.get('regions') or {}
             if not isinstance(_rconf, dict):  # в конфиге строка вместо секции
@@ -837,8 +891,24 @@ def main():
                 _seen_names[_k] = _seen_names.get(_k, 0) + 1
         _dups = [k for k, c in _seen_names.items() if c > 1]
         if _dups:
-            print('ТРИГГЕРЫ: дубликатов имён: %d (первые: %s)' % (len(_dups), _dups[:3]))
+            wprint('ТРИГГЕРЫ: дубликатов имён: %d (первые: %s)' % (len(_dups), _dups[:3]))
             warns += 1
+
+    # 04.11: дельта «родных» предупреждений + снятие базы
+    if _save_native:
+        io.open(_base_p, 'wb').write(json.dumps(
+            sorted(WARN_LIST), ensure_ascii=False, indent=1).encode('utf-8'))
+        print('=== БАЗА РОДНЫХ ПРЕДУПРЕЖДЕНИЙ: %d записей -> %s'
+              % (len(WARN_LIST), _base_p))
+        print('    теперь включи verify_check.native_warn — verify будет '
+              'печатать только НОВЫЕ предупреждения')
+    elif _WARN_STATE['base'] is not None:
+        _new = [w for w in WARN_LIST if w not in _WARN_STATE['base']]
+        _known = len(WARN_LIST) - len(_new)
+        print('=== РОДНЫЕ ПРЕДУПРЕЖДЕНИЯ: всего %d, родных %d (скрыто), НОВЫХ %d'
+              % (len(WARN_LIST), _known, len(_new)))
+        for _w in _new:
+            print('НОВОЕ ПРЕДУПРЕЖДЕНИЕ: %s' % _w.replace(chr(10), ' | '))
 
     print('=== ВЕРИФИКАЦИЯ: ошибок %d, предупреждений %d' % (errs, warns))
     sys.exit(1 if errs else 0)
