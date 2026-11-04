@@ -2,11 +2,28 @@
 # Логика ufs_testspawn_v2.py, параметризованная:
 #   cfg['testspawn'] = {enabled, heroes: [ID источника] (пусто = все unit из deps),
 #                       rect: 'gg_rct_team_1_spawn',
-#                       items: true (все из deps) | false | [ID источника]}
+#                       items: true (все из deps) | false | [ID источника],
+#                       grid_start_x/grid_start_y: старт сетки (умолч. -1500/300),
+#                       grid_step: шаг сетки (умолч. 150),
+#                       grid_per_row: героев в ряду (умолч. 20),
+#                       item_radius: радиус круга предметов (умолч. 500)}
+# 04.11: сетка спавна и радиус предметов из конфига (были вшиты — при
+# сотнях героев или спавне в узкой зоне приёмника требовалась правка кода).
 # Выход: <target>/trigger/<deploy_to>/90-TestSpawn.j
 import io, os, sys, json, re
 
 import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work
+
+
+def _num(ts, key, dflt, cast=float):
+    """04.11: число из конфига: мусор -> дефолт с предупреждением (не падаем)."""
+    raw = ts.get(key, dflt)
+    try:
+        return cast(float(raw))
+    except (TypeError, ValueError):
+        print('ВНИМАНИЕ: testspawn.%s=%r — не число, взят дефолт %s' % (key, raw, dflt))
+        return cast(float(dflt))
+
 
 def main():
     cfgp = sys.argv[1]
@@ -79,9 +96,16 @@ def main():
     # 22.09: точка спавна. 'center' или пусто = центр карты (0, 0) — видно точно.
     rect = (ts.get('rect') or 'center').strip()
     at_center = rect.lower() in ('center', '0,0', '')
+    # 04.11: сетка спавна и радиус предметов — из конфига (были вшиты).
+    gx = _num(ts, 'grid_start_x', -1500.0)
+    gy = _num(ts, 'grid_start_y', 300.0)
+    gstep = _num(ts, 'grid_step', 150.0)
+    grow = max(1, int(_num(ts, 'grid_per_row', 20)))   # 0/отрицательное = деление на ноль
+    irad = _num(ts, 'item_radius', 500.0)
     lines = []
     lines.append('// 17.09: TestSpawn (утилита переноса) — %d героев + %d предметов' % (len(hmap), len(items)))
     lines.append('// Спавн: ' + ('центр карты (0, 0)' if at_center else 'центр региона %s' % rect))
+    lines.append('// Сетка: %d в ряд, шаг %.0f, старт (%.0f, %.0f); предметы: R=%.0f' % (grow, gstep, gx, gy, irad))
     lines.append('// Вызов: call ExecuteFunc("TestSpawn__I")')
     lines.append('')
     if items:
@@ -105,16 +129,17 @@ def main():
     lines.append('    local real ang = 0.0')
     lines.append('    local item it')
     for n, (old, new, name) in enumerate(hmap):
-        # 22.09: сетка 20 в ряд (шаг 150), ряды вниз (шаг 150) — 331 герой
-        # в один ряд улетал за границы карты (x до 48750), спавн молчал.
-        x = -1500.0 + (n % 20) * 150.0
-        y = 300.0 + (n // 20) * 150.0
+        # 22.09: сетка grow в ряд (шаг gstep), ряды вниз — 331 герой в один
+        # ряд улетал за границы карты (x до 48750), спавн молчал.
+        # 04.11: параметры сетки из конфига (testspawn.grid_*)
+        x = gx + (n % grow) * gstep
+        y = gy + (n // grow) * gstep
         lines.append("    call CreateUnit(Player(0), '%s', cx + %.1f, cy + %.1f, 270.0) // %s %s" % (new, x, y, old, name))
     if items:
-        lines.append('    // предметы: по кругу радиуса 500')
+        lines.append('    // предметы: по кругу радиуса %.0f' % irad)
         lines.append('    loop')
         lines.append('        exitwhen i >= %d' % len(items))
-        lines.append('        set it = CreateItem(TestSpawn__ItemId(i), cx + 500.0 * Cos(ang * bj_DEGTORAD), cy + 500.0 * Sin(ang * bj_DEGTORAD))')
+        lines.append('        set it = CreateItem(TestSpawn__ItemId(i), cx + %.1f * Cos(ang * bj_DEGTORAD), cy + %.1f * Sin(ang * bj_DEGTORAD))' % (irad, irad))
         lines.append('        set it = null')
         lines.append('        set i = i + 1')
         lines.append('        set ang = ang + %.4f' % (360.0 / len(items)))
@@ -122,7 +147,8 @@ def main():
     lines.append('endfunction')
 
     body = chr(10).join(lines) + chr(10)
-    deploy_to = cfg['code'].get('deploy_to') or cfgwork.default_deploy(cfg)
+    # 04.11 (аудит): минимальный конфиг без секции code ронял этап KeyError
+    deploy_to = (cfg.get('code') or {}).get('deploy_to') or cfgwork.default_deploy(cfg)
     out = os.path.join(tgt, 'trigger', deploy_to, '90-TestSpawn.j')
     if dry:
         print('(dry-run) TestSpawn: %d героев, %d предметов -> %s' % (len(hmap), len(items), out))

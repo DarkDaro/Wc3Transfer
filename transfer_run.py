@@ -472,6 +472,12 @@ def main():
                     help='полный перенос с повторами (авто-расширение deps из кода)')
     ap.add_argument('--rollback', action='store_true')
     ap.add_argument('--status', action='store_true')
+    # 04.11 (аудит, идея 3): валидация конфига до прогона — пути, таблицы,
+    # набор выбора, границы offset; битый конфиг ловится СРАЗУ, а не
+    # падением этапа посреди прогона
+    ap.add_argument('--check', action='store_true',
+                    help='валидация конфига: пути, таблицы донора, набор '
+                         'выбора, границы offset (без изменений)')
     ap.add_argument('--reset', action='store_true',
                     help='сбросить прогресс (state) для текущей пары карт')
     # 19.09: пересчёт реестра+маппинга под текущую пару карт
@@ -487,6 +493,19 @@ def main():
     cfg = load_cfg()
     # 03.11 (аудит): рудименты конфига — видно в начале каждого прогона
     warn_dead_keys(cfg)
+    # 04.11: --check — полный отчёт и выход (ничего не запускает)
+    if args.check:
+        _errs, _warns = validate_cfg(cfg, CFG_PATH, full=True)
+        for _w in _warns:
+            print('ВНИМАНИЕ:', _w)
+        for _e in _errs:
+            print('ОШИБКА:', _e)
+        if _errs:
+            print('=== КОНФИГ НЕ ГОТОВ: ошибок %d, предупреждений %d'
+                  % (len(_errs), len(_warns)))
+            sys.exit(1)
+        print('=== КОНФИГ ГОТОВ: ошибок нет, предупреждений %d' % len(_warns))
+        return
     # 25.10: неизвестный движок tables не должен молча откатываться на
     # legacy, иначе эксперимент выглядит включённым, а работает старый код.
     try:
@@ -654,6 +673,20 @@ def main():
         return
 
     if args.all or args.stage or args.dry_run or args.loop:
+        # 04.11: ЦЕЛЫЙ прогон (--all/--loop/--dry-run) — сначала полная
+        # валидация: битый путь/таблица/набор ловится СРАЗУ, а не падением
+        # этапа посреди прогона. Одиночный --stage НЕ проверяется (легальные
+        # частичные сценарии: один этап на неполной карте).
+        if args.stage is None:
+            _errs, _warns = validate_cfg(cfg, CFG_PATH, full=True)
+            for _w in _warns:
+                log(cfg, 'ВНИМАНИЕ: %s' % _w)
+            if _errs:
+                for _e in _errs:
+                    log(cfg, 'ОШИБКА КОНФИГА: %s' % _e)
+                log(cfg, 'конфиг не готов — прогон остановлен до этапов '
+                         '(детали: python transfer_run.py --check)')
+                sys.exit(2)
         # 22.10 (аудит): шапка прогона в файловом журнале — после смены
         # донора/приёмника/конфига прогоны в logs/*.log были
         # неразличимы (append без маркеров)
@@ -856,6 +889,88 @@ def stage_enabled(cfg, s):
     if s == 'code':
         return cfg.get('code', {}).get('enabled', True)
     return True
+
+
+# 04.11 (аудит, идея 3 из PROJECT_MAP): валидатор конфига до прогона.
+# Проверяется только то, что движок реально читает; ничего не правит —
+# отчёт: errs (фатально для целого прогона) + warns (можно запускать).
+
+def validate_cfg(cfg, cfgp, full=False):
+    """Возвращает (errs, warns). full=False — только пути source/target
+    (для одиночного --stage); full=True — полный отчёт для --check и
+    целого прогона."""
+    errs, warns = [], []
+    src, tgt = cfg.get('source'), cfg.get('target')
+    if not src or not tgt:
+        errs.append('в конфиге не заданы source/target')
+        return errs, warns
+    for role, p in (('source', src), ('target', tgt)):
+        if not os.path.isdir(p):
+            errs.append('%s: папки нет: %s' % (role, p))
+            continue
+        for sub in ('table', 'trigger', 'map'):
+            if not os.path.isdir(os.path.join(p, sub)):
+                errs.append('%s: нет под-папки %s\\ в %s '
+                            '(lni-раскладка w3x2lni?)' % (role, sub, p))
+    if errs or not full:
+        return errs, warns
+    # --- полный режим ---
+    # таблицы донора: каждая из cfg['tables'] должна существовать
+    for t in (cfg.get('tables') or []):
+        tp = os.path.join(src, 'table', str(t) + '.ini')
+        if not os.path.isfile(tp):
+            errs.append('таблица донора не найдена: %s' % tp)
+    # набор выбора: файл читается? (transfer_set: selection.file или
+    # <имя конфига>_set.json рядом)
+    try:
+        import transfer_set
+        sel_fp = (cfg.get('selection') or {}).get('file') or transfer_set.path_for(cfgp)
+        if os.path.isfile(sel_fp):
+            json.load(io.open(sel_fp, encoding='utf-8'))  # читается?
+        elif (cfg.get('selection') or {}).get('file'):
+            errs.append('selection.file указан, файла нет: %s' % sel_fp)
+    except Exception as ex:
+        errs.append('набор выбора не читается (%s): %s' % (
+            (cfg.get('selection') or {}).get('file')
+            or os.path.basename(str(cfgp)) + '_set.json', ex))
+    # пребылд-таблицы w3x2lni (этап tables)
+    if (cfg.get('tables') or []) and not os.path.isdir(os.path.join(HERE, 'template')):
+        warns.append('template/ нет в каталоге скриптов — этап tables '
+                     'использует пребылд-таблицы w3x2lni')
+    # JASS-имена/пути: deploy_to и func_prefix — латиница/цифры/_
+    import re as _re
+    name_re = _re.compile(r'^[A-Za-z0-9_]*$')
+    code = cfg.get('code') or {}
+    for k in ('deploy_to', 'func_prefix'):
+        v = str(code.get(k) or '')
+        if v and not name_re.match(v):
+            errs.append('code.%s=%r — только латиница/цифры/_ '
+                        '(это путь и JASS-имя)' % (k, v))
+    # stage_enabled: опечатки в именах этапов (иначе молча игнор)
+    unknown = sorted(k for k in (cfg.get('stage_enabled') or {}) if k not in STAGES)
+    if unknown:
+        warns.append('stage_enabled: неизвестные этапы %s (опечатка? '
+                     'варианты: %s)' % (', '.join(unknown), ', '.join(STAGES)))
+    # geometry: offset — [dx, dy] числами или null (авто); донорские doo/w3e
+    geo = cfg.get('geometry') or {}
+    if geo.get('enabled'):
+        off = geo.get('offset')
+        if off is not None and (not isinstance(off, list) or len(off) != 2
+                                or not all(isinstance(x, (int, float))
+                                           and not isinstance(x, bool)
+                                           for x in off)):
+            errs.append('geometry.offset=%r — нужен [dx, dy] числами '
+                        'или null (авто-подбор)' % (off,))
+        elif isinstance(off, list):
+            # границы карты 1.26a: x ±16384, y ±12288. Смещение крупнее —
+            # почти наверняка опечатка в разряде (74240 вместо 7424)
+            if abs(off[0]) > 16384 or abs(off[1]) > 12288:
+                warns.append('geometry.offset=%s больше границ карты 1.26 '
+                             '(x ±16384, y ±12288) — проверь разряды' % (off,))
+        for f in ('war3map.doo', 'war3map.w3e'):
+            if not os.path.isfile(os.path.join(src, 'map', f)):
+                errs.append('geometry: в доноре нет map\\%s' % f)
+    return errs, warns
 
 if __name__ == '__main__':
     main()
