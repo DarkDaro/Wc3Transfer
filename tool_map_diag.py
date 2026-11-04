@@ -67,7 +67,13 @@ def run_diag(map_dir, donor='', config='', std='', out_path=None):
     c2, o2 = _run(cmd2)
     checks.append(('Код (JASS): баланс, дубли, входы', c2, o2))
 
-    # 3. Иконки/ассеты
+    # 3. Мусор/невидимки в коде (05.11, вечер 5): NBSP/zero-width/FFFD,
+    #    гомоглифы, склейки endifendif, баланс globals (чистка глобалок)
+    c3, o3 = _run([py, '-u', os.path.join(HERE, 'tool_trig_scan.py'),
+                   map_dir], timeout=600)
+    checks.append(('Мусор в коде (невидимки, склейки, globals)', c3, o3))
+
+    # 4. Иконки/ассеты
     cmd3 = [py, '-u', os.path.join(HERE, 'tool_icons_check.py'), map_dir]
     if donor and os.path.isdir(donor):
         cmd3.append(donor)
@@ -166,9 +172,10 @@ def selftest():
         for frag in ('=== ДИАГНОСТИКА КАРТЫ ===', '=== СВОДКА ===',
                      '1) CJass-диалект (детектор) — чисто',
                      '2) Код (JASS): баланс, дубли, входы — чисто',
-                     '4) Области (war3map.w3r) — ПРОПУЩЕНО',
-                     '5) Дубли данных (ini/imp/w3r/doo/catalog) — чисто',
-                     '6) Верификация приёмника — ПРОПУЩЕНО',
+                     '3) Мусор в коде (невидимки, склейки, globals) — чисто',
+                     '5) Области (war3map.w3r) — ПРОПУЩЕНО',
+                     '6) Дубли данных (ini/imp/w3r/doo/catalog) — чисто',
+                     '7) Верификация приёмника — ПРОПУЩЕНО',
                      '=== БЛОК 1.'):
             if frag not in text:
                 print('selftest: нет фрагмента %r' % frag); ok = False
