@@ -7,8 +7,7 @@
     "unit",
     "ability",
     "buff",
-    "item",
-    "upgrade"
+    "item"
   ],
   "tables_engine": "legacy",
   "skip_tables": [
