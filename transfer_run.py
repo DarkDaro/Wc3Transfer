@@ -940,6 +940,14 @@ def stage_enabled(cfg, s):
 # Проверяется только то, что движок реально читает; ничего не правит —
 # отчёт: errs (фатально для целого прогона) + warns (можно запускать).
 
+# 05.11: канонические имена таблиц w3x2lni (как в template/Custom/*.ini).
+# Имя из cfg['tables'] вне списка — почти наверняка опечатка (ошибка),
+# а отсутствующий файл известной таблицы — карта её не меняла.
+KNOWN_TABLES = frozenset((
+    'unit', 'ability', 'buff', 'item', 'upgrade',
+    'doodad', 'destructable', 'misc', 'txt',
+))
+
 def validate_cfg(cfg, cfgp, full=False):
     """Возвращает (errs, warns). full=False — только пути source/target
     (для одиночного --stage); full=True — полный отчёт для --check и
@@ -960,11 +968,21 @@ def validate_cfg(cfg, cfgp, full=False):
     if errs or not full:
         return errs, warns
     # --- полный режим ---
-    # таблицы донора: каждая из cfg['tables'] должна существовать
+    # таблицы донора. lni-донор от w3x2lni держит в table/ только
+    # ИЗМЕНЕННЫЕ таблицы: файла нет = карта не меняла эту категорию
+    # (стандартная), переносить нечего — ронять прогон нельзя
+    # (FW-прогон 04.11: у ForestWarriors2 нет upgrade.ini).
+    # Опечатка в имени всё равно ловится: имя вне KNOWN_TABLES — ошибка.
     for t in (cfg.get('tables') or []):
-        tp = os.path.join(src, 'table', str(t) + '.ini')
-        if not os.path.isfile(tp):
-            errs.append('таблица донора не найдена: %s' % tp)
+        t = str(t)
+        tp = os.path.join(src, 'table', t + '.ini')
+        if t not in KNOWN_TABLES:
+            errs.append('tables: неизвестное имя таблицы %r (варианты: %s)'
+                        % (t, ', '.join(sorted(KNOWN_TABLES))))
+        elif not os.path.isfile(tp):
+            warns.append('таблицы донора нет: %s — карта не меняла эту '
+                         'таблицу (стандартная), этап tables перенесёт '
+                         'по ней 0 секций' % tp)
     # набор выбора: файл читается? (transfer_set: selection.file или
     # <имя конфига>_set.json рядом)
     try:

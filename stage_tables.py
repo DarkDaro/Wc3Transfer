@@ -300,6 +300,14 @@ def main():
             print('%s: ОШИБКА — нет файла приёмника %s' % (t, tp))
             errors += 1
             continue
+        if not os.path.exists(sp):
+            # 05.11: в доноре нет table\<t>.ini — карта не меняла эту
+            # таблицу (стандартная). parse_sections_raw вернул бы пусто,
+            # но объясняем в логе явно (validate_cfg предупреждает тем
+            # же словом — см. transfer_run.py).
+            print('%s: в доноре нет table\\%s.ini — таблица стандартная, '
+                  'переносить нечего' % (t, t))
+            continue
         secs, order = parse_sections_raw(sp)
         tsecs, torder = parse_sections_raw(tp)
         # какие секции переносим
