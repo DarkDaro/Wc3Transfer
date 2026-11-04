@@ -375,7 +375,11 @@ def main():
                 return argv[i + 1]
         return ''
 
-    if not args or args[0] not in ('backup', 'list', 'restore') or not args[1:]:
+    # 05.11 (аудит GUI): был сломан разбор аргументов — код ждал
+    # «backup <карта>», а использование, все батники и GUI передают
+    # «<карта> backup» (как в шапке файла). Каждый запуск backup/list/
+    # restore в бою падал в usage с кодом 2.
+    if len(args) < 2 or args[1] not in ('backup', 'list', 'restore'):
         _out('Ремкомплект приёмника: полный бэкап и восстановление lni-карты.')
         _out('Использование:')
         _out('  python tool_map_backup.py <карта> backup [--label метка]')
@@ -386,7 +390,7 @@ def main():
              'образцу (клон карты, <конфиг>_work\\transfer_backup\\code).')
         _out('Самотест: python tool_map_backup.py --selftest')
         sys.exit(2)
-    mode, map_dir = args[0], args[1]
+    map_dir, mode = args[0], args[1]
     if not os.path.isdir(map_dir):
         _out('ОШИБКА: папка карты не найдена: %s' % map_dir)
         sys.exit(2)

@@ -194,6 +194,11 @@ try:
           '«Дубли: проверить...» входит в _svc_btns (05.11)')
     check(getattr(app, 'b_garbchk', None) in app._svc_btns,
           '«Мусор: проверить...» входит в _svc_btns (05.11 вечер 5)')
+    # 05.11 (вечер): ремкомплект в GUI — группа «Бэкап и восстановление»
+    check(getattr(app, 'b_baknew', None) in app._svc_btns
+          and getattr(app, 'b_bakrestore', None) in app._svc_btns
+          and getattr(app, 'b_ggfix', None) in app._svc_btns,
+          'ремкомплект (бэкап/восстановление/gg_ null) в _svc_btns (05.11 вечер)')
     check(hasattr(app, 'b_cfgrefresh') and callable(app.b_cfgrefresh.cget('command')),
           'кнопка «Обновить» списка конфигов на месте')
 
@@ -208,6 +213,9 @@ try:
                        ('b_mapdiag', 'кнопка «Диагностика карты...»'),
                        ('b_dupchk', 'кнопка «Дубли: проверить...» (05.11)'),
                        ('b_garbchk', 'кнопка «Мусор: проверить...» (05.11 вечер 5)'),
+                       ('b_baknew', 'кнопка «Бэкап карты...» (05.11 вечер)'),
+                       ('b_bakrestore', 'кнопка «Восстановить из бэкапа...» (05.11 вечер)'),
+                       ('b_ggfix', 'кнопка «gg_ null: починить...» (05.11 вечер)'),
                        ('v_vc_native', 'галочка фильтра родных'),
                        ('b_natwarn', 'кнопка «Родные: запомнить»')):
         check(hasattr(app, attr), 'виджет 04.11: %s (%s)' % (name, attr))
@@ -223,7 +231,8 @@ try:
     base_wins = [w for w in ws if isinstance(w, ctk.CTkToplevel)]
     opened = []
     for b in (app.b_codechk, app.b_cjasschk, app.b_iconchk, app.b_w3rchk,
-              app.b_dupchk, app.b_garbchk, app.b_mapdiag):
+              app.b_dupchk, app.b_garbchk, app.b_mapdiag,
+              app.b_baknew, app.b_bakrestore, app.b_ggfix):
         try:
             b.cget('command')()
             opened.append(((b.cget('text') or '')[:30], True))
@@ -304,6 +313,58 @@ try:
         check(True, '_cmd_garbage: пустая карта -> ValueError (как задумано)')
     except Exception as e:
         check(False, '_cmd_garbage: не тот тип ошибки: %r' % e)
+    # 05.11 (вечер): билдеры ремкомплекта + _cmd_cjass_check (был битый
+    # селектор — метода не существовало, «Проверить» падал AttributeError)
+    try:
+        cmd = app._cmd_cjass_check(['C:/M1'])
+        check(cmd[2].endswith('tool_cjass_check.py') and cmd[3] == 'C:/M1',
+              '_cmd_cjass_check: CLI собран: %s' % cmd[2:])
+    except Exception as e:
+        check(False, '_cmd_cjass_check упал: %r' % e)
+    try:
+        app._cmd_cjass_check([''])
+        check(False, '_cmd_cjass_check: пустая карта должна давать ValueError')
+    except ValueError:
+        check(True, '_cmd_cjass_check: пустая карта -> ValueError (тултип исправлен)')
+    except Exception as e:
+        check(False, '_cmd_cjass_check: не тот тип ошибки: %r' % e)
+    try:
+        cmd = app._cmd_backup_new(['C:/M1', 'do_edit'])
+        check(cmd[2].endswith('tool_map_backup.py') and cmd[3:5] == ['C:/M1', 'backup']
+              and cmd[5:7] == ['--label', 'do_edit'],
+              '_cmd_backup_new: CLI с меткой: %s' % cmd[2:])
+    except Exception as e:
+        check(False, '_cmd_backup_new упал: %r' % e)
+    try:
+        cmd = app._cmd_backup_restore(['C:/M1', '20261105-120000', 'map/war3map.j'])
+        ok = (cmd[3:5] == ['C:/M1', 'restore'] and cmd[5] == '20261105-120000'
+              and cmd[6:8] == ['--only', 'map/war3map.j']
+              and '--yes' not in cmd)
+        check(ok, '_cmd_backup_restore: план без --yes: %s' % cmd[2:])
+        cmd2 = app._cmd_backup_restore(['C:/M1', '20261105-120000', ''], yes=True)
+        check(cmd2[-1] == '--yes' and '--only' not in cmd2,
+              '_cmd_backup_restore: --yes добавлен, пустой --only не добавляется')
+    except Exception as e:
+        check(False, '_cmd_backup_restore упал: %r' % e)
+    try:
+        cmd = app._cmd_gg_null(['C:/M1'])
+        check(cmd[2].endswith('tool_gg_null.py') and cmd[3] == 'C:/M1'
+              and '--apply' not in cmd,
+              '_cmd_gg_null: проверка без --apply: %s' % cmd[2:])
+        cmd2 = app._cmd_gg_null(['C:/M1'], apply_=True)
+        check(cmd2[-1] == '--apply', '_cmd_gg_null: --apply добавлен')
+    except Exception as e:
+        check(False, '_cmd_gg_null упал: %r' % e)
+    for fn in (app._cmd_backup_new, app._cmd_gg_null):
+        try:
+            fn([''])
+            check(False, '%s: пустая карта должна давать ValueError'
+                  % fn.__name__)
+        except ValueError:
+            check(True, '%s: пустая карта -> ValueError (как задумано)'
+                  % fn.__name__)
+        except Exception as e:
+            check(False, '%s: не тот тип ошибки: %r' % (fn.__name__, e))
 
     # 6) E2E «Сравнить»
     print('=== смок GUI (репо): «Сравнить» ===')

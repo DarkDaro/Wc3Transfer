@@ -634,9 +634,12 @@ class App(ctk.CTk):
         env = {**os.environ, 'PYTHONUTF8': '1', 'PYTHONIOENCODING': 'utf-8'}
         flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
         try:
+            # 05.11 (аудит): stdin=DEVNULL — сервисные инструменты stdin не
+            # читают; tool_map_backup restore без --yes на EOF спокойно
+            # отказывается («Ничего не изменено»), а не ждёт ввод вечно
             p = subprocess.Popen(cmd, stdout=subprocess.PIPE,
-                                 stderr=subprocess.STDOUT, text=True,
-                                 encoding='utf-8', errors='replace',
+                                 stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                 text=True, encoding='utf-8', errors='replace',
                                  env=env, cwd=HERE, creationflags=flags, bufsize=1)
         except Exception as e:
             return 1, 'ошибка запуска: %s' % e
@@ -991,6 +994,11 @@ class App(ctk.CTk):
 
         svc_chk = svc_group("Проверка и чистка")
         svc_code = svc_group("Триггеры и код")
+        # 05.11 (вечер): ремкомплект приёмника в GUI — дубль консольного
+        # receiver_repair.bat: бэкап карты, восстановление из бэкапа
+        # (с планом и подтверждением), откат монолита (--only),
+        # починка битых gg_unit (tool_gg_null)
+        svc_bak = svc_group("Бэкап и восстановление")
         svc_misc = svc_group("Отчёты и прочее")
         self._svc_pos = {}
 
@@ -2184,7 +2192,7 @@ class App(ctk.CTk):
            lambda: self._diag_window(
                'cjasschk', 'Диагностика CJass (детектор диалекта)',
                [('Карта/папка с .j:', lambda: self.e_tgt.get().strip(), 'dir',
-                 'Сканируются map/war3map.j и trigger/**/*.j (или *.j в корне).\nПУСТОЕ ПОЛЕ = самотест детектора, карта не нужна.\nФайлы не изменяются.')],
+                 'Сканируются map/war3map.j и trigger/**/*.j (или *.j в корне).\nФайлы не изменяются.')],
                lambda v: self._cmd_cjass_check(v)),
            "Код на препроцессорном диалекте (CJass/Zinc)? Детектор ищет\n"
            "маркеры ({}-блоки, #директивы, C-сигнатуры void Foo(), for/while\n"
@@ -2192,7 +2200,7 @@ class App(ctk.CTk):
            "с учётом {}. Если диалект найден — каскад «endif без if» из\n"
            "«Код (JASS)» — фиктивный шум препроцессора, НЕ ошибки переноса.\n"
            "Сам CJass-препроцессор (AdicHelper/JNGP) в утилите недоступен —\n"
-           "компиляцию проверить нельзя. Пустое поле + Проверить = самотест.",
+           "компиляцию проверить нельзя.",
            pos=3)
         # 04.11: единая проверка сборки (tool_trigger_check) — прогнать
         # ПЕРЕД открытием карты в редакторе: редактор при битом коде падает
@@ -2247,6 +2255,65 @@ class App(ctk.CTk):
            self._umodels_window,
            "Очистка приёмника от моделей (.mdl/.mdx) без ссылок и\nсвязанных .blp. Скан учитывает таблицы, код, w3i/skin/misc/imp,\nтекстуры ВНУТРИ mdl/mdx (Image/TEXS), вариации декора.\nСкан -> список с галочками -> подтверждение -> перенос в\n<конфиг>_work/transfer_backup/unused_models/<штамп>/\n(манифест внутри); записи файлов убираются из imp-списков.\nТекстуры забираются только вместе со своими моделями.\nГалочка «Каскадный поиск текстур»: imp-списки НЕ считаются\nссылкой — ловятся файлы «упакован, но не используется».\n«Откатить очистку...» возвращает файлы и imp-записи;\n«Лог» — журнал операций (unused_models_log.txt).",
            color='warn', pos=13)
+        # 05.11 (вечер): ремкомплект приёмника — кнопки группы
+        # «Бэкап и восстановление» (tool_map_backup, tool_gg_null).
+        # Бэкап только читает карту (пишет в <карта>_backups); восстановление
+        # и gg_ null — пишущие (WARN): план до записи + подтверждение.
+        self.b_baknew = ab_svc('Бэкап и восстановление', "Бэкап карты...",
+           lambda: self._diag_window(
+               'baknew', 'Бэкап карты (ремкомплект)',
+               [('Карта (lni):', lambda: self.e_tgt.get().strip(), 'dir',
+                 'Полная копия map/, trigger/, table/, resource/... в\n<карта>_backups/<штамп>[_метка]/ с manifest.json.\nВ карту ничего не пишется.'),
+                ('Метка (необязательно):', lambda: '', 'text',
+                 'Подпись штампа: bak_before_edit, do_verify...')],
+               lambda v: self._cmd_backup_new(v),
+               "Полный бэкап карты в <карта>_backups/<штамп>[_метка]/.\n"
+               "Бэкап — источник для «Восстановить из бэкапа...».\n"
+               "Родственный батник: backup_map.bat.",
+               btn_label='Сделать бэкап'),
+           color='ok', pos=0)
+        self.b_bakrestore = ab_svc('Бэкап и восстановление',
+           "Восстановить из бэкапа...",
+           lambda: self._diag_window(
+               'bakrestore', 'Восстановление карты из бэкапа',
+               [('Карта (lni):', lambda: self.e_tgt.get().strip(), 'dir',
+                 'Куда восстановить. Restore только добавляет/перезаписывает —\nНИКОГДА не удаляет файлы.'),
+                ('Источник (штамп или путь):', lambda: '', 'text',
+                 'Имя штампа из <карта>_backups, путь к клон-карте\n(LOWSTOUFS/LOWSUFSU) или <конфиг>_work\\transfer_backup\\code.\nПусто = инструмент покажет список доступных.'),
+                ('Только (--only, необязательно):', lambda: '', 'text',
+                 'map/war3map.j — откатить ТОЛЬКО монолит (типовое лечение\n«редактор падает из-за кода»). Пусто = всё дерево.')],
+               lambda v: self._cmd_backup_restore(v),
+               "Сначала «Показать план» (ничего не пишет): перезапись/добавление\n"
+               "по файлам. Потом «Восстановить (--yes)» — перед записью\n"
+               "подтверждение; инструмент сам сохраняет undo-точку прежних\n"
+               "версий в <карта>_backups/undo_<штамп>/.\n"
+               "Родственный батник: restore_map.bat / restore_monolith.bat.",
+               btn_label='Показать план',
+               extra=('Восстановить (--yes)',
+                      lambda v: self._cmd_backup_restore(v, yes=True),
+                      'Восстановить файлы из бэкапа в карту?\n'
+                      'План выше («Показать план»). Перезапись/добавление, '
+                      'без удаления; undo-точка сохранится.')),
+           color='warn', pos=1)
+        # 05.11 (вечер): standalone-починка битых gg_unit — та же логика,
+        # что у галочки «Битые gg_unit → null» на этапе code, но для карты,
+        # уже сломанной ДО переноса (после правки в редакторе)
+        self.b_ggfix = ab_svc('Бэкап и восстановление', "gg_ null: починить...",
+           lambda: self._diag_window(
+               'ggfix', 'Битые gg_unit -> null (tool_gg_null)',
+               [('Карта (lni):', lambda: self.e_tgt.get().strip(), 'dir',
+                 'Приёмник: битые gg_unit_* в trigger/**/*.j и монолите\n(юниты-переменные, которых нет на карте) заменяются на null.')],
+               lambda v: self._cmd_gg_null(v),
+               "Ссылки на юнитов, которых нет на карте (торговцы донора,\n"
+               "чистка глобалок) — в игре null, редактор может упасть.\n"
+               "«Проверить» — список без изменений (код 0 = нечего чинить).\n"
+               "«Починить (--apply)» — замена на null с бэкапом.\n"
+               "Родственный батник: fix_gg_null.bat.",
+               extra=('Починить (--apply)',
+                      lambda v: self._cmd_gg_null(v, apply_=True),
+                      'Заменить битые gg_unit_* на null (с бэкапом)?\n'
+                      'Список — «Проверить» выше.')),
+           color='warn', pos=2)
         self.b_rawconv = ab_svc('Триггеры и код', "Конверт равкодов...", self._rawconv_window,
            "Разовый конверт 0xXXXXXXXX -> 'RAWC' (base-256) в скрипте карты.\nВход: файл .j или папка карты (ищет map/war3map.j, war3map.j,\ntrigger/code.j). Скан -> конверт (бэкап + лог замен).",
            color='warn')
@@ -2289,6 +2356,7 @@ class App(ctk.CTk):
                           self.b_codechk, self.b_cjasschk, self.b_buildchk,
                           self.b_iconchk, self.b_dupchk, self.b_garbchk,
                           self.b_w3rchk,
+                          self.b_baknew, self.b_bakrestore, self.b_ggfix,
                           self.b_rawconv, self.b_deob, self.b_import_trig,
                           self.b_split_mono, self.b_manifest,
                           self.b_openfolder]
@@ -4216,16 +4284,19 @@ class App(ctk.CTk):
     # Вывод инструмента: построчно в журнал (_run_streamed) и целиком в
     # окно результата с «Копировать» — редактор место ошибки не называет,
     # поэтому отчёт удобно копировать в чат.
-    def _diag_window(self, key, title, fields, build_cmd, note=None):
+    # 05.11 (аудит): btn_label — надпись главной кнопки (у бэкапа это
+    # не «Проверить»); extra=(подпись, сборщик, подтверждение) — вторая,
+    # ПИШУЩАЯ кнопка (восстановить/починить): подтверждение в GUI до
+    # записи, план до записи показывает главная кнопка. 05.11 (вёрстка):
+    # окно подгоняется под экран (_fit_toplevel) — фиксированные 880x640
+    # не умещались на 1024x640 (аудит вёрстки: 18 провалов).
+    def _diag_window(self, key, title, fields, build_cmd, note=None,
+                     btn_label='Проверить', extra=None):
         w0 = self._win_existing(key)
         if w0 is not None:
             return w0
         win = ctk.CTkToplevel(self)
         win.title(title)
-        try:
-            win.geometry('880x640')
-        except Exception:
-            pass
 
         def _front():
             try:
@@ -4275,27 +4346,30 @@ class App(ctk.CTk):
         brow.pack(fill='x')
         st = ctk.CTkLabel(brow, text='', font=FONT_SMALL, anchor='w')
         st.pack(side='left', fill='x', expand=True)
-        b_chk = ctk.CTkButton(brow, text='Проверить', width=120, height=28,
+        b_chk = ctk.CTkButton(brow, text=btn_label, width=120, height=28,
                               command=lambda: None,
                               fg_color=OKGREEN, hover_color=OKGREEN_H)
         b_chk.pack(side='right')
         ctk.CTkButton(brow, text='Копировать', width=110, height=28,
                       command=lambda: self._diag_copy(out, st)).pack(
                           side='right', padx=(0, 6))
+        b_act = None
+        if extra:
+            lbl2, build2, confirm2 = extra
+            b_act = ctk.CTkButton(brow, text=lbl2, width=150, height=28,
+                                  command=lambda: None,
+                                  fg_color=WARN, hover_color=WARN_H)
+            b_act.pack(side='right', padx=(0, 6))
         out = ctk.CTkTextbox(ri, font=FONT_MONO)
         out.pack(fill='both', expand=True, pady=(4, 0))
 
-        def _check():
-            vals = [e.get().strip() for e in entries]
+        def _run_cmd(cmd):
             out.delete('1.0', 'end')
             # 03.11: text_color=None в CTkLabel запрещён — нейтральный цвет
             st.configure(text='', text_color=("gray35", "gray62"))
-            try:
-                cmd = build_cmd(vals)
-            except ValueError as ex:
-                out.insert('end', '%s\n' % ex)
-                return
-            b_chk.configure(state='disabled')
+            for b in (b_chk, b_act):
+                if b is not None:
+                    b.configure(state='disabled')
             st.configure(text='идёт...')
             self._log('>>> %s' % title, 'ok')
 
@@ -4314,12 +4388,43 @@ class App(ctk.CTk):
                 out.insert('end', '>>> код выхода: %d\n' % code)
                 st.configure(text='готово, код %d' % code,
                              text_color=(OKGREEN if code == 0 else DANGER))
-                try:
-                    b_chk.configure(state='normal')
-                except Exception:
-                    pass
+                for b in (b_chk, b_act):
+                    if b is not None:
+                        try:
+                            b.configure(state='normal')
+                        except Exception:
+                            pass
             self._bg(work, done)
+
+        def _check():
+            vals = [e.get().strip() for e in entries]
+            try:
+                cmd = build_cmd(vals)
+            except ValueError as ex:
+                out.insert('end', '%s\n' % ex)
+                return
+            _run_cmd(cmd)
         b_chk.configure(command=_check)
+
+        # 05.11: пишущая кнопка — подтверждение ДО запуска; план до записи
+        # показывает главная кнопка, инструмент при записи делает свой бэкап
+        if extra is not None:
+            def _apply_extra():
+                vals = [e.get().strip() for e in entries]
+                try:
+                    cmd = build2(vals)
+                except ValueError as ex:
+                    out.insert('end', '%s\n' % ex)
+                    return
+                if confirm2 and not messagebox.askyesno(title, confirm2):
+                    out.insert('end', 'отменено — подтверждение не дано\n')
+                    st.configure(text='отменено',
+                                 text_color=("gray35", "gray62"))
+                    return
+                _run_cmd(cmd)
+            b_act.configure(command=_apply_extra)
+        # 05.11 (вёрстка): размер под экран — ПОСЛЕ сборки контента
+        self._fit_toplevel(win, min_w=860, min_h=560)
         self._win_reg(key, win)
         return win
 
@@ -4420,6 +4525,59 @@ class App(ctk.CTk):
         if len(vals) > 3 and vals[3]:
             cmd += ['--std', vals[3]]
         return cmd
+
+    # 05.11 (вечер): сборщики команд ремкомплекта (Бэкап и восстановление)
+    def _cmd_backup_new(self, vals):
+        # tool_map_backup <карта> backup [--label метка] — только читает карту
+        m = vals[0] if vals else ''
+        if not m:
+            raise ValueError('Укажи карту (lni-папку).')
+        cmd = [sys.executable, '-u',
+               os.path.join(HERE, 'tool_map_backup.py'), m, 'backup']
+        lbl = (vals[1] if len(vals) > 1 else '') or ''
+        if lbl:
+            cmd += ['--label', lbl]
+        return cmd
+
+    def _cmd_backup_restore(self, vals, yes=False):
+        # tool_map_backup <карта> restore [источник] [--only путь] [--yes]
+        # yes=False — план без записи (stdin=DEVNULL -> отказ инструмента);
+        # yes=True — подтверждение уже дано в GUI
+        m = vals[0] if vals else ''
+        if not m:
+            raise ValueError('Укажи карту (lni-папку).')
+        cmd = [sys.executable, '-u',
+               os.path.join(HERE, 'tool_map_backup.py'), m, 'restore']
+        src = (vals[1] if len(vals) > 1 else '') or ''
+        if src:
+            cmd.append(src)
+        only = (vals[2] if len(vals) > 2 else '') or ''
+        if only:
+            cmd += ['--only', only]
+        if yes:
+            cmd.append('--yes')
+        return cmd
+
+    def _cmd_gg_null(self, vals, apply_=False):
+        # tool_gg_null <карта> [--apply] — проверка без изменений,
+        # --apply — замена с бэкапом (подтверждение — в GUI)
+        m = vals[0] if vals else ''
+        if not m:
+            raise ValueError('Укажи карту (lni-папку).')
+        cmd = [sys.executable, '-u', os.path.join(HERE, 'tool_gg_null.py'), m]
+        if apply_:
+            cmd.append('--apply')
+        return cmd
+
+    def _cmd_cjass_check(self, vals):
+        # 05.11 (аудит): кнопка «CJass: проверить...» ссылалась на
+        # несуществующий метод — «Проверить» падал AttributeError.
+        # tool_cjass_check самотест делает только по --selftest, поэтому
+        # пустое поле — ValueError (как у остальных чекеров)
+        tgt = vals[0] if vals else ''
+        if not tgt:
+            raise ValueError('Укажи карту или папку с .j (lni-папка приёмника).')
+        return [sys.executable, '-u', os.path.join(HERE, 'tool_cjass_check.py'), tgt]
 
     # ---------- 04.11: вкладка «Сравнение» (дифф данных двух карт) ----------
     def _cmp_run(self):
@@ -4627,10 +4785,8 @@ class App(ctk.CTk):
             return w0
         win = ctk.CTkToplevel(self)
         win.title('Неиспользуемые модели и текстуры')
-        try:
-            win.geometry('940x660')
-        except Exception:
-            pass
+        # 05.11 (вёрстка): фиксированные 940x660 заменены на _fit_toplevel
+        # (внизу метода) — на экране 1024x640 окно вылезало за край
 
         def _front():
             try:
@@ -5002,6 +5158,8 @@ class App(ctk.CTk):
         _refresh_stamps()
 
         # 03.11: регистрация — одно окно на тип (повторное открытие поднимает)
+        # 05.11 (вёрстка): размер под экран после сборки контента
+        self._fit_toplevel(win, min_w=920, min_h=600)
         self._win_reg('umodels', win)
         return win
 
@@ -5085,7 +5243,8 @@ class App(ctk.CTk):
             return
         win = ctk.CTkToplevel(self)
         win.title('Набор переноса (include/exclude)')
-        win.geometry('1000x580')
+        # 05.11 (вёрстка): фиксированные 1000x580 заменены на _fit_toplevel
+        # (в конце метода) — ширина адаптируется под экран
         self._win_reg('set_editor', win)
 
         def _front():
@@ -5236,6 +5395,8 @@ class App(ctk.CTk):
                       command=win.destroy).pack(side='right')
         Tooltip(foot, 'Сохранение — атомарное, с .bak-копией.\n'
                       '«Перечитать файл» откатывает окно к содержимому на диске.')
+        # 05.11 (вёрстка): размер под экран после сборки контента
+        self._fit_toplevel(win, min_w=960, min_h=520)
 
     def _worker(self, cmd, scope=None):
         try:
