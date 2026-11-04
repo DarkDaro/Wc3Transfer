@@ -34,7 +34,10 @@ if not exist "%MAP%" (
 )
 echo.
 echo   Checks (nothing is modified):
-echo    [1] Full diagnostics (CJass, JASS code, icons, w3r, dups)
+echo    [1] Full diagnostics (CJass, code, junk, icons, w3r, dups)
+echo    [7] Junk scan of the code (invisible chars, homoglyphs,
+echo        glued keywords like endifendif, block balance incl.
+echo        globals - catches broken triggers after transfers/cleanups)
 echo   Repair:
 echo    [2] Backup map now (full snapshot - DO THIS FIRST)
 echo    [3] List backups
@@ -48,6 +51,7 @@ echo    [0] Exit
 echo.
 set /p CH=Choose:
 if "%CH%"=="1" goto check
+if "%CH%"=="7" goto garbage
 if "%CH%"=="2" goto backup
 if "%CH%"=="3" goto list
 if "%CH%"=="4" goto restore
@@ -62,6 +66,21 @@ python tool_map_diag.py "%MAP%"
 set RC=%errorlevel%
 echo.
 echo exit code: %RC%  (0 = clean, 1 = problems found, 2 = input error)
+pause
+goto menu
+
+:garbage
+echo.
+echo Scans map\war3map.j + trigger\...  (read-only). Files with
+echo errors are listed TOPMOST = likely crash cause.
+echo To see WHAT a cleanup changed, compare with a backup:
+echo   python tool_trig_scan.py "%MAP%" --vs "C:\AgentLetta\scripts\transfer\transfer_config_work\transfer_backup\globals"
+echo.
+python tool_trig_scan.py "%MAP%"
+set RC=%errorlevel%
+echo.
+echo exit code: %RC%
+if "%RC%"=="0" echo [OK] no junk found. Next: item [1] or check_triggers.bat.
 pause
 goto menu
 

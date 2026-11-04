@@ -192,6 +192,8 @@ try:
           '«Диагностика карты...» входит в _svc_btns')
     check(getattr(app, 'b_dupchk', None) in app._svc_btns,
           '«Дубли: проверить...» входит в _svc_btns (05.11)')
+    check(getattr(app, 'b_garbchk', None) in app._svc_btns,
+          '«Мусор: проверить...» входит в _svc_btns (05.11 вечер 5)')
     check(hasattr(app, 'b_cfgrefresh') and callable(app.b_cfgrefresh.cget('command')),
           'кнопка «Обновить» списка конфигов на месте')
 
@@ -205,6 +207,7 @@ try:
                        ('b_snapdiff', 'кнопка «Изменения со снапшота»'),
                        ('b_mapdiag', 'кнопка «Диагностика карты...»'),
                        ('b_dupchk', 'кнопка «Дубли: проверить...» (05.11)'),
+                       ('b_garbchk', 'кнопка «Мусор: проверить...» (05.11 вечер 5)'),
                        ('v_vc_native', 'галочка фильтра родных'),
                        ('b_natwarn', 'кнопка «Родные: запомнить»')):
         check(hasattr(app, attr), 'виджет 04.11: %s (%s)' % (name, attr))
@@ -220,7 +223,7 @@ try:
     base_wins = [w for w in ws if isinstance(w, ctk.CTkToplevel)]
     opened = []
     for b in (app.b_codechk, app.b_cjasschk, app.b_iconchk, app.b_w3rchk,
-              app.b_dupchk, app.b_mapdiag):
+              app.b_dupchk, app.b_garbchk, app.b_mapdiag):
         try:
             b.cget('command')()
             opened.append(((b.cget('text') or '')[:30], True))
@@ -277,6 +280,30 @@ try:
         check(True, '_cmd_dup_check: пустая карта -> ValueError (как задумано)')
     except Exception as e:
         check(False, '_cmd_dup_check: не тот тип ошибки: %r' % e)
+    try:
+        cmd = app._cmd_garbage(['C:/M1'])
+        check(cmd[2].endswith('tool_trig_scan.py') and cmd[3] == 'C:/M1',
+              '_cmd_garbage: CLI собран: %s' % cmd[2:])
+    except Exception as e:
+        check(False, '_cmd_garbage упал: %r' % e)
+    try:
+        cmd = app._cmd_garbage(['C:/M1', 'C:/BACKUP'])
+        check(cmd[4:6] == ['--vs', 'C:/BACKUP'],
+              '_cmd_garbage: --vs добавлен: %s' % cmd[4:])
+    except Exception as e:
+        check(False, '_cmd_garbage(--vs) упал: %r' % e)
+    try:
+        cmd = app._cmd_garbage(['C:/M1', ''])
+        check('--vs' not in cmd, '_cmd_garbage: пустой --vs не добавляется')
+    except Exception as e:
+        check(False, '_cmd_garbage(пустой vs) упал: %r' % e)
+    try:
+        app._cmd_garbage([''])
+        check(False, '_cmd_garbage: пустая карта должна давать ValueError')
+    except ValueError:
+        check(True, '_cmd_garbage: пустая карта -> ValueError (как задумано)')
+    except Exception as e:
+        check(False, '_cmd_garbage: не тот тип ошибки: %r' % e)
 
     # 6) E2E «Сравнить»
     print('=== смок GUI (репо): «Сравнить» ===')
