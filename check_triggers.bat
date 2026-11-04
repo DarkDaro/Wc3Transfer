@@ -18,8 +18,11 @@ rem -- selftest mode
 if "%MAP%"=="--selftest" (
     python tool_cjass_check.py --selftest
     echo.
+    python tool_trigger_check.py --selftest
+    echo.
+    rem -- !errorlevel!: %errorlevel% inside a block expands BEFORE the block runs
     pause
-    exit /b %errorlevel%
+    exit /b !errorlevel!
 )
 
 rem -- python present?
