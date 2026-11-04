@@ -2045,7 +2045,7 @@ class App(ctk.CTk):
         # скан -> список с галочками -> подтверждение -> перенос в бэкап
         self.b_umodels = ab_svc('Проверка и чистка', "Неисп. модели...",
            lambda: self._umodels_window(),
-           "Очистка приёмника от моделей (.mdl/.mdx) без ссылок и\nсвязанных .blp. Скан учитывает таблицы, код, w3i/skin/misc/imp,\nтекстуры ВНУТРИ mdl/mdx (Image/TEXS), вариации декора.\nСкан -> список с галочками -> подтверждение -> перенос в\n<конфиг>_work/transfer_backup/unused_models/<штамп>/\n(манифест внутри). Текстуры забираются только вместе со\nсвоими моделями. Ничего не стирается — только перенос в бэкап.")
+           "Очистка приёмника от моделей (.mdl/.mdx) без ссылок и\nсвязанных .blp. Скан учитывает таблицы, код, w3i/skin/misc/imp,\nтекстуры ВНУТРИ mdl/mdx (Image/TEXS), вариации декора.\nСкан -> список с галочками -> подтверждение -> перенос в\n<конфиг>_work/transfer_backup/unused_models/<штамп>/\n(манифест внутри); записи файлов убираются из imp-списков.\nТекстуры забираются только вместе со своими моделями.\nГалочка «Каскадный поиск текстур»: imp-списки НЕ считаются\nссылкой — ловятся файлы «упакован, но не используется».\n«Откатить очистку...» возвращает файлы и imp-записи;\n«Лог» — журнал операций (unused_models_log.txt).")
         # 03.11: диагностика кода/иконок — инструменты CLI (tool_code_check,
         # tool_icons_check) получили кнопки: редактор при битом JASS падает
         # молча и место ошибки не называет, пропавшие иконки по путям не ищет
@@ -2736,12 +2736,16 @@ class App(ctk.CTk):
                 continue
             if msg == '__winafter__':
                 # 03.11: _safe_after — вызов fn в главном потоке; окно могло
-                # закрыться — сбой виджета не роняет обработчик очереди
+                # закрыться — сбой виджета не роняет обработчик очереди.
+                # 04.11: но и не глотается молча — сбой виден в журнале
                 w, fn = tag
                 try:
                     fn()
-                except Exception:
-                    pass
+                except Exception as e:
+                    try:
+                        self._log('ОШИБКА в коллбэке окна: %r' % e, 'err')
+                    except Exception:
+                        pass
                 continue
             if msg == '__done__':
                 self.running = False
@@ -4295,10 +4299,47 @@ class App(ctk.CTk):
         lbl = ctk.CTkLabel(rowb, text='', font=FONT_SMALL)
         lbl.pack(side='left', padx=6)
 
+        # 04.11: каскадный режим + откат + лог
+        rowb2 = ctk.CTkFrame(ti, fg_color="transparent")
+        rowb2.pack(fill="x", pady=(2, 0))
+        v_cascade = tk.BooleanVar(value=False)
+        cb_casc = ctk.CTkCheckBox(
+            rowb2, text='Каскадный поиск текстур (imp — не ссылка)',
+            variable=v_cascade, font=FONT_SMALL,
+            checkbox_width=18, checkbox_height=18)
+        cb_casc.pack(side='left')
+        Tooltip(cb_casc,
+                'КАСКАД (04.11): записи списков импорта (table/imp.ini и\n'
+                'map/war3map.imp) не считаются использованием — это список\n'
+                'упаковки, а не ссылка. Файл «только в imp» (упакован, но\n'
+                'нигде не упомянут) — кандидат; его текстуры тоже.\n'
+                'Каскадные текстуры отмечаются сами. Без галочки — как\n'
+                'раньше (консервативно).')
+        b_rb = ctk.CTkButton(rowb2, text='Откатить очистку...', width=150,
+                             height=28, font=FONT_SMALL,
+                             command=lambda: _rollback())
+        b_rb.pack(side='left', padx=(14, 3))
+        Tooltip(b_rb,
+                'Вернуть файлы и imp-записи из бэкап-штампа\n'
+                '(transfer_backup/unused_models/<штамп>). Сначала план,\n'
+                'потом подтверждение. Файлы, уже существующие на месте,\n'
+                'не перезаписываются.')
+        b_log = ctk.CTkButton(rowb2, text='Лог', width=64, height=28,
+                              font=FONT_SMALL,
+                              command=lambda: _open_log())
+        b_log.pack(side='left', padx=3)
+        Tooltip(b_log,
+                'Открыть unused_models_log.txt — журнал операций:\n'
+                'сканы, чистки, откаты (в <конфиг>_work).')
+        om_rb = ctk.CTkOptionMenu(rowb2, width=170, height=28,
+                                  font=FONT_SMALL, values=['(чисток ещё нет)'])
+        om_rb.pack(side='left', padx=(8, 0))
+        Tooltip(om_rb, 'Штамп чистки для отката (старые сверху).')
+
         body = ctk.CTkScrollableFrame(win, fg_color="transparent")
         body.pack(fill='both', expand=True, padx=8, pady=4)
 
-        st = {'models': [], 'tex': [], 'tex_owner': {}}
+        st = {'models': [], 'tex': [], 'tex_owner': {}, 'imp_saved': {}}
         mv = {}     # модель -> BooleanVar
         tv = {}     # текстура -> BooleanVar
         tcb = {}    # текстура -> чекбокс (для enable/disable)
@@ -4327,9 +4368,13 @@ class App(ctk.CTk):
         def _render(res):
             for wdg in body.winfo_children():
                 wdg.destroy()
-            unused_models, unused_tex, tex_owner, kept, total = res
+            if len(res) == 6:
+                unused_models, unused_tex, tex_owner, kept, total, imp_saved = res
+            else:
+                unused_models, unused_tex, tex_owner, kept, total = res
+                imp_saved = {}
             st.update(models=unused_models, tex=unused_tex,
-                      tex_owner=tex_owner)
+                      tex_owner=tex_owner, imp_saved=imp_saved)
             mv.clear(); tv.clear(); tcb.clear()
             if not unused_models and not unused_tex:
                 ctk.CTkLabel(body, text='Неиспользуемых моделей и текстур нет '
@@ -4338,12 +4383,14 @@ class App(ctk.CTk):
                 lbl.configure(text='кандидатов: 0')
                 b_del.configure(state='disabled')
                 return
+            imp_tag = '   <- ТОЛЬКО в imp (упакован, не используется)'
             ctk.CTkLabel(body, text='Модели без ссылок (%d):' % len(unused_models),
                          font=FONT_SMALL).pack(anchor='w', padx=8, pady=(6, 2))
             for m in unused_models:
                 v = ctk.BooleanVar(value=True)
                 mv[m] = v
-                ctk.CTkCheckBox(body, text=m.replace(os.sep, '/'), variable=v,
+                note = imp_tag if m in imp_saved else ''
+                ctk.CTkCheckBox(body, text=m.replace(os.sep, '/') + note, variable=v,
                                 command=_update_tex, font=FONT_MONO,
                                 checkbox_width=20, checkbox_height=20
                                 ).pack(anchor='w', padx=16, pady=1)
@@ -4352,8 +4399,13 @@ class App(ctk.CTk):
                          ).pack(anchor='w', padx=8, pady=(8, 2))
             for t in unused_tex:
                 owners = tex_owner.get(t, [])
-                note = ('  <- ' + ', '.join(x.replace(os.sep, '/') for x in owners[:2])
-                        + ('...' if len(owners) > 2 else '')) if owners else '  <- без владельцев'
+                if owners:
+                    note = ('  <- ' + ', '.join(x.replace(os.sep, '/') for x in owners[:2])
+                            + ('...' if len(owners) > 2 else ''))
+                elif t in imp_saved:
+                    note = '  <- ТОЛЬКО в imp (упакована, не используется)'
+                else:
+                    note = '  <- без владельцев'
                 v = ctk.BooleanVar(value=False)
                 tv[t] = v
                 cb = ctk.CTkCheckBox(body, text=t.replace(os.sep, '/') + note,
@@ -4362,6 +4414,13 @@ class App(ctk.CTk):
                 cb.pack(anchor='w', padx=16, pady=1)
                 tcb[t] = cb
             _update_tex()
+            # 04.11: каскад — отмечаем сразу все забираемые текстуры
+            if v_cascade.get():
+                sel_now = {m for m, v2 in mv.items() if v2.get()}
+                for t, v2 in tv.items():
+                    if t in set(tum.deletable_tex(st['tex'], st['tex_owner'],
+                                                  sel_now)):
+                        v2.set(True)
             lbl.configure(text='моделей: %d, текстур: %d (сохранено со ссылками: %d)'
                           % (len(unused_models), len(unused_tex), len(kept)))
             b_del.configure(state='normal')
@@ -4372,11 +4431,12 @@ class App(ctk.CTk):
                 lbl.configure(text='папка карты не найдена: %r' % md)
                 return
             _busy(True)
-            lbl.configure(text='скан...')
+            casc = bool(v_cascade.get())
+            lbl.configure(text='скан...%s' % (' (каскад)' if casc else ''))
 
             def _thread():
                 try:
-                    res = tum.scan_map(md)
+                    res = tum.scan_map_full(md, cascade=casc)
                 except Exception as e:
                     res = e
 
@@ -4387,11 +4447,19 @@ class App(ctk.CTk):
                         return
                     _render(res)
                     try:
-                        # res: (models, tex, owner, kept, total) — отчёту нужны первые 4
-                        txt = tum.report_text(md, *res[:4])
+                        # отчёту нужны первые 6 значений (модели/текстуры/
+                        # владельцы/kept/всего/imp_saved)
+                        txt = tum.report_text(md, *res[:4], res[5], casc)
                         io.open(os.path.join(cfgwork.dir(self._cfg_path()),
                                              'unused_models_report.txt'),
                                 'wb').write(txt.encode('utf-8'))
+                    except Exception:
+                        pass
+                    try:
+                        tum.log_op(
+                            cfgwork.dir(self._cfg_path()), 'скан',
+                            'моделей %d, текстур %d (каскад: %s), карта: %s'
+                            % (len(res[0]), len(res[1]), casc, md))
                     except Exception:
                         pass
                 self._safe_after(win, _fin)
@@ -4409,38 +4477,152 @@ class App(ctk.CTk):
             if not models and not texs:
                 lbl.configure(text='ничего не выбрано')
                 return
-            bdir = os.path.join(cfgwork.dir(self._cfg_path()), 'transfer_backup',
+            work = cfgwork.dir(self._cfg_path())
+            bdir = os.path.join(work, 'transfer_backup',
                                 'unused_models', time.strftime('%Y%m%d-%H%M%S'))
             if not messagebox.askyesno(
                     'Подтверждение',
                     'Перенести в бэкап: моделей %d, текстур %d.\n'
+                    'Записи этих файлов убираются из списков импорта\n'
+                    '(table/imp.ini, map/war3map.imp — оригиналы в бэкапе).\n'
                     'Файлы НЕ стираются — переносятся в:\n%s\nПродолжить?'
                     % (len(models), len(texs), bdir)):
                 return
             _busy(True)
             lbl.configure(text='перенос в бэкап...')
+            # 04.11: tk-переменные читаются ТОЛЬКО в главном потоке —
+            # v_cascade.get() в рабочем потоке падает RuntimeError
+            casc_now = bool(v_cascade.get())
 
             def _thread():
                 try:
-                    nm, nt, mp = tum.backup_selected(md, models, texs, bdir)
-                    res2 = tum.scan_map(md)
+                    # 04.11: delete_selection — файлы + чистка imp-записей
+                    # + манифест + лог; откат умеет вернуть и то, и другое
+                    nm, nt, mp, imp_info = tum.delete_selection(
+                        md, models, texs, bdir, workdir=work)
+                    res2 = tum.scan_map_full(md, cascade=casc_now)
 
                     def _fin():
                         _busy(False)
                         _render(res2)
-                        msg = '>>> Неисп. модели: перенесено %d моделей, %d текстур. Бэкап: %s' % (nm, nt, bdir)
+                        _refresh_stamps()
+                        ni = sum(d for d, _ in imp_info.values())
+                        msg = ('>>> Неисп. модели: перенесено %d моделей, '
+                               '%d текстур, imp-записей убрано %d. Бэкап: %s'
+                               % (nm, nt, ni, bdir))
                         self._log(msg, 'ok')
-                        lbl.configure(text='перенесено %d моделей, %d текстур; бэкап: %s'
-                                      % (nm, nt, bdir))
+                        lbl.configure(text='перенесено %d моделей, %d текстур'
+                                      ' (imp: %d); бэкап: %s'
+                                      % (nm, nt, ni, bdir))
                     self._safe_after(win, _fin)
                 except Exception as e:
+                    # 04.11: текст ошибки фиксируется ДО замыкания — имя `e`
+                    # удаляется при выходе из except-блока, и замыкание с `e`
+                    # падало NameError уже в коллбеке (терялась причина)
+                    _err = '%s' % e
                     def _ferr():
                         _busy(False)
                         b_del.configure(state='normal')
-                        lbl.configure(text='ОШИБКА: %s' % e)
-                        self._log('>>> Неисп. модели: ошибка переноса: %s' % e, 'err')
+                        lbl.configure(text='ОШИБКА: %s' % _err)
+                        self._log('>>> Неисп. модели: ошибка переноса: %s' % _err, 'err')
                     self._safe_after(win, _ferr)
             threading.Thread(target=_thread, daemon=True).start()
+
+        # ---------- 04.11: откат чистки и журнал ----------
+
+        def _workdir():
+            try:
+                return cfgwork.dir(self._cfg_path())
+            except Exception:
+                return ''
+
+        def _stamps_base():
+            return os.path.join(_workdir(), 'transfer_backup',
+                                'unused_models')
+
+        def _refresh_stamps():
+            stamps = tum.list_stamps(_stamps_base())
+            if stamps:
+                om_rb.configure(values=stamps)
+                if om_rb.get() not in stamps:
+                    om_rb.set(stamps[-1])
+            else:
+                om_rb.configure(values=['(чисток ещё нет)'])
+                om_rb.set('(чисток ещё нет)')
+
+        def _open_log():
+            p = os.path.join(_workdir(), 'unused_models_log.txt')
+            if not os.path.exists(p):
+                self._toast('Лога ещё нет — журнал появится после скана/чистки',
+                            kind='err')
+                return
+            try:
+                if hasattr(os, 'startfile'):
+                    os.startfile(p)
+                else:
+                    subprocess.Popen(['xdg-open', p])
+            except Exception as e:
+                self._toast('Не открыть лог: %s' % e, kind='err')
+
+        def _rollback():
+            md = e_dir.get().strip().strip('"')
+            if not os.path.isdir(md):
+                lbl.configure(text='папка карты не найдена: %r' % md)
+                return
+            stamp = om_rb.get()
+            if not stamp or stamp.startswith('('):
+                self._toast('Штампов чистки нет — сначала «Перенести в бэкап»',
+                            kind='err')
+                return
+            sd = os.path.join(_stamps_base(), stamp)
+            try:
+                plan = tum.rollback_stamp(md, sd, dry=True)
+            except Exception as e:
+                self._toast('План отката не удался: %s' % e, kind='err')
+                return
+            restored, skipped, _imp, files = plan
+            if not files:
+                self._toast('В штампе %s нет файлов (манифест пуст?)' % stamp,
+                            kind='err')
+                return
+            if not messagebox.askyesno(
+                    'Откат чистки %s' % stamp,
+                    'Вернуть файлы из бэкапа: %d (в штампе %d, на месте: %d).\n'
+                    'Записи импорта этих файлов возвращаются в imp-списки.\n'
+                    'Файлы, уже существующие на месте, не перезаписываются.\n'
+                    'Продолжить?' % (len(restored), len(files), len(skipped))):
+                return
+            _busy(True)
+            lbl.configure(text='откат...')
+            casc_now = bool(v_cascade.get())
+
+            def _thread():
+                try:
+                    r1, s1, i1, f1 = tum.rollback_stamp(
+                        md, sd, workdir=_workdir())
+                    res2 = tum.scan_map_full(md, cascade=casc_now)
+
+                    def _fin():
+                        _busy(False)
+                        _render(res2)
+                        self._log('>>> Неисп. модели: откат %s — '
+                                  'восстановлено %d, imp-записей %d'
+                                  % (stamp, len(r1), i1), 'ok')
+                        lbl.configure(text='откат: восстановлено %d, imp-записей %d'
+                                      % (len(r1), i1))
+                    self._safe_after(win, _fin)
+                except Exception as e:
+                    _err = '%s' % e
+                    def _ferr():
+                        _busy(False)
+                        b_del.configure(state='normal')
+                        lbl.configure(text='ОШИБКА отката: %s' % _err)
+                        self._log('>>> Неисп. модели: ошибка отката: %s' % _err,
+                                  'err')
+                    self._safe_after(win, _ferr)
+            threading.Thread(target=_thread, daemon=True).start()
+
+        _refresh_stamps()
 
         # 03.11: регистрация — одно окно на тип (повторное открытие поднимает)
         self._win_reg('umodels', win)

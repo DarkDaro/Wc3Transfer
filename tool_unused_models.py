@@ -615,9 +615,9 @@ def delete_selection(mapdir, models, textures, bdir, workdir=None):
     return nm, nt, mp, imp_info
 
 
-def list_stamps(workdir):
-    """Штампы чистки в хронологическом порядке (старые -> новые)."""
-    base = os.path.join(workdir, 'transfer_backup', 'unused_models')
+def list_stamps(base):
+    """Штампы чистки в каталоге бэкапов (base = .../unused_models),
+    хронологически (старые -> новые)."""
     if not os.path.isdir(base):
         return []
     return sorted(d for d in os.listdir(base)
@@ -882,7 +882,9 @@ def selftest():
                       'rb').read().decode('utf-8-sig')
     check('чистка' in log_txt and stamp in log_txt,
           'чистка: операция записана в лог')
-    check(list_stamps(work) == [stamp], 'чистка: штамп виден в списке')
+    check(list_stamps(os.path.join(work, 'transfer_backup',
+                                   'unused_models')) == [stamp],
+          'чистка: штамп виден в списке')
 
     # сухой откат: план без изменений
     r0, s0, i0, f0 = rollback_stamp(W2, bdir, dry=True)
