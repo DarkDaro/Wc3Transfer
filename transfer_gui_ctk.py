@@ -511,7 +511,9 @@ class App(ctk.CTk):
         self.after(200, self._bind_all_entries)
         self.after(100, self._poll_log)
         # 22.10 (UI): горячие клавиши — вкладки и сохранение
-        for i, tabname in enumerate(('Перенос', 'Обслуживание', 'Геометрия', 'Журнал'), 1):
+        # 04.11: +«Сравнение» (Ctrl+4), Журнал уехал на Ctrl+5
+        for i, tabname in enumerate(('Перенос', 'Обслуживание', 'Геометрия',
+                                     'Сравнение', 'Журнал'), 1):
             self.bind_all('<Control-Key-%d>' % i,
                           lambda e, t=tabname: self._goto_tab(t))
         self.bind_all('<Control-s>', lambda e: self._save_cfg_user())
@@ -815,18 +817,105 @@ class App(ctk.CTk):
         # «Перенос» (карты, этапы, настройки, кнопки прогона),
         # «Обслуживание» (проверка, чистки, код, отчёты),
         # «Геометрия» (перенос ландшафта: декор и юниты, doo),
+        # «Сравнение» (04.11: дифф данных двух карт -> текстовик),
         # «Журнал» (прогресс + журнал во всю высоту).
         # Переключатель режима в шапке синхронизирован с вкладкой.
         self._tab_guard = False
         self.tabview = ctk.CTkTabview(self)
         self.tabview.pack(fill="both", expand=True, padx=8, pady=(6, 0))
-        for tabname in ("Перенос", "Обслуживание", "Геометрия", "Журнал"):
+        for tabname in ("Перенос", "Обслуживание", "Геометрия", "Сравнение", "Журнал"):
             self.tabview.add(tabname)
         self.tabview.configure(command=lambda _v=None: self._on_tab())
         tab_t = self.tabview.tab("Перенос")
         tab_s = self.tabview.tab("Обслуживание")
         tab_g = self.tabview.tab("Геометрия")
+        tab_c = self.tabview.tab("Сравнение")
         tab_j = self.tabview.tab("Журнал")
+
+        # --- 04.11 (UI): вкладка «Сравнение» — дифф данных двух lni-карт ---
+        # tool_map_diff.py сравнивает table/*.ini (юниты/способности/предметы/
+        # баффы/улучшения/...) и пишет текстовый отчёт в <конфиг>_work/.
+        # Пустое поле карты = донор/приёмник из вкладки Перенос.
+        self._cmp_report = ''
+        cmpf1, cmpi1 = self._card(tab_c, "Карты для сравнения")
+        cmpf1.pack(fill="x", padx=10, pady=(8, 4))
+        ctk.CTkLabel(cmpi1, text="Пустое поле = карта из вкладки Перенос (донор / приёмник).",
+                     font=FONT_SMALL, justify="left", anchor="w").pack(fill="x", pady=(0, 4))
+
+        def _cmp_row(label, tip):
+            row = ctk.CTkFrame(cmpi1, fg_color="transparent")
+            row.pack(fill="x", pady=2)
+            ctk.CTkLabel(row, text=label, font=FONT_SMALL,
+                         anchor="w").pack(side="left", padx=(0, 6))
+            e = ctk.CTkEntry(row, font=FONT_MONO, height=28)
+            e.pack(side="left", fill="x", expand=True)
+            Tooltip(e, tip)
+
+            def _pick(e=e):
+                d = filedialog.askdirectory(initialdir=e.get().strip() or HERE)
+                if d:
+                    e.delete(0, "end")
+                    e.insert(0, d.replace("/", "\\"))
+            ctk.CTkButton(row, text="...", width=32, height=26,
+                          command=_pick).pack(side="left", padx=(4, 0))
+            return e
+        self.e_cmp_a = _cmp_row("Карта A (как было):",
+            "lni-папка первой карты (с подпапкой table/).\n"
+            "Пусто = донор из вкладки Перенос.")
+        self.e_cmp_b = _cmp_row("Карта B (как стало):",
+            "lni-папка второй карты (с подпапкой table/).\n"
+            "Пусто = приёмник из вкладки Перенос.")
+
+        cmpf2, cmpi2 = self._card(tab_c, "Что сравнивать")
+        cmpf2.pack(fill="x", padx=10, pady=(4, 4))
+        cmp_row2 = ctk.CTkFrame(cmpi2, fg_color="transparent")
+        cmp_row2.pack(fill="x")
+        self.v_cmp_cats = {}
+        for _cat, _lbl in (("unit", "Юниты"), ("ability", "Способности"),
+                           ("item", "Предметы"), ("buff", "Баффы"),
+                           ("upgrade", "Улучшения")):
+            v = tk.BooleanVar(value=True)
+            self.v_cmp_cats[_cat] = v
+            cb = ctk.CTkCheckBox(cmp_row2, text=_lbl, variable=v, font=FONT_SMALL,
+                                 checkbox_width=18, checkbox_height=18)
+            cb.pack(side="left", padx=(0, 10))
+            Tooltip(cb, "Таблица table/%s.ini: секции «только в A», «только в B»,\n"
+                        "изменённые секции с полями (было -> стало)." % _cat)
+        cmp_row3 = ctk.CTkFrame(cmpi2, fg_color="transparent")
+        cmp_row3.pack(fill="x", pady=(4, 0))
+        self.v_cmp_all = tk.BooleanVar(value=False)
+        cb_all = ctk.CTkCheckBox(cmp_row3, text="Все таблицы (включая misc/txt/doodad...)",
+                                 variable=self.v_cmp_all, font=FONT_SMALL,
+                                 checkbox_width=18, checkbox_height=18)
+        cb_all.pack(side="left")
+        Tooltip(cb_all, "Сравнить ВСЕ table/*.ini обеих карт — без списка категорий.")
+        self.v_cmp_files = tk.BooleanVar(value=False)
+        cb_files = ctk.CTkCheckBox(cmp_row3, text="Файлы map/ и trigger/ (только списки)",
+                                   variable=self.v_cmp_files, font=FONT_SMALL,
+                                   checkbox_width=18, checkbox_height=18)
+        cb_files.pack(side="left", padx=(14, 0))
+        Tooltip(cb_files, "Дополнительный блок: какие файлы map/ и trigger/ есть\n"
+                          "только в одной карте (имена и размеры, без содержимого).")
+
+        cmpf3, cmpi3 = self._card(tab_c, "Отчёт")
+        cmpf3.pack(fill="both", expand=True, padx=10, pady=(4, 8))
+        cmp_btns = ctk.CTkFrame(cmpi3, fg_color="transparent")
+        cmp_btns.pack(fill="x")
+        self.b_cmp_run = ctk.CTkButton(cmp_btns, text="Сравнить", width=130, height=30,
+                                       font=FONT_SMALL, command=self._cmp_run,
+                                       fg_color=OKGREEN, hover_color=OKGREEN_H)
+        self.b_cmp_run.pack(side="left")
+        Tooltip(self.b_cmp_run, "tool_map_diff.py: секции и поля таблиц в текстовый отчёт\n"
+                                "<конфиг>_work/map_diff_<дата-время>.txt. Карты не изменяются.")
+        self.b_cmp_open = ctk.CTkButton(cmp_btns, text="Открыть отчёт", width=130, height=30,
+                                        font=FONT_SMALL, state="disabled",
+                                        command=self._cmp_open_report)
+        self.b_cmp_open.pack(side="left", padx=(8, 0))
+        Tooltip(self.b_cmp_open, "Открыть последний отчёт сравнения в системном редакторе.")
+        self.lbl_cmp = ctk.CTkLabel(cmp_btns, text="", font=FONT_SMALL, anchor="w")
+        self.lbl_cmp.pack(side="left", fill="x", expand=True, padx=(10, 0))
+        self.txt_cmp = ctk.CTkTextbox(cmpi3, font=FONT_MONO)
+        self.txt_cmp.pack(fill="both", expand=True, pady=(6, 0))
 
         # содержимое вкладки Обслуживание: прокручиваемые группы операций
         svc_scroll = ctk.CTkScrollableFrame(tab_s, fg_color="transparent")
@@ -3824,6 +3913,99 @@ class App(ctk.CTk):
         if not p:
             raise ValueError('Укажи файл war3map.w3r (lni: map/war3map.w3r).')
         return [sys.executable, '-u', os.path.join(HERE, 'tool_w3r_check.py'), p]
+
+    # ---------- 04.11: вкладка «Сравнение» (дифф данных двух карт) ----------
+    def _cmp_run(self):
+        a = self.e_cmp_a.get().strip().strip('"')
+        b = self.e_cmp_b.get().strip().strip('"')
+        a = a or self.e_src.get().strip()
+        b = b or self.e_tgt.get().strip()
+        if not a or not b:
+            self._toast('Укажи обе карты (или заполни донор/приёмник на «Переносе»)',
+                        kind='err')
+            return
+        for p, lbl in ((a, 'A'), (b, 'B')):
+            if not os.path.isdir(os.path.join(p, 'table')):
+                self._toast('Карта %s: нет папки table/ — нужен lni-формат: %s'
+                            % (lbl, p), kind='err')
+                return
+        if self.v_cmp_all.get():
+            cats = 'all'
+        else:
+            cats = ','.join(c for c, v in self.v_cmp_cats.items() if v.get())
+            if not cats:
+                self._toast('Отметь хотя бы одну категорию (или «Все таблицы»)',
+                            kind='err')
+                return
+        try:
+            # 04.11 (смок): штамп с точностью до секунды — два сравнения
+            # подряд не должны перезаписывать отчёт друг друга
+            _stamp = time.strftime('%Y%m%d_%H%M%S')
+            out = cfgwork.file(self._cfg_path(), 'map_diff_%s.txt' % _stamp)
+            _n = 2
+            while os.path.exists(out):
+                out = cfgwork.file(self._cfg_path(),
+                                   'map_diff_%s_%d.txt' % (_stamp, _n))
+                _n += 1
+        except Exception as e:
+            self._toast('Не вычислить путь отчёта: %s' % e, kind='err')
+            return
+        cmd = [sys.executable, '-u', os.path.join(HERE, 'tool_map_diff.py'),
+               a, b, '--out', out, '--cat', cats]
+        if self.v_cmp_files.get():
+            cmd.append('--files')
+        self._log('>>> Сравнение карт: A=%s | B=%s' % (a, b), 'ok')
+        self.lbl_cmp.configure(text='сравнение идёт...',
+                               text_color=("gray35", "gray62"))
+        self.b_cmp_run.configure(state='disabled')
+
+        def work():
+            try:
+                return self._run_streamed(cmd)
+            except Exception as e:
+                return (1, 'ошибка запуска: %s' % e)
+
+        def done(res):
+            code = res[0] if isinstance(res, tuple) else 1
+            text = ''
+            if code <= 1 and os.path.exists(out):
+                try:
+                    text = io.open(out, 'rb').read().decode('utf-8-sig',
+                                                            errors='replace')
+                except Exception as e:
+                    text = '(отчёт не прочитался: %s)' % e
+            self.txt_cmp.delete('1.0', 'end')
+            self.txt_cmp.insert('end', text or '(отчёта нет)')
+            if code == 2:
+                self.lbl_cmp.configure(text='ошибка (см. журнал)',
+                                       text_color=DANGER)
+            else:
+                self._cmp_report = out
+                self.b_cmp_open.configure(state='normal')
+                verdict = 'ЕСТЬ различия' if code == 1 else 'различий нет'
+                self.lbl_cmp.configure(text='%s | отчёт: %s' % (verdict, out),
+                                       text_color=(WARN if code == 1 else OKGREEN))
+            self._log('>>> Сравнение: код %d %s' % (
+                code, '(отчёт %s)' % out if code <= 1 else ''), 
+                'ok' if code <= 1 else 'err')
+            try:
+                self.b_cmp_run.configure(state='normal')
+            except Exception:
+                pass
+        self._bg(work, done)
+
+    def _cmp_open_report(self):
+        p = getattr(self, '_cmp_report', '')
+        if not p or not os.path.exists(p):
+            self._toast('Отчёта ещё нет — сначала «Сравнить»', kind='err')
+            return
+        try:
+            if hasattr(os, 'startfile'):
+                os.startfile(p)
+            else:
+                subprocess.Popen(['xdg-open', p])
+        except Exception as e:
+            self._toast('Не открыть отчёт: %s' % e, kind='err')
 
     # 03.11 (чанк C): окно очистки неиспользуемых моделей/текстур.
     # Скан в фоне (in-process), список с галочками, подтверждение,
