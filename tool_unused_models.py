@@ -33,6 +33,21 @@
 #       # UNUSED-модели переносятся в <конфиг>_work/transfer_backup/
 #       # unused_models/<штамп>/ (с сохранением относительных путей).
 #       # Текстуры скрипт НЕ переносит — только перечисляет с владельцами.
+#   python tool_unused_models.py <config.json> --cascade
+#       # КАСКАДНЫЙ режим (04.11): записи списков импорта (table/imp.ini
+#       # и бинарный map/war3map.imp) НЕ считаются использованием — это
+#       # список упаковки, а не ссылка. Файл «только в imp» (упакован,
+#       # но нигде не упомянут) — кандидат. Текстуры моделей-кандидатов
+#       # без других ссылок тоже кандидаты (владелец = модель-кандидат).
+#       # В обычном режиме imp консервативно спасает файл (как раньше).
+#
+# Источники ссылок нумеруются; imp-источники имеют префикс 'imp:' —
+# по нему каскад отличает «упакован» от «используется».
+#   1. table/*.ini; 2. trigger/**; 3. map/war3map.w3i; 4. skin/misc;
+#   5. imp:map/war3map.imp (бинарный список импортов);
+#   6. imp:table/imp.ini (lni-список импортов, 04.11);
+#   7. текстуры внутри моделей (mdl Image / mdx TEXS);
+#   8. вариации декора (хвостовые цифры стема отбрасываются).
 import io
 import json
 import os
@@ -92,6 +107,25 @@ def _refs_from_ini(s, src, used, refs):
             if tok and _RE_PATHISH.search(tok):
                 # таблицы хранят пути БЕЗ префикса resource/
                 _add(refs, used, _keys_of(tok), src)
+
+
+IMP_SRC_BINARY = 'imp:map/war3map.imp'
+IMP_SRC_INI = 'imp:table/imp.ini'
+
+
+def _is_imp_src(src):
+    return src.startswith('imp:')
+
+
+def _refs_from_imp_ini(s, src, used, refs):
+    """table/imp.ini (lni-список импортов): секция [import], пути в
+    кавычках (как у stage_verify). Источник помечен префиксом 'imp:' —
+    в каскадном режиме такие ссылки не спасают файл."""
+    for m in re.finditer(r'"([^"]+)"', s):
+        nm = m.group(1)
+        if nm == 'import':
+            continue
+        _add(refs, used, _keys_of(nm), src)
 
 
 def _refs_from_binary_strings(raw, src, used, refs):
@@ -178,6 +212,11 @@ def scan_refs(mapdir, progress=None):
         for f in sorted(os.listdir(tb)):
             if not f.endswith('.ini'):
                 continue
+            if f == 'imp.ini':
+                # 04.11: список импортов обрабатывается отдельным imp-проходом
+                # (источник imp:table/imp.ini) — как таблица он дал бы
+                # ложные «реальные» ссылки и ломал бы каскадный режим
+                continue
             prog('таблица: ' + f)
             s = io.open(os.path.join(tb, f), 'rb').read().decode(
                 'utf-8', errors='replace')
@@ -207,14 +246,24 @@ def scan_refs(mapdir, progress=None):
             p = os.path.join(mp, f)
             if os.path.exists(p):
                 prog(f)
-                _refs_from_binary_strings(io.open(p, 'rb').read(),
-                                          'map/' + f, used, refs)
+                _refs_from_binary_strings(
+                    io.open(p, 'rb').read(),
+                    IMP_SRC_BINARY if f == 'war3map.imp' else 'map/' + f,
+                    used, refs)
         for f in ('war3mapSkin.txt', 'war3mapMisc.txt'):
             p = os.path.join(mp, f)
             if os.path.exists(p):
                 prog(f)
                 s = io.open(p, 'rb').read().decode('utf-8', errors='replace')
                 _refs_from_ini(s, 'map/' + f, used, refs)
+
+    # 04.11: lni-список импортов table/imp.ini — отдельный imp-источник
+    ip = os.path.join(mapdir, 'table', 'imp.ini')
+    if os.path.exists(ip):
+        prog('table/imp.ini')
+        _refs_from_imp_ini(
+            io.open(ip, 'rb').read().decode('utf-8', errors='replace'),
+            IMP_SRC_INI, used, refs)
 
     # текстуры внутри моделей: добавляем в used только от ИСПОЛЬЗУЕМЫХ
     # моделей — текстура модели без ссылок сама кандидат на чистку
@@ -282,16 +331,43 @@ def _tex_matches(trel, keys):
     return False
 
 
-def scan_map(mapdir, progress=None):
-    """Скан карты. Возвращает (unused_models, unused_tex, tex_owner,
-    kept, total):
-      tex_owner — {текстура: [модели без ссылок, в которых она зашита]};
-      kept — [(файл, [места ссылок])] — доказательства, почему файл
-      остался; total — всего кандидатов (модели + текстуры)."""
+def imp_only_keys(used, refs):
+    """Ключи, чьи источники — ТОЛЬКО списки импорта (префикс 'imp:').
+    Файл по такому ключу упакован в карту, но нигде не используется."""
+    out = set()
+    for k in used:
+        srcs = refs.get(k)
+        if srcs and all(_is_imp_src(s) for s in srcs):
+            out.add(k)
+    return out
+
+
+def scan_map_full(mapdir, progress=None, cascade=False):
+    """Полный скан (6 значений): как scan_map, плюс imp_saved —
+    {файл: ключи imp}, какие файлы спасал ТОЛЬКО имп-список
+    (списки упаковки). Каскад (cascade=True, 04.11): записи imp:*
+    не считаются использованием — файл «только в imp» уезжает
+    в кандидаты; текстуры моделей-кандидатов без других ссылок
+    тоже кандидаты (владелец = модель-кандидат; каскад модель ->
+    текстура достигается структурно: модели друг на друга
+    не ссылаются, фикс-пойнт в один проход). В обычном режиме
+    (cascade=False) imp_saved вычисляется, но на отбор не влияет."""
     cands = candidates(mapdir)
     used, refs, model_tex, _fb = scan_refs(mapdir, progress)
     used_direct = set(used)
-    # текстуры используемых моделей — тоже использованы (модель остаётся)
+    imp_saved = {}
+    only_imp = imp_only_keys(used, refs)
+    if only_imp:
+        for rel in cands:
+            mk = [k for k in match_keys(rel, only_imp)]
+            if mk:
+                imp_saved[rel] = mk
+    if cascade:
+        # imp-ссылки не спасают (файл «только в imp» — кандидат)
+        used -= only_imp
+    # текстуры используемых моделей — тоже использованы (модель остаётся);
+    # модель сверяется с used_direct (без текстурных ключей — стемы
+    # модели/текстуры могут совпасть: tree.mdl vs tree.blp)
     for m, texs in model_tex.items():
         if m in cands and is_used(m, used_direct):
             for t in texs:
@@ -313,15 +389,29 @@ def scan_map(mapdir, progress=None):
             for trel in unused_tex:
                 if _tex_matches(trel, [t]):
                     tex_owner.setdefault(trel, []).append(m)
-    return unused_models, unused_tex, tex_owner, kept, len(cands)
+    return unused_models, unused_tex, tex_owner, kept, len(cands), imp_saved
 
 
-def report_text(mapdir, unused_models, unused_tex, tex_owner, kept):
+def scan_map(mapdir, progress=None):
+    """Скан карты (совместимый 5-элементный кортеж; обычный режим).
+    Возвращает (unused_models, unused_tex, tex_owner, kept, total)."""
+    m, t, o, k, n, _imp = scan_map_full(mapdir, progress, cascade=False)
+    return m, t, o, k, n
+
+
+def report_text(mapdir, unused_models, unused_tex, tex_owner, kept,
+                imp_saved=None, cascade=False):
     L = ['# Неиспользуемые модели и текстуры: %s' % mapdir,
          'дата: %s' % time.strftime('%Y-%m-%d %H:%M'), '']
+    if cascade:
+        L.insert(1, 'режим: КАСКАДНЫЙ (imp-списки не считаются ссылкой)')
+    imp_saved = imp_saved or {}
     L.append('== МОДЕЛИ без ссылок (%d) ==' % len(unused_models))
     for m in unused_models:
-        L.append('  ' + m.replace(os.sep, '/'))
+        line = '  ' + m.replace(os.sep, '/')
+        if m in imp_saved:
+            line += '   <- ТОЛЬКО в imp (упакован, не используется)'
+        L.append(line)
     L.append('')
     L.append('== ТЕКСТУРЫ без ссылок (%d) ==' % len(unused_tex))
     for t in unused_tex:
@@ -330,6 +420,8 @@ def report_text(mapdir, unused_models, unused_tex, tex_owner, kept):
         if owners:
             line += '   <- зашита в модели без ссылок: %s' % ', '.join(
                 x.replace(os.sep, '/') for x in owners[:3])
+        elif t in imp_saved:
+            line += '   <- ТОЛЬКО в imp (упакована, не используется)'
         L.append(line)
     if kept:
         L.append('')
@@ -383,8 +475,109 @@ def backup_selected(mapdir, models, textures, bdir):
     return nm, nt, mp
 
 
+def selftest():
+    """04.11: самопроверка на синтетической карте (без внешних данных).
+    Фикстура покрывает: модель без ссылок + её текстура-заложница;
+    используемую модель и её защищённую текстуру; imp-only файлы
+    (table/imp.ini и бинарный map/war3map.imp); текстуру из w3i
+    (настоящая ссылка, не imp); вариацию декора; иконку из таблицы.
+    Обычный режим: imp спасает. Каскад: imp-только файлы — кандидаты,
+    цепочка модель -> текстура забирается, живое не трогается."""
+    import tempfile
+    ok = True
+
+    def check(cond, msg):
+        nonlocal ok
+        print(('[OK]' if cond else '[FAIL]'), msg)
+        if not cond:
+            ok = False
+
+    W = tempfile.mkdtemp(prefix='selftest_umodels_')
+
+    def put(rel, data):
+        p = os.path.join(W, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        io.open(p, 'wb').write(
+            data if isinstance(data, bytes) else data.encode('utf-8'))
+
+    put('table/unit.ini',
+        '[H000]\n'
+        'Name = "Hero"\n'
+        'file = "UsedHero.mdl"\n'
+        'Art = "ReplaceableTextures\\CommandButtons\\BTNTableIcon.blp"\n'
+        '[T000]\n'
+        'Name = "Tree"\n'
+        'file = "Environment\\TreeBig\\TreeBig"\n')
+    put('table/imp.ini',
+        '[import]\n'
+        '1 = "war3mapimported\\imp_only_model.mdl"\n'
+        '2 = "war3mapimported\\imp_only.blp"\n')
+    # бинарный imp: ASCII-строка с путём imp_only.blp
+    put('map/war3map.imp',
+        b'\x00\x00\x00\x00' b'war3mapImported\\imp_only.blp\x00\x00')
+    put('map/war3map.w3i',
+        b'\x00' b'Textures\\w3i_tex.blp' b'\x00\x00')
+    put('resource/UsedHero.mdl', 'Image "Textures\\herotex.blp"\n')
+    put('resource/herotex.blp', b'\x00')
+    put('resource/Orphan.mdl', 'Image "Textures\\orphan_tex.blp"\n')
+    put('resource/orphan_tex.blp', b'\x00')
+    put('resource/war3mapimported/imp_only_model.mdl', b'\x00')
+    put('resource/war3mapimported/imp_only.blp', b'\x00')
+    put('resource/w3i_tex.blp', b'\x00')
+    put('resource/TreeBig0.mdl', b'\x00')
+    put('resource/BTNTableIcon.blp', b'\x00')
+
+    # обычный режим: imp-списки спасают imp_only-файлы
+    m, t, o, k, n = scan_map(W)
+    check(m == ['resource/Orphan.mdl'],
+          'обычный: одна модель-кандидат: %s' % m)
+    check(t == ['resource/orphan_tex.blp'],
+          'обычный: одна текстура-кандидат: %s' % t)
+    check(o.get('resource/orphan_tex.blp') == ['resource/Orphan.mdl'],
+          'обычный: владелец текстуры — Orphan.mdl')
+
+    # каскад: imp не спасает; цепочка модель -> текстура
+    m2, t2, o2, k2, n2, imp_saved = scan_map_full(W, cascade=True)
+    check('resource/Orphan.mdl' in m2
+          and 'resource/war3mapimported/imp_only_model.mdl' in m2,
+          'каскад: orphan + imp-only модель кандидаты: %s' % m2)
+    check('resource/orphan_tex.blp' in t2
+          and 'resource/war3mapimported/imp_only.blp' in t2,
+          'каскад: текстура-заложница + imp-only текстура: %s' % t2)
+    check('resource/UsedHero.mdl' not in m2,
+          'каскад: используемая модель цела')
+    check('resource/herotex.blp' not in t2,
+          'каскад: текстура живой модели цела')
+    check('resource/w3i_tex.blp' not in t2,
+          'каскад: текстура из w3i цела (w3i — не imp)')
+    check('resource/TreeBig0.mdl' not in m2,
+          'каскад: вариация декора цела')
+    check('resource/BTNTableIcon.blp' not in t2,
+          'каскад: иконка из таблицы цела')
+    check('resource/war3mapimported/imp_only.blp' in imp_saved,
+          'imp_saved: imp-only файл помечен')
+
+    # deletable_tex: владелец выбран -> текстура забирается с ним
+    dt = deletable_tex(t2, o2, {'resource/Orphan.mdl'})
+    check('resource/orphan_tex.blp' in dt,
+          'deletable: текстура уходит с моделью-владельцем')
+
+    # отчёты
+    txt = report_text(W, m2, t2, o2, k2, imp_saved, True)
+    check('КАСКАДНЫЙ' in txt, 'отчёт: метка каскадного режима')
+    check('ТОЛЬКО в imp' in txt, 'отчёт: пометка «только в imp»')
+    txt0 = report_text(W, m, t, o, k)
+    check('КАСКАДНЫЙ' not in txt0, 'обычный отчёт без метки каскада')
+
+    shutil.rmtree(W, ignore_errors=True)
+    print('САМОТЕСТ tool_unused_models: %s' % ('OK' if ok else 'ПРОВАЛ'))
+    return 0 if ok else 1
+
+
 def main():
     ap = sys.argv
+    if '--selftest' in ap:
+        sys.exit(selftest())
     cfgp = None
     mapdir = None
     if '--dir' in ap:
@@ -394,9 +587,10 @@ def main():
         mapdir = json.load(io.open(cfgp, 'rb'))['target']
     else:
         print('usage: tool_unused_models.py <config.json> | --dir <lni-карта>'
-              ' [--delete --yes]')
+              ' [--delete --yes] [--cascade] | --selftest')
         sys.exit(2)
     do_delete = '--delete' in ap
+    cascade = '--cascade' in ap
     if '--delete' in ap and '--yes' not in ap:
         print('удаление требует подтверждения: добавить флаг --yes '
               '(файлы переносятся в бэкап, не стираются)')
@@ -405,9 +599,12 @@ def main():
         print('нет каталога карты: %s' % mapdir)
         sys.exit(2)
 
-    unused_models, unused_tex, tex_owner, kept, total = scan_map(mapdir)
-    print('кандидатов (модели+текстуры): %d' % total)
-    txt = report_text(mapdir, unused_models, unused_tex, tex_owner, kept)
+    unused_models, unused_tex, tex_owner, kept, total, imp_saved = \
+        scan_map_full(mapdir, cascade=cascade)
+    print('кандидатов (модели+текстуры): %d%s' % (
+        total, ', КАСКАДНЫЙ режим' if cascade else ''))
+    txt = report_text(mapdir, unused_models, unused_tex, tex_owner, kept,
+                      imp_saved, cascade)
     print(txt)
     out = None
     if cfgp:
