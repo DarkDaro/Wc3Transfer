@@ -620,7 +620,8 @@ def main():
         # без необязательных ключей — диагностика должна работать всегда
         print('Пропуск таблиц:', ', '.join(cfg.get('skip_tables', [])))
         print('Импорт:', 'вкл' if cfg.get('import', {}).get('enabled') else 'выкл')
-        print('UI:', 'вкл (ОСТОРОЖНО)' if cfg.get('ui', {}).get('enabled') else 'выкл')
+        # 04.11 (аудит): строка «UI: вкл/выкл» удалена — этапа переноса UI
+        # не существует, ключ ui.enabled никто не читает (в _DEAD_KEYS).
         print('Геометрия:', 'вкл' if cfg.get('geometry', {}).get('enabled') else 'выкл')
         print('Координаты кода:', cfg.get('code', {}).get('shift_coords', {}))
         return
@@ -820,6 +821,10 @@ _DEAD_KEYS = (
     # 03.11 (доп.): shift_coords читается (enabled/dx/dy), а ufs_range —
     # нет; GUI при сохранении его и так выбрасывает
     ('code.shift_coords', 'ufs_range'),
+    # 04.11 (аудит): этапа переноса UI не существует; ui.enabled никто
+    # не читает (в --plan печатался «UI: вкл/выкл» — вводил в заблуждение).
+    # ui.mode — рабочая настройка GUI (service/transfer), её не трогаем.
+    ('ui', 'enabled'),
 )
 
 def warn_dead_keys(cfg):

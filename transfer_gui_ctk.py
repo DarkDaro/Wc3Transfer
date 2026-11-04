@@ -162,15 +162,22 @@ DEFAULT_CFG = {
         # check_missing_refs: True,
         'allow_override': True,
     },
-    'ui': {'enabled': False, 'mode': 'transfer'},
+    'ui': {'mode': 'transfer'},
+    # 04.11 (аудит): ui.enabled удалён — этапа переноса UI НЕ существует,
+    # ключ никто не читал (рудимент плана; в _DEAD_KEYS transfer_run).
+    # ui.mode — рабочая настройка GUI (service/transfer).
     'code': {
         'enabled': True, 'folders': 'flat',
         # 22.10 (аудит): shift_coords/trigger_dirs никем не читаются
         # (были мёртвыми ключами) — вынесены из тиражирования
         # 'trigger_dirs': [],
         # 'shift_coords': {'enabled': False, ...},
-        'deploy_to': 'LIA', 'include_monolith': True, 'allow_b': True, 'only_dirs': [],
-        'header_mode': 'append', 'func_prefix': 'LIA', 'update_catalog': True,
+        # 04.11 (универсальность): LIA -> пусто — имя записи по умолчанию
+        # выводится из папки-донора (cfgwork.default_deploy), префикс
+        # функций по умолчанию не ставится (без переименований)
+        'deploy_to': '', 'include_monolith': True, 'allow_b': True, 'only_dirs': [],
+        'header_mode': 'append', 'func_prefix': '', 'func_prefix_enabled': False,
+        'update_catalog': True,
         'null_broken_gguits': True,
     },
     'geometry': {'enabled': False, 'offset': None, 'recount_z': True},

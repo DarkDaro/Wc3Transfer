@@ -152,7 +152,7 @@ def main():
         return m.group(0)
     body = re.sub(r"'([A-Za-z0-9]{4})'", _lit_repl, body)
 
-    deploy_to = cfg['code'].get('deploy_to', 'UFS')
+    deploy_to = cfg['code'].get('deploy_to') or cfgwork.default_deploy(cfg)
     # 20.10: папка триггеров могла получить номер (213-LIA) — писать
     # вырезку в неё, а не в голый deploy_to рядом.
     entry_name = deploy_to

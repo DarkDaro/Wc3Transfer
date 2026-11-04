@@ -601,7 +601,7 @@ def main():
         import stage_globals as _sg
         vl_src = _sg.vl_parse(io.open(vl_src_p, 'rb').read().decode('utf-8', 'replace'))
         vl_dst = _sg.vl_parse(io.open(vl_dst_p, 'rb').read().decode('utf-8', 'replace'))
-        _vp = (cfg.get('code', {}).get('deploy_to') or 'UFS').strip() + '_'
+        _vp = (cfg.get('code', {}).get('deploy_to') or cfgwork.default_deploy(cfg)).strip() + '_'
         for _n, (_t, _a) in vl_src.items():
             if _n in vl_dst:
                 _t2, _a2 = vl_dst[_n]
