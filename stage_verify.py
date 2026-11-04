@@ -807,6 +807,26 @@ def main():
             print('ГЛОБАЛЫ: пересечений map/war3map.j и trigger/ нет (%d + %d имён)'
                   % (len(_map_g), len(_trig_g)))
 
+    # 05.11 (урок FW-прогона): диалект в монолите приёмника — сохранение
+    # в w3x2lni (slk) падает («JASS syntax error ... line 1: library ...»):
+    # там чистый JASS2, препроцессора нет. Предупреждение, не ошибка:
+    # прогон не фейлим, но карта без чинки не соберётся.
+    if _vc.get('dialect', True) and os.path.exists(_jp):
+        try:
+            import tool_cjass_check as _cjc
+            _res = _cjc.analyze_text(
+                io.open(_jp, encoding='utf-8', errors='replace').read(),
+                os.path.join('map', 'war3map.j'))
+            if _cjc.is_dialect(_res['marks']):
+                wprint('ДИАЛЕКТ в map/war3map.j (%s): w3x2lni (slk) и редактор '
+                       'компилируют только чистый JASS2 — сохранение карты '
+                       'упадёт. Нужен скомпилированный монолит (сборка донора '
+                       'в JNGP) без library/struct/scopes.'
+                       % ', '.join(k for k, v in sorted(_res['marks'].items())
+                                   if v))
+        except Exception as _ex:
+            wprint('ДИАЛЕКТ: проверка не удалась: %s' % _ex)
+
     # 03.11: w3r приёмника — области: чистота разбора, дубли id/имён,
     # области полностью вне поля карты, счёт перенесённых (префикс донора).
     # Мерж делает stage_geometry.merge_w3r; здесь ловим остаток после него.

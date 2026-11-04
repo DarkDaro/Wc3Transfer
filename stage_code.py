@@ -1009,6 +1009,31 @@ def main():
         if dx or dy:
             shift_xy = (dx, dy)
             print('сдвиг координат кода: dx=%s dy=%s' % (dx, dy))
+    # 05.11 (урок FW-прогона): донорский монолит — исходник диалекта?
+    # В LOWWWWNEW уехал `library cjLib...` (CJass/vJass) — w3x2lni (slk)
+    # и редактор компилируют только чистый JASS2, препроцессора у них
+    # нет, сохранение карты падает («JASS syntax error, line 1»).
+    # Ловим ДО записи в приёмник.
+    if cfg['code'].get('include_monolith') and not dry:
+        _dmj = os.path.join(src, 'map', 'war3map.j')
+        if os.path.exists(_dmj):
+            try:
+                import tool_cjass_check as _cjc
+                _mtxt = io.open(_dmj, encoding='utf-8',
+                                errors='replace').read()
+                _res = _cjc.analyze_text(_mtxt,
+                                         os.path.join('map', 'war3map.j'))
+                if _cjc.is_dialect(_res['marks']):
+                    _act = ', '.join(k for k, v in sorted(_res['marks'].items())
+                                     if v)
+                    print('ВНИМАНИЕ: донорский монолит map/war3map.j — '
+                          'исходник CJass/vJass (%s). Приёмник НЕ соберётся '
+                          'в w3x2lni/редакторе: нужен скомпилированный '
+                          'чистый JASS (сборка донора в JNGP) или '
+                          'include_monolith=false.' % _act)
+            except Exception as _ex:
+                print('ВНИМАНИЕ: CJass-проверка донорского монолита '
+                      'не удалась: %s' % _ex)
     # 02.11 (powered transfer): монолит дедупируется НА ИСТОЧНИКЕ, до
     # записи в приёмник — без отдельного прохода по дереву. Эталоны
     # функций: шапка code.j донора + остальные .j донора (code-split
