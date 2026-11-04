@@ -475,6 +475,276 @@ def backup_selected(mapdir, models, textures, bdir):
     return nm, nt, mp
 
 
+# ---------- 04.11: лог операций, чистка imp при удалении, откат ----------
+
+def log_op(workdir, kind, msg):
+    """Append-лог операций чистки: <workdir>/unused_models_log.txt.
+    kind: 'скан' | 'чистка' | 'откат'. Файл создаётся с BOM (читается
+    в блокноте), дальше дописывается. Ошибки лога не валят операцию."""
+    try:
+        p = os.path.join(workdir, 'unused_models_log.txt')
+        line = '[%s] %s: %s\n' % (time.strftime('%Y-%m-%d %H:%M:%S'),
+                                  kind, msg.rstrip())
+        if not os.path.exists(p):
+            io.open(p, 'wb').write('\ufeff'.encode('utf-8'))
+        with io.open(p, 'ab') as f:
+            f.write(line.encode('utf-8'))
+    except Exception:
+        pass
+
+
+def _imp_rel_of(rel):
+    """Путь файла без префикса resource/|sound/ — так его пишет imp."""
+    n = _norm(rel)
+    for pref in ('resource/', 'sound/'):
+        if n.startswith(pref):
+            return n[len(pref):]
+    return n
+
+
+def _imp_token_matches(tok, rel):
+    """imp-запись соответствует файлу rel? Точное соответствие пути без
+    префикса, либо совпадение базового имени для war3mapimported
+    ( loose-name конвенция w3x2lni — см. stage_verify проверка 7)."""
+    t = _norm(tok)
+    n = _norm(_imp_rel_of(rel))
+    if t == n:
+        return True
+    bt, bn = os.path.basename(t), os.path.basename(n)
+    if bt == bn and ('war3mapimported/' in t or 'war3mapimported/' in n):
+        return True
+    return False
+
+
+def imp_clean(mapdir, rels, bdir):
+    """Убрать из списков импорта записи перенесённых файлов: иначе
+    verify (проверка 7) предупреждает «путь из imp.ini не существует»,
+    а при сборке w3x обрабатывает висячую запись.
+    Чистятся table/imp.ini (текст) и map/war3map.imp (бинарник, если
+    есть). Оригиналы копируются в бэкап-штамп (.bak) — их читает откат.
+    Возвращает {источник: (убрано записей, имя .bak)}."""
+    rels = [r for r in rels if r]
+    if not rels:
+        return {}
+    out = {}
+    # table/imp.ini (текстовый список импортов)
+    ip = os.path.join(mapdir, 'table', 'imp.ini')
+    if os.path.exists(ip):
+        lines = io.open(ip, 'rb').read().decode('utf-8',
+                                                errors='replace').splitlines(True)
+        keep, dropped = [], 0
+        for ln in lines:
+            m = re.search(r'"([^"]+)"', ln)
+            if m and any(_imp_token_matches(m.group(1), r) for r in rels):
+                dropped += 1
+                continue
+            keep.append(ln)
+        if dropped:
+            bak = os.path.join(bdir, 'imp.ini.bak')
+            shutil.copy2(ip, bak)
+            io.open(ip, 'wb').write(''.join(keep).encode('utf-8'))
+            out['table/imp.ini'] = (dropped, os.path.basename(bak))
+    # map/war3map.imp (бинарный список импортов старых карт)
+    bp = os.path.join(mapdir, 'map', 'war3map.imp')
+    if os.path.exists(bp):
+        raw = io.open(bp, 'rb').read()
+        entries = _imp_bin_read(raw)
+        kept2 = [e for e in entries
+                 if not any(_imp_token_matches(e[1], r) for r in rels)]
+        dropped2 = len(entries) - len(kept2)
+        if dropped2:
+            bak2 = os.path.join(bdir, 'war3map.imp.bak')
+            shutil.copy2(bp, bak2)
+            io.open(bp, 'wb').write(_imp_bin_write(kept2))
+            out['map/war3map.imp'] = (dropped2, os.path.basename(bak2))
+    return out
+
+
+def _imp_bin_read(raw):
+    """Бинарный war3map.imp: count(4) + записи (custom:1, путь NUL)."""
+    if len(raw) < 4:
+        return []
+    cnt = struct.unpack_from('<I', raw, 0)[0]
+    off = 4
+    out = []
+    for _ in range(cnt):
+        if off >= len(raw):
+            break
+        custom = raw[off]
+        off += 1
+        end = raw.find(b'\x00', off)
+        if end < 0:
+            end = len(raw)
+        out.append((custom, raw[off:end].decode('latin-1', 'replace')))
+        off = end + 1
+    return out
+
+
+def _imp_bin_write(entries):
+    out = [struct.pack('<I', len(entries))]
+    for custom, path in entries:
+        out.append(bytes([custom & 0xFF]) + path.encode('latin-1', 'replace')
+                   + b'\x00')
+    return b''.join(out)
+
+
+def delete_selection(mapdir, models, textures, bdir, workdir=None):
+    """Полная чистка: файлы в бэкап (backup_selected) + чистка записей
+    imp + секция imp в манифесте + запись в лог. Возвращает
+    (моделей, текстур, манифест, imp_info)."""
+    nm, nt, mp = backup_selected(mapdir, models, textures, bdir)
+    imp_info = {}
+    if mp:
+        moved = [ln.strip() for ln in io.open(mp, 'rb').read()
+                 .decode('utf-8', 'replace').splitlines()[1:]]
+        moved = [ln for ln in moved
+                 if ln and not ln.startswith('==') and ' -> ' not in ln]
+        imp_info = imp_clean(mapdir, moved, bdir)
+        if imp_info:
+            with io.open(mp, 'ab') as f:
+                f.write(b'== imp ==\n')
+                for src2, (dn, bak2) in sorted(imp_info.items()):
+                    f.write(('%s -> %s (убрано записей: %d)\n'
+                             % (src2, bak2, dn)).encode('utf-8'))
+    if workdir:
+        log_op(workdir, 'чистка',
+               'перенесено в бэкап: моделей %d, текстур %d; imp-записей '
+               'убрано: %s; штамп: %s'
+               % (nm, nt, sum(d for d, _ in imp_info.values()),
+                  os.path.basename(bdir.rstrip('\\/'))))
+    return nm, nt, mp, imp_info
+
+
+def list_stamps(workdir):
+    """Штампы чистки в хронологическом порядке (старые -> новые)."""
+    base = os.path.join(workdir, 'transfer_backup', 'unused_models')
+    if not os.path.isdir(base):
+        return []
+    return sorted(d for d in os.listdir(base)
+                  if os.path.isdir(os.path.join(base, d)))
+
+
+def rollback_stamp(mapdir, stamp_dir, workdir=None, dry=False):
+    """Откат чистки: вернуть файлы из бэкап-штампа по манифесту и
+    вернуть imp-записи из .bak (точечно — только записи этого штампа,
+    чтобы не воскрешать хвосты других чисток). dry=True — только план.
+    Возвращает (восстановлено, пропущено_есть_на_месте, imp_вернулось,
+    список файлов)."""
+    mp = os.path.join(stamp_dir, 'manifest.txt')
+    if not os.path.exists(mp):
+        raise RuntimeError('в штампе нет манифеста: %s' % stamp_dir)
+    files, imp_map = [], {}
+    for ln in io.open(mp, 'rb').read().decode('utf-8', 'replace').splitlines():
+        ln = ln.strip()
+        if not ln or ln.startswith('перенесено в бэкап'):
+            continue
+        m2 = re.match(r'^(\S+) -> (\S+) \(убрано записей: \d+\)$', ln)
+        if m2:
+            imp_map[m2.group(1)] = os.path.join(stamp_dir, m2.group(2))
+            continue
+        if ln == '== imp ==':
+            continue
+        files.append(ln.replace('/', os.sep))
+    restored, skipped = [], []
+    for rel in files:
+        src = os.path.join(stamp_dir, rel)
+        dst = os.path.join(mapdir, rel)
+        if not os.path.isfile(src):
+            continue
+        if os.path.exists(dst):
+            skipped.append(rel)
+            continue
+        if not dry:
+            os.makedirs(os.path.dirname(dst) or '.', exist_ok=True)
+            shutil.move(src, dst)
+        restored.append(rel)
+    imp_back = 0
+    if not dry:
+        for src2, bak2 in sorted(imp_map.items()):
+            if not os.path.exists(bak2):
+                continue
+            if src2 == 'table/imp.ini':
+                imp_back += _imp_ini_restore(mapdir, bak2, restored)
+            elif src2 == 'map/war3map.imp':
+                imp_back += _imp_bin_restore(mapdir, bak2, restored)
+    if workdir and not dry:
+        log_op(workdir, 'откат',
+               'восстановлено файлов %d (на месте было %d), imp-записей '
+               'вернулось %d; штамп: %s'
+               % (len(restored), len(skipped), imp_back,
+                  os.path.basename(stamp_dir.rstrip('\\/'))))
+    return restored, skipped, imp_back, files
+
+
+def _imp_ini_restore(mapdir, bak, rels):
+    """Вернуть в table/imp.ini записи восстановленных файлов из .bak.
+    Если imp.ini удалён — вернуть целиком. Возвращает число записей."""
+    ip = os.path.join(mapdir, 'table', 'imp.ini')
+    bak_lines = io.open(bak, 'rb').read().decode('utf-8',
+                                                 'replace').splitlines(True)
+    if not os.path.exists(ip):
+        os.makedirs(os.path.dirname(ip), exist_ok=True)
+        io.open(ip, 'wb').write(''.join(bak_lines).encode('utf-8'))
+        return len(bak_lines)
+    cur = io.open(ip, 'rb').read().decode('utf-8', 'replace')
+    add = []
+    for ln in bak_lines:
+        m = re.search(r'"([^"]+)"', ln)
+        if not m:
+            continue
+        tok = m.group(1)
+        if tok == 'import':
+            continue
+        if any(_imp_token_matches(tok, r) for r in rels):
+            add.append(ln.rstrip('\n'))
+    if not add:
+        return 0
+    # пере-нумерация на свободные номера: ключи текущего imp.ini могли
+    # разъехаться после других чисток — дубль ключа ловит verify (п. 10)
+    mx = 0
+    for m2 in re.finditer(r'^\s*(\d+)\s*=', cur, re.M):
+        try:
+            mx = max(mx, int(m2.group(1)))
+        except ValueError:
+            pass
+    if not cur.endswith('\n'):
+        cur += '\n'
+    out_lines = [cur]
+    out_lines += ['%d = "%s"\n' % (mx + i + 1, _imp_tok_of_line(ln))
+                  for i, ln in enumerate(add)]
+    io.open(ip, 'wb').write(''.join(out_lines).encode('utf-8'))
+    return len(add)
+
+
+def _imp_tok_of_line(ln):
+    """Путь из строки imp-записи (для пере-нумерованной вставки)."""
+    m = re.search(r'"([^"]+)"', ln)
+    return m.group(1) if m else _imp_tok_of(ln)
+
+
+def _imp_tok_of(rel):
+    """imp-запись для файла (нормальная форма — путь без префикса)."""
+    return _imp_rel_of(rel).replace('/', '\\')
+
+
+def _imp_bin_restore(mapdir, bak, rels):
+    """Вернуть в бинарный map/war3map.imp записи восстановленных файлов.
+    Если файла нет — вернуть целиком из .bak."""
+    bp = os.path.join(mapdir, 'map', 'war3map.imp')
+    raw_bak = io.open(bak, 'rb').read()
+    if not os.path.exists(bp):
+        io.open(bp, 'wb').write(raw_bak)
+        return len(_imp_bin_read(raw_bak))
+    cur = _imp_bin_read(io.open(bp, 'rb').read())
+    have = {t for _, t in cur}
+    add = [(c, p) for c, p in _imp_bin_read(raw_bak)
+           if p not in have and any(_imp_token_matches(p, r) for r in rels)]
+    if not add:
+        return 0
+    io.open(bp, 'wb').write(_imp_bin_write(cur + add))
+    return len(add)
+
+
 def selftest():
     """04.11: самопроверка на синтетической карте (без внешних данных).
     Фикстура покрывает: модель без ссылок + её текстура-заложница;
@@ -482,7 +752,10 @@ def selftest():
     (table/imp.ini и бинарный map/war3map.imp); текстуру из w3i
     (настоящая ссылка, не imp); вариацию декора; иконку из таблицы.
     Обычный режим: imp спасает. Каскад: imp-только файлы — кандидаты,
-    цепочка модель -> текстура забирается, живое не трогается."""
+    цепочка модель -> текстура забирается, живое не трогается.
+    Чанк 04.11 вечер: delete_selection переносит файлы + чистит записи
+    imp (.bak в штамп, манифест, лог), rollback_stamp возвращает файлы
+    и imp-записи (сухой прогон ничего не меняет)."""
     import tempfile
     ok = True
 
@@ -492,40 +765,47 @@ def selftest():
         if not cond:
             ok = False
 
+    def build(W):
+        def put(rel, data):
+            p = os.path.join(W, rel)
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            io.open(p, 'wb').write(
+                data if isinstance(data, bytes) else data.encode('utf-8'))
+        put('table/unit.ini',
+            '[H000]\n'
+            'Name = "Hero"\n'
+            'file = "UsedHero.mdl"\n'
+            'Art = "ReplaceableTextures\\CommandButtons\\BTNTableIcon.blp"\n'
+            '[T000]\n'
+            'Name = "Tree"\n'
+            'file = "Environment\\TreeBig\\TreeBig"\n'
+            '[A000]\n'
+            'Name = "Fx"\n'
+            'Art = "war3mapimported\\imp_keep.blp"\n')
+        put('table/imp.ini',
+            '[import]\n'
+            '1 = "war3mapimported\\imp_only_model.mdl"\n'
+            '2 = "war3mapimported\\imp_only.blp"\n'
+            '3 = "war3mapimported\\imp_keep.blp"\n')
+        # бинарный imp: count=1, custom=1, путь imp_only.blp
+        put('map/war3map.imp',
+            b'\x01\x00\x00\x00' b'\x01' b'war3mapImported\\imp_only.blp'
+            b'\x00')
+        put('map/war3map.w3i',
+            b'\x00' b'Textures\\w3i_tex.blp' b'\x00\x00')
+        put('resource/UsedHero.mdl', 'Image "Textures\\herotex.blp"\n')
+        put('resource/herotex.blp', b'\x00')
+        put('resource/Orphan.mdl', 'Image "Textures\\orphan_tex.blp"\n')
+        put('resource/orphan_tex.blp', b'\x00')
+        put('resource/war3mapimported/imp_only_model.mdl', b'\x00')
+        put('resource/war3mapimported/imp_only.blp', b'\x00')
+        put('resource/war3mapimported/imp_keep.blp', b'\x00')
+        put('resource/w3i_tex.blp', b'\x00')
+        put('resource/TreeBig0.mdl', b'\x00')
+        put('resource/BTNTableIcon.blp', b'\x00')
+
     W = tempfile.mkdtemp(prefix='selftest_umodels_')
-
-    def put(rel, data):
-        p = os.path.join(W, rel)
-        os.makedirs(os.path.dirname(p), exist_ok=True)
-        io.open(p, 'wb').write(
-            data if isinstance(data, bytes) else data.encode('utf-8'))
-
-    put('table/unit.ini',
-        '[H000]\n'
-        'Name = "Hero"\n'
-        'file = "UsedHero.mdl"\n'
-        'Art = "ReplaceableTextures\\CommandButtons\\BTNTableIcon.blp"\n'
-        '[T000]\n'
-        'Name = "Tree"\n'
-        'file = "Environment\\TreeBig\\TreeBig"\n')
-    put('table/imp.ini',
-        '[import]\n'
-        '1 = "war3mapimported\\imp_only_model.mdl"\n'
-        '2 = "war3mapimported\\imp_only.blp"\n')
-    # бинарный imp: ASCII-строка с путём imp_only.blp
-    put('map/war3map.imp',
-        b'\x00\x00\x00\x00' b'war3mapImported\\imp_only.blp\x00\x00')
-    put('map/war3map.w3i',
-        b'\x00' b'Textures\\w3i_tex.blp' b'\x00\x00')
-    put('resource/UsedHero.mdl', 'Image "Textures\\herotex.blp"\n')
-    put('resource/herotex.blp', b'\x00')
-    put('resource/Orphan.mdl', 'Image "Textures\\orphan_tex.blp"\n')
-    put('resource/orphan_tex.blp', b'\x00')
-    put('resource/war3mapimported/imp_only_model.mdl', b'\x00')
-    put('resource/war3mapimported/imp_only.blp', b'\x00')
-    put('resource/w3i_tex.blp', b'\x00')
-    put('resource/TreeBig0.mdl', b'\x00')
-    put('resource/BTNTableIcon.blp', b'\x00')
+    build(W)
 
     # обычный режим: imp-списки спасают imp_only-файлы
     m, t, o, k, n = scan_map(W)
@@ -569,7 +849,73 @@ def selftest():
     txt0 = report_text(W, m, t, o, k)
     check('КАСКАДНЫЙ' not in txt0, 'обычный отчёт без метки каскада')
 
+    # ---- чистка с imp-чисткой + лог + откат (04.11 вечер) ----
+    W2 = tempfile.mkdtemp(prefix='selftest_umodels_del_')
+    build(W2)
+    work = tempfile.mkdtemp(prefix='selftest_umodels_work_')
+    m3, t3, o3, k3, n3, _imp = scan_map_full(W2, cascade=True)
+    models3 = list(m3)
+    texs3 = deletable_tex(t3, o3, set(models3))
+    stamp = time.strftime('20261104-120000')
+    bdir = os.path.join(work, 'transfer_backup', 'unused_models', stamp)
+    nm3, nt3, mp3, imp3 = delete_selection(W2, models3, texs3, bdir,
+                                           workdir=work)
+    check(nm3 == 2 and nt3 == 2,
+          'чистка: перенесено 2+2 (got %d+%d)' % (nm3, nt3))
+    check('table/imp.ini' in imp3 and imp3['table/imp.ini'][0] == 2,
+          'чистка: imp.ini — убрано 2 записи: %s' % (imp3,))
+    check('map/war3map.imp' in imp3 and imp3['map/war3map.imp'][0] == 1,
+          'чистка: бинарный imp — убрана 1 запись')
+    check(not os.path.exists(os.path.join(W2, 'resource/Orphan.mdl'))
+          and not os.path.exists(
+              os.path.join(W2, 'resource/war3mapimported/imp_only.blp')),
+          'чистка: файлы уехали из карты')
+    imp_txt = io.open(os.path.join(W2, 'table/imp.ini'), 'rb').read() \
+        .decode('utf-8')
+    check('imp_keep.blp' in imp_txt
+          and 'imp_only' not in imp_txt,
+          'чистка: imp.ini — посторонняя запись цела, вычищенные ушли')
+    man_txt = io.open(mp3, 'rb').read().decode('utf-8')
+    check('== imp ==' in man_txt and 'imp.ini.bak' in man_txt,
+          'чистка: манифест с секцией imp')
+    log_txt = io.open(os.path.join(work, 'unused_models_log.txt'),
+                      'rb').read().decode('utf-8-sig')
+    check('чистка' in log_txt and stamp in log_txt,
+          'чистка: операция записана в лог')
+    check(list_stamps(work) == [stamp], 'чистка: штамп виден в списке')
+
+    # сухой откат: план без изменений
+    r0, s0, i0, f0 = rollback_stamp(W2, bdir, dry=True)
+    check(len(r0) == 4 and not os.path.exists(
+        os.path.join(W2, 'resource/Orphan.mdl')),
+        'сухой откат: план из 4 файлов, карта не тронута')
+    # настоящий откат
+    r1, s1, i1, f1 = rollback_stamp(W2, bdir, workdir=work)
+    check(len(r1) == 4 and not s1 and i1 == 3,
+          'откат: восстановлено 4, imp-записей вернулось 3 (got %d/%d)'
+          % (len(r1), i1))
+    check(os.path.exists(os.path.join(W2, 'resource/Orphan.mdl'))
+          and os.path.exists(
+              os.path.join(W2, 'resource/war3mapimported/imp_only.blp')),
+          'откат: файлы вернулись в карту')
+    imp_txt2 = io.open(os.path.join(W2, 'table/imp.ini'), 'rb').read() \
+        .decode('utf-8')
+    check('imp_only.blp' in imp_txt2 and 'imp_keep.blp' in imp_txt2,
+          'откат: imp.ini — записи вернулись, посторонняя цела')
+    bin_cnt = struct.unpack_from('<I', io.open(
+        os.path.join(W2, 'map/war3map.imp'), 'rb').read(), 0)[0]
+    check(bin_cnt == 1, 'откат: бинарный imp снова count=1')
+    m4, t4, o4, k4, n4 = scan_map(W2)
+    check(m4 == ['resource/Orphan.mdl']
+          and t4 == ['resource/orphan_tex.blp'],
+          'откат: скан карты как до чистки')
+    log_txt2 = io.open(os.path.join(work, 'unused_models_log.txt'),
+                       'rb').read().decode('utf-8-sig')
+    check('откат' in log_txt2, 'откат: операция записана в лог')
+
     shutil.rmtree(W, ignore_errors=True)
+    shutil.rmtree(W2, ignore_errors=True)
+    shutil.rmtree(work, ignore_errors=True)
     print('САМОТЕСТ tool_unused_models: %s' % ('OK' if ok else 'ПРОВАЛ'))
     return 0 if ok else 1
 
@@ -587,8 +933,48 @@ def main():
         mapdir = json.load(io.open(cfgp, 'rb'))['target']
     else:
         print('usage: tool_unused_models.py <config.json> | --dir <lni-карта>'
-              ' [--delete --yes] [--cascade] | --selftest')
+              ' [--delete --yes] [--cascade] [--rollback [штамп] --yes]'
+              ' | --selftest')
         sys.exit(2)
+    # 04.11: откат чистки — вернуть файлы и imp-записи из штампа бэкапа.
+    # Без --yes — сухой прогон (только план).
+    if '--rollback' in ap:
+        i = ap.index('--rollback')
+        stamp = (ap[i + 1] if len(ap) > i + 1
+                 and not ap[i + 1].startswith('--') else 'last')
+        if not os.path.isdir(mapdir):
+            print('нет каталога карты: %s' % mapdir)
+            sys.exit(2)
+        if cfgp:
+            base = os.path.join(cfgwork.dir(cfgp), 'transfer_backup',
+                                'unused_models')
+            workdir = cfgwork.dir(cfgp)
+        else:
+            base = os.path.abspath(os.path.join(mapdir, '..',
+                                                'unused_models_backup'))
+            workdir = None
+        stamps = list_stamps(base)
+        if stamp == 'last':
+            target = stamps[-1] if stamps else None
+        else:
+            target = stamp if stamp in stamps else None
+        if not target:
+            print('штампы чистки не найдены в: %s' % base)
+            sys.exit(1)
+        sd = os.path.join(base, target)
+        dry = '--yes' not in ap
+        restored, skipped, imp_back, files = rollback_stamp(
+            mapdir, sd, workdir=workdir, dry=dry)
+        print('%s — штамп: %s' % ('ПЛАН ОТКАТА' if dry else 'ОТКАТ ВЫПОЛНЕН',
+                                  target))
+        print('файлов в штампе: %d, восстановлено: %d, на месте: %d,'
+              ' imp-записей вернулось: %d'
+              % (len(files), len(restored), len(skipped), imp_back))
+        for r in files:
+            print('  ', r)
+        if dry:
+            print('сухой прогон: ничего не изменено (добавь --yes)')
+        sys.exit(0)
     do_delete = '--delete' in ap
     cascade = '--cascade' in ap
     if '--delete' in ap and '--yes' not in ap:
@@ -617,14 +1003,25 @@ def main():
             bdir = os.path.join(cfgwork.dir(cfgp), 'transfer_backup',
                                 'unused_models', stamp)
         else:
-            bdir = os.path.join(mapdir, '..', 'unused_models_backup', stamp)
-        # 03.11: CLI по-прежнему переносит только модели; текстуры — через
-        # GUI-окно (граф модель->текстура) или backup_selected напрямую
-        nm, nt, mp = backup_selected(mapdir, unused_models, [], bdir)
-        print('перенесено моделей: %d, бэкап: %s' % (nm, bdir))
+            bdir = os.path.abspath(os.path.join(
+                mapdir, '..', 'unused_models_backup', stamp))
+        # 04.11: полный клинап (delete_selection): файлы в бэкап + чистка
+        # imp-записей (в каскаде — с их текстурами). В обычном режиме
+        # текстуры не трогаются (как раньше) — владельцев смотрят в отчёте.
+        texs2 = deletable_tex(unused_tex, tex_owner,
+                              set(unused_models)) if cascade else []
+        nm, nt, mp, imp_info = delete_selection(
+            mapdir, unused_models, texs2, bdir,
+            workdir=cfgwork.dir(cfgp) if cfgp else None)
+        print('перенесено моделей: %d, текстур: %d, бэкап: %s'
+              % (nm, nt, bdir))
+        if imp_info:
+            for src2, (dn, _bak2) in sorted(imp_info.items()):
+                print('imp-записей убрано в %s: %d' % (src2, dn))
         if mp:
             print('манифест: %s' % mp)
-        print('Текстуры НЕ тронуты: сверь владельцев в отчёте '
+        if not cascade:
+            print('Текстуры НЕ тронуты: сверь владельцев в отчёте '
               '(GUI-окно «Неисп. модели» умеет забирать их вместе с моделями).')
 
 
