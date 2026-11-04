@@ -338,6 +338,20 @@ FONT_SMALL = ("Segoe UI", 11)
 FONT_MICRO = ("Segoe UI", 9)   # 22.10: описания пресетов
 FONT_MONO = ("Consolas", 10)
 
+# 05.11: запасная копия наборов этапов transfer_run.PROFILES — только для
+# подписи под селектором профиля, когда модуль не импортировался. Менять
+# синхронно с PROFILES в transfer_run.py.
+PROFILE_FALLBACK = {
+    'heroes': ['registry', 'deps', 'import', 'mapping', 'tables', 'code',
+               'globals', 'testspawn', 'verify'],
+    'objects': ['registry', 'deps', 'import', 'mapping', 'tables', 'code',
+                'globals', 'verify'],
+    'items': ['registry', 'deps', 'import', 'mapping', 'tables', 'verify'],
+    'full': ['registry', 'deps', 'import', 'mapping', 'tables', 'code',
+             'globals', 'geometry', 'testspawn', 'verify'],
+    'custom': None,
+}
+
 # 20.10: единая палитра акцентов. Целерные литералы разъехались по окнам
 # (v7 ab(), trigclean, cleanup, deob, rawconv) — риск расползания оттенков.
 ACCENT   = "#3a7bd5"                        # акцент интерфейса (шапка, выделение)
@@ -1384,6 +1398,15 @@ class App(ctk.CTk):
                                "transfer_run; галочки их сужают (снятая галочка\n"
                                "этапа исключает его и из профиля).\n"
                                "verify входит во все профили. Хранится: profile.")
+        # 05.11: состав этапов выбранного профиля — под селектором,
+        # без догадок. Наборы читаются из transfer_run.PROFILES
+        # (единый источник с оркестратором).
+        self.lbl_prof_desc = ctk.CTkLabel(left, text='', font=FONT_MICRO,
+                                          anchor='nw', justify='left',
+                                          wraplength=226)
+        self.lbl_prof_desc.pack(fill="x", padx=12, pady=(0, 2))
+        self.prof_box.configure(command=self._profile_desc)
+        self._profile_desc()
 
         # опции
         ctk.CTkLabel(left, text="Опции", font=("Segoe UI", 12, "bold"),
@@ -1462,6 +1485,30 @@ class App(ctk.CTk):
                                "вписываются в «Корни deps». Конфиг записывается\n"
                                "при следующем «Сохранить конфиг» как обычно.")
         self.preset_box.configure(command=self._preset_desc)
+        # 05.11: свои пресеты — снимок текущих галочек под задачу.
+        # Хранятся в <конфиг>_work/gui_presets.json: у каждого конфига
+        # (SG, FW, UFS) свой набор задач. Встроенные не перезаписываются.
+        rowp = ctk.CTkFrame(left, fg_color="transparent")
+        rowp.pack(fill="x", padx=12, pady=(0, 2))
+        self.b_preset_save = ctk.CTkButton(rowp, text="Сохранить свой...",
+                                           height=28, font=FONT_SMALL,
+                                           command=self._preset_save_window)
+        self.b_preset_save.pack(side="left", fill="x", expand=True)
+        self.b_preset_del = ctk.CTkButton(rowp, text="Удалить свой",
+                                          height=28, font=FONT_SMALL,
+                                          width=92, fg_color=DANGER,
+                                          hover_color=DANGER_H,
+                                          command=self._preset_delete)
+        self.b_preset_del.pack(side="left", padx=(6, 0))
+        Tooltip(self.b_preset_save, "Запомнит ТЕКУЩИЕ этапы/таблицы/корни deps/\n"
+                                    "галочку «Обновлять существующие» под именем, "
+                                    "которое введёшь. Свой пресет живёт рядом с "
+                                    "конфигом (<конфиг>_work/gui_presets.json) — "
+                                    "у FW и SG наборы свои. Применение — как у "
+                                    "встроенных: селектор + «Применить пресет».")
+        Tooltip(self.b_preset_del, "Удаляет ВЫБРАННЫЙ свой пресет с подтверждением. "
+                                   "Встроенные пресеты удалить нельзя.")
+        self._preset_refresh()
 
         # правая колонка: настройки (скролл)
         right = ctk.CTkScrollableFrame(mid, fg_color="transparent")
@@ -2912,10 +2959,178 @@ class App(ctk.CTk):
 
     # 22.10: пресеты настроек
     def _preset_desc(self, name=None):
-        """Обновить описание пресета при смене выбора в списке."""
+        """Обновить описание пресета при смене выбора в списке
+        (встроенные и свои — у своих описание из gui_presets.json)."""
         p = PRESETS.get(self.preset_box.get())
+        if not p:
+            p = self.load_user_presets().get(self.preset_box.get())
         if p:
-            self.preset_desc.configure(text=p['desc'])
+            self.preset_desc.configure(text=p.get('desc', ''))
+
+    # 05.11: свои пресеты — снимки состояния галочек GUI под задачу.
+    # Хранение: <конфиг>_work/gui_presets.json (изоляция по конфигу,
+    # вне гита). Формат записи совпадает с PRESETS (stages/tables/roots/
+    # tupd/desc), tables — списком имён; встроенные пресеты не трогаются.
+    def _presets_path(self):
+        return cfgwork.file(self._cfg_path(), 'gui_presets.json')
+
+    def load_user_presets(self):
+        """Свои пресеты текущего конфига ({} если файла нет). Битый
+        файл не глотается: предупреждение в журнал, работаем как с
+        пустым — иначе пресеты пропадали бы молча."""
+        p = self._presets_path()
+        if not os.path.exists(p):
+            return {}
+        try:
+            d = json.load(io.open(p, 'rb'))
+            return d if isinstance(d, dict) else {}
+        except Exception as e:
+            self._log_soft('свои пресеты (%s) не читаются: %s — считаю пустыми'
+                           % (os.path.basename(p), e))
+            return {}
+
+    def save_user_presets(self, d):
+        p = self._presets_path()
+        try:
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            io.open(p, 'wb').write(json.dumps(
+                d, ensure_ascii=False, indent=1).encode('utf-8'))
+            return True
+        except Exception as e:
+            self._log('свои пресеты не записаны: %s' % e, 'err')
+            self._toast('Пресеты не записаны: %s' % e, 'err')
+            return False
+
+    def _log_soft(self, msg):
+        """Журнал, если он уже построен (при сборке UI его ещё нет) —
+        раньше такие сообщения падали или терялись молча."""
+        if getattr(self, 'log', None) is not None:
+            self._log(msg, 'warn')
+
+    def _preset_values(self):
+        return list(PRESETS) + sorted(self.load_user_presets().keys())
+
+    def _preset_refresh(self, keep=None):
+        """Пересобрать список пресетов (встроенные + свои) после
+        сохранения/удаления и при старте."""
+        vals = self._preset_values()
+        self.preset_box.configure(values=vals)
+        cur = keep if keep in vals else (vals[0] if vals else '')
+        self.preset_box.set(cur)
+        self._preset_desc()
+
+    def _preset_snapshot(self):
+        """Текущее состояние галочек в формате пресета."""
+        return {
+            'desc': '',
+            'stages': {s: bool(v.get()) for s, v in self.stage_vars.items()},
+            'tables': self._tables_get(),
+            'roots': self.e_roots.get().strip(),
+            'tupd': bool(self.v_tupd.get()),
+        }
+
+    def _preset_save_window(self):
+        """Окно «Сохранить свой...»: имя + описание -> снимок в файл."""
+        win = ctk.CTkToplevel(self)
+        win.title('Свой пресет — сохранить текущие галочки')
+        try:
+            win.geometry('460x230')
+        except Exception:
+            pass
+        ctk.CTkLabel(win, text='Имя пресета:', font=FONT_SMALL,
+                     anchor='w').pack(fill='x', padx=14, pady=(14, 2))
+        e_name = ctk.CTkEntry(win, font=FONT_SMALL, height=28)
+        e_name.pack(fill='x', padx=14)
+        ctk.CTkLabel(win, text='Описание (необязательно):', font=FONT_SMALL,
+                     anchor='w').pack(fill='x', padx=14, pady=(8, 2))
+        e_desc = ctk.CTkEntry(win, font=FONT_SMALL, height=28)
+        e_desc.pack(fill='x', padx=14)
+        ctk.CTkLabel(win, text='Запоминается: этапы, таблицы, корни deps,\n'
+                               'галочка «Обновлять существующие». Dry-run,\n'
+                               'геометрия и пути не входят.',
+                     font=FONT_MICRO, justify='left', anchor='w'
+                     ).pack(fill='x', padx=14, pady=(6, 0))
+
+        def _do_save():
+            name = e_name.get().strip()
+            if not name:
+                self._log('свой пресет: имя пустое — не сохранено', 'err')
+                return
+            if name in PRESETS:
+                self._log('свой пресет «%s»: имя занято встроенным пресетом'
+                          % name, 'err')
+                return
+            d = self.load_user_presets()
+            if name in d and not messagebox.askyesno(
+                    'Перезаписать пресет',
+                    'Свой пресет «%s» уже есть. Перезаписать?' % name):
+                return
+            rec = self._preset_snapshot()
+            rec['desc'] = e_desc.get().strip() or (
+                'свой пресет (сохранён %s)'
+                % time.strftime('%d.%m.%Y %H:%M'))
+            d[name] = rec
+            if self.save_user_presets(d):
+                self._preset_refresh(keep=name)
+                self._log('свой пресет сохранён: %s (этапов вкл: %d, '
+                          'таблиц: %d, tupd=%s)'
+                          % (name, sum(1 for v in rec['stages'].values() if v),
+                             len(rec['tables']), rec['tupd']), 'ok')
+                self._toast('Пресет сохранён: %s' % name, 'info')
+                win.destroy()
+        row = ctk.CTkFrame(win, fg_color='transparent')
+        row.pack(fill='x', padx=14, pady=(10, 12))
+        ctk.CTkButton(row, text='Сохранить', height=30, fg_color=OKGREEN,
+                      hover_color=OKGREEN_H, command=_do_save).pack(side='right')
+        ctk.CTkButton(row, text='Отмена', height=30, width=90,
+                      command=win.destroy).pack(side='right', padx=(0, 8))
+        e_name.focus_set()
+
+    def _preset_delete(self):
+        """Удалить выбранный СВОЙ пресет (встроенные защищены)."""
+        name = self.preset_box.get()
+        if name in PRESETS:
+            self._log('пресет «%s» встроенный — удалить нельзя' % name, 'err')
+            return
+        d = self.load_user_presets()
+        if name not in d:
+            self._log('своего пресета «%s» нет (файл %s)'
+                      % (name, os.path.basename(self._presets_path())), 'err')
+            return
+        if not messagebox.askyesno('Удалить пресет',
+                                   'Удалить свой пресет «%s»?' % name):
+            return
+        del d[name]
+        if self.save_user_presets(d):
+            self._preset_refresh()
+            self._log('свой пресет удалён: %s' % name, 'ok')
+
+    # 05.11: профили прогона — состав этапов под селектором. Источник
+    # один: transfer_run.PROFILES (модуль импортируется лениво; при
+    # недоступности — запасная копия с предупреждением, не молча).
+    def _profiles_map(self):
+        try:
+            import transfer_run as _tr
+            m = getattr(_tr, 'PROFILES', None)
+            if isinstance(m, dict) and m:
+                return m
+        except Exception as e:
+            self._log_soft('состав профилей: transfer_run не прочитан (%s) — '
+                           'беру запасную копию' % e)
+        return PROFILE_FALLBACK
+
+    def _profile_desc(self, *_):
+        prof = self.v_profile.get() if getattr(self, 'v_profile', None) \
+            else 'custom'
+        stages = self._profiles_map().get(prof, None)
+        if stages is None:
+            txt = ('custom — этапы строго по галочкам слева. '
+                   'Профиль и галочки сужают друг друга.')
+        else:
+            txt = ('профиль %s — этапы: %s. Снятая галочка этапа '
+                   'исключает его и из профиля.'
+                   % (prof, ', '.join(stages)))
+        self.lbl_prof_desc.configure(text=txt)
 
     # 04.11: селектор таблиц — чтение/запись через галочки + доп. поле.
     # Порядок вывода канонический (TABLE_ORDER), нестандартные имена
@@ -2939,20 +3154,27 @@ class App(ctk.CTk):
 
     def _apply_preset(self):
         """Пресет: этапы, таблицы, галочки. Dry-run и ID героев
-        не трогаются (решения остаются на пользователе)."""
-        p = PRESETS.get(self.preset_box.get())
+        не трогаются (решения остаются на пользователе). 05.11:
+        работают и свои пресеты (gui_presets.json), у них tables —
+        списком имён."""
+        name = self.preset_box.get()
+        p = PRESETS.get(name)
+        if not p:
+            p = self.load_user_presets().get(name)
         if not p:
             # 04.11: CTkComboBox редактируемый — опечатка в имени пресета
             # раньше молча ничего не делала; теперь видимое предупреждение
             self._log('пресет %r не найден — доступные: %s'
-                      % (self.preset_box.get(), ', '.join(PRESETS)), 'err')
+                      % (name, ', '.join(self._preset_values())), 'err')
             return
         st = p['stages']
         for s in STAGES:
             self.stage_vars[s].set(bool(st.get(s, False)))
-        if p['tables'] is not None:
-            # 04.11: строка пресета — в галочки селектора + доп. поле
-            self._tables_set(p['tables'].split(','))
+        if p.get('tables') is not None:
+            # 04.11: строка пресета — в галочки селектора + доп. поле;
+            # 05.11: у своих пресетов tables — уже список
+            t = p['tables']
+            self._tables_set(t.split(',') if isinstance(t, str) else t)
         if p['roots'] is not None:
             self.e_roots.delete(0, 'end')
             if p['roots']:
@@ -5114,6 +5336,19 @@ class App(ctk.CTk):
         self.log.delete('1.0', 'end')
         self._log('>>> Профиль: %s' % self.cfg.get('name', ''), None, scope)
         self._log('>>> ' + desc, 'ok', scope)
+        # 05.11: профиль прогона (не custom) — в журнал строкой: этапы
+        # профиля и что из них пройдёт по галочкам. Раньше выбранный
+        # профиль нигде не был виден до чтения state.
+        _prof = self.v_profile.get() if getattr(self, 'v_profile', None) else 'custom'
+        if _prof and _prof != 'custom':
+            _ps = self._profiles_map().get(_prof) or []
+            _eff = [s for s in _ps if s in self.stage_vars
+                    and self.stage_vars[s].get()]
+            self._log('>>> профиль прогона: %s — этапы профиля: %s; '
+                      'по галочкам пройдёт: %s'
+                      % (_prof, ', '.join(_ps) or '(нет)',
+                         ', '.join(_eff) or 'НИ ОДИН (галочки всё сняли)'),
+                      None, scope)
         self.running = True
         # 20.09: прогресс-бар — сброс на старте прогона
         self._pb_total = 0

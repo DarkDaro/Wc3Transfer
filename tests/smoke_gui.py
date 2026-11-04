@@ -22,7 +22,11 @@
 #      скан (imp-only кандидат с пометкой «ТОЛЬКО в imp»), кнопки
 #      «Откатить очистку...»/«Лог» на месте;
 #   9) round-trip галочки фильтра: включил -> сохранил -> новый App ->
-#      галочка восстановлена (заодно второй прогон сборки App).
+#      галочка восстановлена (заодно второй прогон сборки App);
+#  10) свои пресеты (05.11): снимок -> gui_presets.json -> применение
+#      (этапы/таблицы/корни/tupd), защита встроенных, переживание
+#      пересборки App, удаление с подтверждением; подпись профиля
+#      (состав этапов из transfer_run.PROFILES) под селектором.
 # Грабли учтены (см. docs/): CFG/HERE/_LAST_CFG_FILE подменяются ДО
 # создания App; ui.mode='transfer' (иначе after(300) уведёт вкладку);
 # CTkCheckBox.toggle() не дергает command — дергаем саму variable.
@@ -418,13 +422,75 @@ try:
           'native_warn=True записан в конфиг')
     quiesce(app)
     app.destroy()
+
+    # 10) свои пресеты + профиль (05.11): снимок -> файл -> применение ->
+    #     переживание пересборки App -> удаление
+    print('=== смок GUI (репо): свои пресеты и профиль ===')
     app2 = tg.App()
     app2.update()
     app2._poll_log()
     check(bool(app2.v_vc_native.get()),
           'галочка фильтра восстановлена из конфига в новом App')
+    # 10a: подпись профиля под селектором
+    app2.v_profile.set('heroes')
+    app2._profile_desc()
+    pd = app2.lbl_prof_desc.cget('text')
+    check('heroes' in pd and 'testspawn' in pd,
+          'подпись профиля heroes содержит этапы: %s' % pd[:70])
+    app2.v_profile.set('custom')
+    app2._profile_desc()
+    check('custom' in app2.lbl_prof_desc.cget('text'),
+          'подпись профиля custom на месте')
+    # 10b: снимок состояния -> свой пресет
+    app2.stage_vars['deps'].set(False)
+    app2.stage_vars['import'].set(False)
+    app2._tables_set(['unit', 'ability'])
+    app2.e_roots.delete(0, 'end'); app2.e_roots.insert(0, 'H000,H001')
+    app2.v_tupd.set(True)
+    rec = app2._preset_snapshot()
+    d = app2.load_user_presets()
+    d['Смок пресет'] = dict(rec, desc='тестовый пресет смока')
+    check(app2.save_user_presets(d), 'gui_presets.json записан')
+    # изменим состояние и применим свой пресет
+    app2.stage_vars['deps'].set(True)
+    app2.v_tupd.set(False)
+    app2.preset_box.configure(values=app2._preset_values())
+    app2.preset_box.set('Смок пресет')
+    app2._apply_preset()
+    check(app2.stage_vars['deps'].get() is False,
+          'пресет вернул deps=выкл')
+    check(app2.v_tupd.get() is True, 'пресет вернул tupd=вкл')
+    check(app2.e_roots.get().strip() == 'H000,H001', 'пресет вернул корни deps')
+    check(app2.table_vars['unit'].get() and app2.table_vars['ability'].get()
+          and not app2.table_vars['item'].get(),
+          'пресет вернул таблицы unit+ability')
+    # 10c: встроенный пресет удалить нельзя
+    app2.preset_box.set('Полный перенос')
+    app2._preset_delete()
+    check('Полный перенос' in app2.preset_box.cget('values'),
+          'встроенный пресет не удалился')
+    # 10d: переживает пересборку App (файл в <конфиг>_work)
     quiesce(app2)
     app2.destroy()
+    app3 = tg.App()
+    app3.update()
+    app3._poll_log()
+    check('Смок пресет' in app3.preset_box.cget('values'),
+          'свой пресет восстановлен в новом App')
+    # 10e: удаление с подтверждением (askyesno подменяем на True)
+    orig_ask = tg.messagebox.askyesno
+    tg.messagebox.askyesno = lambda *a, **k: True
+    try:
+        app3.preset_box.set('Смок пресет')
+        app3._preset_delete()
+    finally:
+        tg.messagebox.askyesno = orig_ask
+    check('Смок пресет' not in app3.preset_box.cget('values'),
+          'свой пресет удалён из списка')
+    check('Смок пресет' not in app3.load_user_presets(),
+          'свой пресет удалён из файла')
+    quiesce(app3)
+    app3.destroy()
 
     print('\nСМОК GUI: %s (%.1f сек, провалов %d)'
           % ('ПРОЙДЕН' if not fails else 'ПАДЕНИЕ',
