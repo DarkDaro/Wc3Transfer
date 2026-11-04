@@ -1,0 +1,136 @@
+@echo off
+rem ============================================================
+rem  receiver_repair.bat - self-service repair kit for lni map.
+rem  Why: the editor / w3x2lni may crash on the map code
+rem  (e.g. "JASS syntax error, line 1: library cjLib..." - a
+rem  dialect source got into the monolith, diagnosis 05.11).
+rem  Menu = repair presets; engine is tool_map_backup.py.
+rem  Usage:
+rem    receiver_repair.bat                 - default map (LOWWWWNEW)
+rem    receiver_repair.bat C:\path\to\map  - custom lni map folder
+rem  Rule of thumb: BACKUP FIRST (item 2), then repair.
+rem ============================================================
+setlocal enabledelayedexpansion
+cd /d "%~dp0"
+
+set MAP=%~1
+if "%MAP%"=="" set MAP=C:\AgentLetta\LOWWWWNEW
+
+python --version >nul 2>&1
+if errorlevel 1 (
+    echo [ERROR] python not found in PATH. Install Python 3 and retry.
+    pause
+    exit /b 2
+)
+
+:menu
+set "CH="
+cls
+echo === Receiver repair kit ===
+echo Map: %MAP%
+if not exist "%MAP%" (
+    echo [WARN] map folder NOT found - pass it as an argument:
+    echo     receiver_repair.bat C:\path\to\lni-map
+)
+echo.
+echo   Checks (nothing is modified):
+echo    [1] Full diagnostics (CJass, JASS code, icons, w3r, dups)
+echo   Repair:
+echo    [2] Backup map now (full snapshot - DO THIS FIRST)
+echo    [3] List backups
+echo    [4] Restore from backup / source folder (interactive)
+echo    [5] Restore MONOLITH map\war3map.j only
+echo        - typical fix when the editor crashes on the code;
+echo        sources: your backup, or ^<config^>_work\transfer_backup\code,
+echo        or a clone map folder (LOWSTOUFS / LOWSUFSU)
+echo    [6] Null broken gg_* references (same as fix_gg_null.bat)
+echo    [0] Exit
+echo.
+set /p CH=Choose:
+if "%CH%"=="1" goto check
+if "%CH%"=="2" goto backup
+if "%CH%"=="3" goto list
+if "%CH%"=="4" goto restore
+if "%CH%"=="5" goto restore_mono
+if "%CH%"=="6" goto ggnull
+if "%CH%"=="0" exit /b 0
+goto menu
+
+:check
+echo.
+python tool_map_diag.py "%MAP%"
+set RC=%errorlevel%
+echo.
+echo exit code: %RC%  (0 = clean, 1 = problems found, 2 = input error)
+pause
+goto menu
+
+:backup
+echo.
+python tool_map_backup.py "%MAP%" backup
+set RC=%errorlevel%
+echo.
+echo exit code: %RC%
+pause
+goto menu
+
+:list
+echo.
+python tool_map_backup.py "%MAP%" list
+echo.
+pause
+goto menu
+
+:restore
+echo.
+echo Restores ADD/OVERWRITE only - nothing is deleted from the map.
+echo.
+python tool_map_backup.py "%MAP%" restore
+set RC=%errorlevel%
+echo.
+echo exit code: %RC%
+pause
+goto menu
+
+:restore_mono
+echo.
+echo Typical sources for map\war3map.j:
+echo  - a backup made by item [2]  (^<map^>_backups\...)
+echo  - stage backup: ^<config^>_work\transfer_backup\code
+echo  - a clone map folder (e.g. LOWSTOUFS / LOWSUFSU)
+echo.
+python tool_map_backup.py "%MAP%" restore --only map/war3map.j
+set RC=%errorlevel%
+echo.
+echo exit code: %RC%  After restore run item [1] to verify.
+pause
+goto menu
+
+:ggnull
+echo.
+python tool_gg_null.py "%MAP%"
+set RC=%errorlevel%
+echo.
+if "%RC%"=="0" (
+    echo [OK] no broken gg_* references - nothing to fix.
+    pause
+    goto menu
+)
+if "%RC%"=="2" (
+    echo [ERROR] input problem - see message above.
+    pause
+    goto menu
+)
+choice /c YN /m "Replace broken gg_* with null (backup will be made)?"
+if errorlevel 2 (
+    echo [INFO] nothing changed - the map was NOT modified.
+    pause
+    goto menu
+)
+echo.
+python tool_gg_null.py "%MAP%" --apply
+set RC=%errorlevel%
+echo.
+echo exit code: %RC%  Re-open the map in the editor and check the compile log.
+pause
+goto menu

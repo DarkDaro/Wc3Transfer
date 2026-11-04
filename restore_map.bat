@@ -1,0 +1,40 @@
+@echo off
+rem ============================================================
+rem  restore_map.bat - restore the lni map from a backup stamp
+rem  or from a source folder (clone map / stage backup).
+rem  Interactive: shows a plan first; writes only after confirm;
+rem  keeps an undo point in ^<map^>_backups\undo_^<stamp^>.
+rem  Restores ADD/OVERWRITE only - nothing is deleted from the map.
+rem  Usage:
+rem    restore_map.bat                 - default map (LOWWWWNEW)
+rem    restore_map.bat C:\path\to\map  - custom lni map folder
+rem ============================================================
+setlocal enabledelayedexpansion
+cd /d "%~dp0"
+
+set MAP=%~1
+if "%MAP%"=="" set MAP=C:\AgentLetta\LOWWWWNEW
+
+python --version >nul 2>&1
+if errorlevel 1 (
+    echo [ERROR] python not found in PATH. Install Python 3 and retry.
+    pause
+    exit /b 2
+)
+
+if not exist "%MAP%" (
+    echo [ERROR] map folder not found: %MAP%
+    echo Usage: restore_map.bat "C:\path\to\lni-map"
+    pause
+    exit /b 2
+)
+
+echo Sources: backup stamps in ^<map^>_backups, or a folder path
+echo (clone map, stage backup ^<config^>_work\transfer_backup\code).
+echo.
+python tool_map_backup.py "%MAP%" restore
+set RC=%errorlevel%
+echo.
+echo exit code: %RC%
+pause
+exit /b %RC%
