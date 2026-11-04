@@ -5,16 +5,15 @@
 # (баланс function/if/loop, дубли, необъявленные), tool_cjass_check (диалект),
 # tool_trigger_check (сборка+каталог). НЕ покрыто и собрано здесь:
 #   1. НЕВИДИМКИ с точным местом (файл:строка:колонка и где именно — код/
-#      строка/комментарий): U+FFFD, NBSP, zero-width (200B/C/D, 2060, FEFF
-#      в середине файла), NUL, C0/C1-управляющие, U+2028/2029, lone CR
-#      (смешанные переводы строк).
+#      строка/комментарий): U+FFFD, NBSP, zero-width (200B/C/D/E/F, 202A-E),
+#      NUL, C0/C1-управляющие, U+2028/2029, lone CR (смешанные переводы
+#      строк).
 #   2. ГОМОГЛИФЫ в коде (вне строк/комментариев): русская 'е' в
 #      'еndfunction' глазом не отличима, компилятор падает — тут видна.
 #   3. СКЛЕЙКИ ключевых слов одним токеном: 'endifendif',
 #      'endfunctionfunction' и пр. (точные пары, без ложных срабатываний).
 #   4. БАЛАНС со стеком и местом открытия: function/endfunction,
-#      if/endif (однострочные if учитываются), elseif/else после else,
-#      loop/endloop и — отдельно важно после «чистки глобалок» —
+#      if/endif, loop/endloop и — отдельно важно после «чистки глобалок» —
 #      globals/endglobals (endglobals без globals, незакрытый globals,
 #      globals внутри блока).
 #   5. --vs ПАПКА: сравнение .j с другой папкой (бэкап этапа
@@ -23,6 +22,25 @@
 # Диалектные файлы (CJass/vJass — детект tool_cjass_check) НЕ проверяются
 # на баланс/склейки ({ }-синтаксис даёт фиктивный каскад), но невидимки и
 # гомоглифы в них ищутся.
+#
+# 05.11 (ночь) — правка ложных срабатываний, заявка: «ловит всё подряд,
+# огромный лог» (прогон на LOWWWWNEW: 1826 «ошибок» в монолите —
+# это русские тексты в строках):
+#   - строки понимают JASS-экранирование (\" и \\): после "текст \"слово\""
+#     зоны больше не съезжают, русский текст в литерале НЕ «гомоглиф»;
+#   - блочные комментарии /* ... */ (CJass) — зона КОММ, в т.ч. между
+#     строками (русские доки в шапках файлов больше не «код»);
+#   - баланс: вложенный 'else if x then' открывает свой блок, префикс
+#     'debug' срезается, однострочный 'if x then ...' сверяется в ДВУХ
+#     трактовках (блок не открывает / открывает и ждёт endif) — файл
+#     чист, если сходится хотя бы при одной: у компилятора одна из них
+#     точно рабочая, ложный каскад «endif без открытого if» уходит;
+#   - находки агрегируются ПО СТРОКЕ (не по символу): 6 гомоглифов в
+#     слове — одна строка лога, не шесть;
+#   - консоль/GUI — компактная сводка (до 12 файлов, до 12 находок на
+#     файл), полный неурезанный отчёт — junk_report.txt рядом с картой
+#     (или --out ПУТЬ). Карта не засоряется: файл пишется только при
+#     находках.
 # Read-only, карта не изменяется. Коды: 0 — чисто, 1 — есть находки,
 # 2 — ошибка входа. Самотест: --selftest.
 # Запуск: python tool_trig_scan.py <карта> [--vs ПАПКА] [--out отчёт.txt]
@@ -37,18 +55,27 @@ GLUES = frozenset(k1 + k2 for k1 in BLOCK_KW for k2 in BLOCK_KW
 WORD_RE = re.compile(r'[A-Za-z_]\w*')
 WORD_ANY = re.compile(r'[^\s"\'(),.:;]+')  # слово для показа гомоглифа
 THEN_EOL = re.compile(r'\bthen\s*$')
+ELSE_IF = re.compile(r'^else\s+if\b')
+ZONE_NAME = ('КОД', 'СТРОКА', 'КОММ')
 
-# (кодпоинт, название) — точечные мусорные символы
+# точечные мусорные символы
 INVIS = [(0xFFFD, 'U+FFFD replacement (битый байт)'),
          (0x00A0, 'U+00A0 неразрывный пробел'),
+         (0x00AD, 'U+00AD мягкий перенос'),
          (0x200B, 'U+200B zero-width space'),
          (0x200C, 'U+200C zero-width non-joiner'),
          (0x200D, 'U+200D zero-width joiner'),
+         (0x200E, 'U+200E LRM (невидимая метка направления)'),
+         (0x200F, 'U+200F RLM (невидимая метка направления)'),
+         (0x202A, 'U+202A LRE (bidi-управляющий)'),
+         (0x202B, 'U+202B RLE (bidi-управляющий)'),
+         (0x202C, 'U+202C PDF (bidi-управляющий)'),
+         (0x202D, 'U+202D LRO (bidi-управляющий)'),
+         (0x202E, 'U+202E RLO (bidi-управляющий)'),
          (0x2060, 'U+2060 word joiner'),
          (0xFEFF, 'U+FEFF BOM-символ в середине файла'),
          (0x2028, 'U+2028 line separator'),
-         (0x2029, 'U+2029 paragraph separator'),
-         (0x0000, 'U+0000 NUL')]
+         (0x2029, 'U+2029 paragraph separator')]
 INVIS_D = dict(INVIS)
 # русские/греческие двойники латиницы, чаще всего попадаются в коде
 HOMO = {'а': 'a', 'е': 'e', 'о': 'o', 'р': 'p', 'с': 'c', 'у': 'y',
@@ -56,16 +83,34 @@ HOMO = {'а': 'a', 'е': 'e', 'о': 'o', 'р': 'p', 'с': 'c', 'у': 'y',
         'А': 'A', 'В': 'B', 'Е': 'E', 'К': 'K', 'М': 'M', 'Н': 'H',
         'О': 'O', 'Р': 'P', 'С': 'C', 'Т': 'T', 'Х': 'X'}
 
+# компактный вывод: файлов в сводке / находок на файл
+LIM_FILES, LIM_ERR, LIM_WARN = 12, 12, 4
 
-def line_mask(line):
-    """Маска зон на символ: 0=код, 1=строковый литерал, 2=комментарий."""
+
+def line_mask(line, in_blk=False):
+    """Маска зон на символ: 0=код, 1=строковый литерал, 2=комментарий
+    (// до конца строки или /* ... */ — может тянуться на следующие
+    строки через in_blk). Учитывает JASS-экранирование в строках:
+    \\" и \\\\ (как и любой \\X) не закрывают строку. Возвращает
+    (маска, in_blk_после_строки)."""
     mask = []
     ins = False
     i, n = 0, len(line)
+    if in_blk:
+        end = line.find('*/')
+        if end < 0:
+            return [2] * n, True
+        mask = [2] * (end + 2)
+        i = end + 2
     while i < n:
         c = line[i]
         if ins:
             mask.append(1)
+            if c == '\\' and i + 1 < n:
+                # экранирование: \" не закрывает строку, \\ — литеральный \
+                mask.append(1)
+                i += 2
+                continue
             if c == '"':
                 ins = False
             i += 1
@@ -78,33 +123,72 @@ def line_mask(line):
         if c == '/' and i + 1 < n and line[i + 1] == '/':
             mask.extend([2] * (n - i))
             break
+        if c == '/' and i + 1 < n and line[i + 1] == '*':
+            end = line.find('*/', i + 2)
+            if end < 0:
+                mask.extend([2] * (n - i))
+                return mask, True
+            mask.extend([2] * (end + 2 - i))
+            i = end + 2
+            continue
         mask.append(0)
         i += 1
-    return mask
+    return mask, False
+
+
+def _homo_msg(raw, na):
+    """Сообщение о не-ASCII буквах в КОДЕ строки (гомоглифах): одна
+    строка лога на строку кода, сколько бы символов там ни было."""
+    col, ch = na[0]
+    hint = HOMO.get(ch)
+    w = WORD_ANY.search(raw[col - 1:])
+    wd = w.group(0) if w else ch
+    tail = ' (похожа на %r)' % hint if hint else ''
+    if len(na) == 1:
+        return 'КОД гомоглиф U+%04X %r%s в слове %r' % (ord(ch), ch, tail, wd)
+    seen = ''.join(sorted(set(c for _c, c in na)))
+    return ('КОД гомоглифы/не-ASCII буквы: %d шт. [%s]; первый U+%04X %r%s '
+            'в слове %r' % (len(na), seen, ord(ch), ch, tail, wd))
 
 
 def scan_text(text, rel, dialect=False):
     """Находки одного файла. Возвращает (ошибки, предупреждения) —
     каждый элемент (строка, колонка, сообщение). dialect=True —
     баланс/склейки не считаются ({ }-синтаксис даёт фиктивный каскад),
-    невидимки и гомоглифы ищутся всегда."""
+    невидимки и гомоглифы в коде ищутся всегда."""
     errs, warns = [], []
     lines = text.split('\n')
     crlf = text.count('\r\n')
     cr_all = text.count('\r')
+    # маски зон считаем ОДИН раз (блочные комментарии тянутся по строкам)
+    masks = []
+    blk = False
+    for raw in lines:
+        m, blk = line_mask(raw, blk)
+        masks.append(m)
     for n, raw in enumerate(lines, 1):
-        mask = line_mask(raw)
-        # 1. невидимки и не-ASCII в коде (везде — с пометкой зоны)
+        mask = masks[n - 1]
+        # 1. невидимки и не-ASCII в коде (точное место и зона)
+        invis = {}  # кодпоинт -> [счётчик, зона] в СТРОКЕ/КОММЕНТАРИИ
+        na, na_other = [], []  # не-ASCII буквы / прочие не-ASCII в КОДЕ
         for i, ch in enumerate(raw):
             o = ord(ch)
-            zone = ('КОД', 'СТРОКА', 'КОММ')[mask[i]] if i < len(mask) else 'КОД'
+            zone = mask[i] if i < len(mask) else 0
+            if o == 0:
+                errs.append((n, i + 1,
+                             'U+0000 NUL (нулевой байт — не текст)'))
+                continue
             name = INVIS_D.get(o)
             if name:
-                (errs if zone == 'КОД' else warns).append(
-                    (n, i + 1, '%s %s' % (zone, name)))
-            elif zone != 'КОД':
+                if zone == 0:
+                    errs.append((n, i + 1, 'КОД %s' % name))
+                else:
+                    invis[o] = invis.get(o, [0, zone])
+                    invis[o][0] += 1
+                continue
+            if zone != 0:
                 continue  # в строках/комментариях юникод легален
-            elif 0xDC80 <= o <= 0xDCFF:
+            if 0xDC80 <= o <= 0xDCFF:
                 errs.append((n, i + 1,
                              'КОД не-UTF8 байт (битая кодировка)'))
             elif 0x80 <= o <= 0x9F:
@@ -114,18 +198,25 @@ def scan_text(text, rel, dialect=False):
                 errs.append((n, i + 1,
                              'КОД C0-управляющий U+%04X' % o))
             elif o > 127 and ch.isalpha():
-                # 2. гомоглиф в коде (не-ASCII буква)
-                hint = HOMO.get(ch)
-                w = WORD_ANY.search(raw[i:])
-                msg = ('КОД гомоглиф U+%04X %r%s в слове %r'
-                       % (o, ch, (' (похожа на %r)' % hint) if hint else '',
-                          w.group(0) if w else ch))
-                errs.append((n, i + 1, msg))
+                na.append((i + 1, ch))
             elif o > 127:
-                errs.append((n, i + 1,
-                             'КОД не-ASCII символ U+%04X %r'
-                             % (o, ch)))
-        # 3. склейки ключевых слов (только зона КОД) — не для диалекта
+                na_other.append((i + 1, ch))
+        # агрегация: одна находка на строку, не на символ
+        if na:
+            errs.append((n, na[0][0], _homo_msg(raw, na)))
+        if na_other:
+            col, ch = na_other[0]
+            if len(na_other) == 1:
+                errs.append((n, col, 'КОД не-ASCII символ U+%04X %r'
+                             % (ord(ch), ch)))
+            else:
+                errs.append((n, col, 'КОД не-ASCII символы: %d шт.; первый '
+                             'U+%04X %r' % (len(na_other), ord(ch), ch)))
+        for o in sorted(invis):
+            cnt, zone = invis[o]
+            msg = INVIS_D[o] if cnt == 1 else '%s ×%d' % (INVIS_D[o], cnt)
+            warns.append((n, 1, '%s %s' % (ZONE_NAME[zone], msg)))
+        # 2. склейки ключевых слов (только зона КОД) — не для диалекта
         code_only = ''.join(ch if z == 0 else ' '
                             for ch, z in zip(raw, mask + [2] * len(raw)))
         if not dialect:
@@ -139,19 +230,38 @@ def scan_text(text, rel, dialect=False):
                           'CR без LF (смешанные концы строк)'))
     if dialect:
         return errs, warns
-    # 4. баланс блоков со стеком
+    # 3. баланс блоков: чист при ЛЮБОЙ трактовке однострочного if
+    e_b = _balance(lines, masks, inline_opens=False)
+    if e_b:
+        e_a = _balance(lines, masks, inline_opens=True)
+        if e_a:
+            errs.extend(e_b if len(e_b) <= len(e_a) else e_a)
+    return errs, warns
+
+
+def _balance(lines, masks, inline_opens):
+    """Стек баланса function/if/loop/globals с местом открытия.
+    inline_opens=False — однострочный 'if x then stmt' блок НЕ открывает
+    (классика JASS, endif не нужен); True — открывает и ждёт endif.
+    Файл чист, если сходится хотя бы при одной трактовке (у работающего
+    кода одна из них совпадает с компилятором). Понимает вложенный
+    'else if x then' и префикс 'debug'."""
+    errs = []
     stack = []  # (вид, строка открытия)
     in_g = None
     for n, raw in enumerate(lines, 1):
-        mask = line_mask(raw)
+        mask = masks[n - 1]
         code = ''.join(ch if z == 0 else ' '
                        for ch, z in zip(raw, mask + [2] * len(raw))).strip()
         if not code or code.startswith('//!'):
             continue
         toks = code.split()
-        w0 = toks[0]
-        if w0 in ('constant',) and len(toks) > 1:
-            w0 = toks[1]
+        k = 0
+        if toks[0] == 'debug' and len(toks) > 1:
+            k = 1  # 'debug if x then' = обычный if
+        w0 = toks[k]
+        if w0 == 'constant' and len(toks) > k + 1:
+            w0 = toks[k + 1]
         if w0 == 'function':
             stack.append(('function', n))
         elif w0 == 'endfunction':
@@ -160,12 +270,17 @@ def scan_text(text, rel, dialect=False):
             else:
                 errs.append((n, 1, 'endfunction без открытой function'))
         elif w0 == 'if':
-            if THEN_EOL.search(code):
+            if THEN_EOL.search(code) or inline_opens:
                 stack.append(('if', n))
-            # без then в конце — однострочный if, блок не открыт
+            # 'then stmt' без endif — блок не открыт (или открыт: см.
+            # inline_opens; сверка обеих трактовок — в scan_text)
         elif w0 in ('elseif', 'else'):
-            if not stack or stack[-1][0] != 'if':
+            ok = bool(stack and stack[-1][0] == 'if')
+            if not ok:
                 errs.append((n, 1, '%s без открытого if' % w0))
+            if (w0 == 'else' and ok and ELSE_IF.match(code)
+                    and (THEN_EOL.search(code) or inline_opens)):
+                stack.append(('if', n))  # вложенный 'else if ... then'
         elif w0 == 'endif':
             if stack and stack[-1][0] == 'if':
                 stack.pop()
@@ -199,7 +314,7 @@ def scan_text(text, rel, dialect=False):
     for kind, n0 in reversed(stack):
         errs.append((len(lines), 1, 'не закрыт %s (открыт на строке %d)'
                      % (kind, n0)))
-    return errs, warns
+    return errs
 
 
 def collect(root):
@@ -219,8 +334,31 @@ def collect(root):
     return files
 
 
-def run_root(root, vs=''):
-    """Полный прогон. Возвращает (текст отчёта, есть_ли_ошибки)."""
+def _file_block(rel, errs, warns, dialect, cap_e, cap_w):
+    """Блок отчёта по файлу; cap_* = 0 — без урезания (полный отчёт)."""
+    tag = ' [диалект: баланс/склейки не считаются]' if dialect else ''
+    out = ['%s — ошибок %d, предупреждений %d%s'
+           % (rel, len(errs), len(warns), tag)]
+    out += fmt_items(errs, cap_e or 10 ** 9)
+    out += fmt_items(warns, cap_w or 10 ** 9)
+    return out
+
+
+def fmt_items(items, limit):
+    out = []
+    for n, col, msg in items[:limit]:
+        out.append('  %s:%s %s' % (n if n else '-', col, msg))
+    if len(items) > limit:
+        out.append('  ... ещё %d' % (len(items) - limit))
+    return out
+
+
+def run_root(root, vs='', out_path=None):
+    """Полный прогон. Возвращает (компактный отчёт, есть_ли_ошибки).
+    В консоль/GUI — сводка (до LIM_FILES файлов, до LIM_ERR/LIM_WARN
+    находок на файл); полный неурезанный отчёт при наличии находок
+    пишется в <root>/junk_report.txt (или в out_path — тогда всегда,
+    даже для чистой карты)."""
     try:
         import tool_cjass_check as cjc
     except ImportError:
@@ -246,44 +384,58 @@ def run_root(root, vs=''):
             warns.append((0, 0, 'BOM в начале файла (обычно безвреден)'))
         per.append((rel, errs, warns, dialect))
 
-    def fmt_items(items, limit=25):
-        out = []
-        for n, col, msg in items[:limit]:
-            out.append('  %s:%s %s' % (n if n else '-', col, msg))
-        if len(items) > limit:
-            out.append('  ... ещё %d' % (len(items) - limit))
-        return out
-
-    L = ['=== Мусор/невидимки в коде: %s ===' % os.path.normpath(root)]
     n_err_f = sum(1 for _, e, _, _ in per if e)
     n_err = sum(len(e) for _, e, _, _ in per)
     n_warn = sum(len(w) for _, _, w, _ in per)
+    n_any = sum(1 for _, e, w, _ in per if e or w)
     # сначала файлы с ошибками (вероятная причина падения), потом warns
     order = sorted(per, key=lambda x: (-(len(x[1]) > 0), x[0]))
+
+    head = ['=== Мусор/невидимки в коде: %s ===' % os.path.normpath(root),
+            'Файлов .j: %d, с находками: %d; ошибок: %d (в %d файлах), '
+            'предупреждений: %d'
+            % (len(per), n_any, n_err, n_err_f, n_warn)]
+    full = list(head)
     for rel, errs, warns, dialect in order:
-        if not errs and not warns:
+        if errs or warns:
+            full += _file_block(rel, errs, warns, dialect, 0, 0)
+    full.append('ИТОГ: файлов %d, с ошибками %d (находок %d), '
+                'предупреждений %d' % (len(per), n_err_f, n_err, n_warn))
+    vs_lines = []
+    if vs:
+        vs_lines = ['', '=== Сравнение с %s ===' % os.path.normpath(vs)]
+        vs_lines += diff_vs(root, vs)
+    full += vs_lines
+
+    L = list(head)
+    report = out_path
+    if not report and (n_err or n_warn):
+        report = os.path.join(root, 'junk_report.txt')
+    if report:
+        L.append('Полный отчёт: %s' % os.path.normpath(report))
+    shown = 0
+    for rel, errs, warns, dialect in order:
+        if shown >= LIM_FILES:
+            break
+        if not (errs or warns):
             continue
-        tag = ' [диалект: баланс/склейки не считаются]' if dialect else ''
-        L.append('%s — ошибок %d, предупреждений %d%s'
-                 % (rel, len(errs), len(warns), tag))
-        L += fmt_items(errs)
-        L += fmt_items(warns)
+        L += _file_block(rel, errs, warns, dialect, LIM_ERR, LIM_WARN)
+        shown += 1
+    rest = sum(1 for _rel, e, w, _d in order[shown:] if e or w)
+    if rest:
+        L.append('... ещё %d файлов с находками' % rest)
+    if n_err:
+        L.append('Первые в списке файлы — вероятная причина падения '
+                 'редактора/сборки.')
+    L.append('Баланс function/if/loop в деталях и дубли: '
+             'tool_code_check.py, check_triggers.bat.')
     L.append('ИТОГ: файлов %d, с ошибками %d (находок %d), '
              'предупреждений %d' % (len(per), n_err_f, n_err, n_warn))
-    if n_err:
-        L.insert(-1, 'Первые в списке файлы — вероятная причина падения '
-                    'редактора/сборки.')
-        L.insert(-1, 'Баланс function/if/loop в деталях и дубли: '
-                    'tool_code_check.py, check_triggers.bat.')
-    else:
-        L.insert(-1, 'Баланс function/if/loop в деталях и дубли: '
-                    'tool_code_check.py, check_triggers.bat.')
+    L += vs_lines
     problems = bool(n_err)
-
-    if vs:
-        L.append('')
-        L.append('=== Сравнение с %s ===' % os.path.normpath(vs))
-        L += diff_vs(root, vs)
+    if report:
+        io.open(report, 'wb').write(
+            ('\r\n'.join(full) + '\r\n').encode('utf-8-sig'))
     return '\n'.join(L) + '\n', problems
 
 
@@ -353,6 +505,48 @@ def selftest():
         if not problems:
             print('selftest: проблемы не подняты')
             ok = False
+        # 05.11 (ночь): экранирование и блочные комментарии — без находок
+        e1, w1 = scan_text(
+            'call F("сказал \\"привет\\" громко")\n'
+            'call G("путь C:\\\\Games\\\\героем\\\\")\n'
+            '// комментарий с \\"кавычками\\" и русскими буквами\n'
+            'if (SubString(s, 0, 1) == "\\"") then\n'
+            '    call H()\n'
+            'endif\n', 'esc.j')
+        if e1 or w1:
+            print('selftest: экранирование строк дало находки: %s %s'
+                  % (e1, w1))
+            ok = False
+        e2, _ = scan_text(
+            'function B takes nothing returns nothing\n'
+            '/*\n'
+            ' Многострочный комментарий: русский текст — с эм-дэшем\n'
+            ' и "кавычками", буквы Ёё\n'
+            '*/\n'
+            'endfunction\n', 'blk.j')
+        if e2:
+            print('selftest: блочный комментарий дал находки: %s' % e2)
+            ok = False
+        # 'else if', 'debug', однострочный if с endif — каскада нет
+        e3, _ = scan_text(
+            'function C takes nothing returns nothing\n'
+            '    if a then\n'
+            '        call X()\n'
+            '    else if b then\n'
+            '        call Y()\n'
+            '    else\n'
+            '        call Z()\n'
+            '    endif\n'
+            '    endif\n'
+            '    if a then call W()\n'
+            '    endif\n'
+            '    debug if c then call V()\n'
+            '    endif\n'
+            'endfunction\n', 'chain.j')
+        if e3:
+            print('selftest: else if/debug/однострочный if дали каскад: %s'
+                  % e3)
+            ok = False
         # чистая карта — код 0 (проверка через problems)
         m2 = os.path.join(tmp, 'MAPB')
         os.makedirs(os.path.join(m2, 'map'))
@@ -363,11 +557,37 @@ def selftest():
         if problems2:
             print('selftest: чистая карта дала ошибки')
             ok = False
+        if os.path.exists(os.path.join(m2, 'junk_report.txt')):
+            print('selftest: чистая карта создала junk_report.txt')
+            ok = False
         # --vs: монолит отличается, файлы дерева только в источнике
         text3, _ = run_root(m2, vs=m)
         if 'изменённых: 1' not in text3 or \
                 '+ (только в источнике) trigger/bad.j' not in text3:
             print('selftest: --vs не показал отличия')
+            ok = False
+        # компактный вывод: поток находок урезается, полный отчёт в файле
+        m3 = os.path.join(tmp, 'MAPC')
+        os.makedirs(os.path.join(m3, 'trigger'))
+        io.open(os.path.join(m3, 'trigger', 'flood.j'), 'wb').write(
+            ''.join('set udg_x%d = %s\n' % (i, '\u0433' * (i % 3 + 1))
+                    for i in range(40)).encode('utf-8'))
+        text4, problems4 = run_root(m3)
+        if not problems4:
+            print('selftest: поток находок не поднял проблемы')
+            ok = False
+        if len(text4.rstrip('\n').split('\n')) > 30:
+            print('selftest: компактный вывод разросся: %d строк'
+                  % len(text4.rstrip('\n').split('\n')))
+            ok = False
+        if 'ещё' not in text4 or 'Полный отчёт:' not in text4:
+            print('selftest: нет урезки/пути отчёта в компактном выводе')
+            ok = False
+        rep = os.path.join(m3, 'junk_report.txt')
+        rep_text = io.open(rep, 'rb').read().decode('utf-8-sig')
+        if rep_text.count('гомоглиф') < 40:
+            print('selftest: в полном отчёте не все находки (%d)'
+                  % rep_text.count('гомоглиф'))
             ok = False
         print('selftest tool_trig_scan: OK' if ok else
               'selftest tool_trig_scan: ЕСТЬ ПРОВАЛЫ')
@@ -389,6 +609,8 @@ def main():
         print('Ловец невидимок и точечного мусора в JASS: U+FFFD/NBSP/'
               'zero-width, гомоглифы, склейки endifendif, баланс блоков\n'
               '(function/if/loop/ГОРИЗОНТ globals), сравнение с бэкапом (--vs).')
+        print('В консоль — компактная сводка, полный отчёт — '
+              'junk_report.txt рядом с картой.')
         print('Использование: python tool_trig_scan.py <карта> [--vs ПАПКА] '
               '[--out отчёт.txt]')
         sys.exit(2)
@@ -403,11 +625,7 @@ def main():
     if not os.path.isdir(map_dir):
         print('ОШИБКА: папка карты не найдена: %s' % map_dir)
         sys.exit(2)
-    text, problems = run_root(map_dir, vs=opt('--vs'))
-    out_path = opt('--out')
-    if out_path:
-        io.open(out_path, 'wb').write(text.encode('utf-8-sig'))
-        print('отчёт: %s' % out_path)
+    text, problems = run_root(map_dir, vs=opt('--vs'), out_path=opt('--out'))
     try:
         print(text)
     except UnicodeEncodeError:

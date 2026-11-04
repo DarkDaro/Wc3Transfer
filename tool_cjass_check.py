@@ -94,7 +94,9 @@ def _strip_mods(st):
 
 def _code_part(line):
     """Строка без содержимого строковых литералов и без комментария.
-    Возвращает (код, незакрыта_ли_строка)."""
+    Возвращает (код, незакрыта_ли_строка). 05.11 (ночь): экранирование
+    \\" и \\\\ внутри строк учитывается — "текст \\"слово\\"" больше не
+    считается незакрытой строкой и не съезжает по зонам."""
     out = []
     ins = False
     i = 0
@@ -102,6 +104,9 @@ def _code_part(line):
     while i < n:
         c = line[i]
         if ins:
+            if c == '\\' and i + 1 < n:
+                i += 2  # экранированный символ внутри строки — пропускаем
+                continue
             if c == '"':
                 ins = False
                 out.append('"')
@@ -394,6 +399,12 @@ FIXTURES = [
      'function Foo takes nothing returns nothing\n'
      '    if (GetLoc() == null) then\n'
      '        call BJDebugMsg("a{b}c")\n'
+     '    endif\n'
+     'endfunction\n', False, 0),
+    ('05.11 (ночь): экранирование \\" в строках — не рвёт разбор',
+     'function Foo takes nothing returns nothing\n'
+     '    if (SubString(s, 0, 1) == "\\"") then\n'
+     '        call BJDebugMsg("сказал \\"привет\\" всем")\n'
      '    endif\n'
      'endfunction\n', False, 0),
     ('CJass: #define, void-сигнатура, {}-блоки, } else {',

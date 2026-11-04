@@ -1,15 +1,22 @@
 # -*- coding: utf-8 -*-
-# Тесты tool_trig_scan (05.11, вечер 5) — ловец невидимок/мусора в коде.
+# Тесты tool_trig_scan (05.11, вечер 5; 05.11 ночь — правка ложных) —
+# ловец невидимок/мусора в коде.
 # Контракт:
 #   - склейки (endifendif), гомоглифы (русская 'е' в endfunction),
 #     невидимки (NBSP/FFFD/zero-width) ловятся с файлом:строкой:колонкой;
 #   - NBSP/юникод в СТРОКАХ и КОММЕНТАРИЯХ — предупреждение, не ошибка
 #     (русские тексты в литералах легальны);
+#   - экранирование \" и \\ в строках не съезжает по зонам (русский текст
+#     после "текст \"слово\"" — НЕ «гомоглиф в коде»);
+#   - блочные комментарии /* ... */ (CJass) — не код;
 #   - баланс: endif/endfunction/endloop/endglobals без пары, незакрытые
 #     к EOF (с местом открытия), else после else, globals внутри блока;
-#     однострочный if без endif не открывает блок;
-#   - диалектные файлы ({} / #define): баланс и склейки НЕ считаются,
-#     невидимки/гомоглифы ищутся;
+#     однострочный if без endif не открывает блок; файл чист и при
+#     трактовке «однострочный if открывает блок» (двухпарсерная сверка);
+#     'else if x then' открывает вложенный блок, 'debug' срезается;
+#   - находки агрегируются по строке; вывод компактный (12 файлов,
+#     12 находок), полный отчёт — junk_report.txt рядом с картой
+#     (только при находках; --out задаёт путь явно);
 #   - --vs: изменённые/добавленные/удалённые .j с счётом строк;
 #   - код: 0 — чисто (допустимы предупреждения), 1 — есть ошибки.
 # Запуск: python3 tests/test_trig_scan.py (оффлайн, синтетика во tmp).
@@ -125,7 +132,66 @@ def main():
         ok += 1
         print('7) --vs: изменённые/удалённые с счётом строк: OK')
 
-        print('ТЕСТ tests/test_trig_scan: OK (%d/7)' % ok)
+        # 8) экранирование \" и \\ в строках — НЕ «гомоглифы в коде»
+        #    (бой: 1826 «ошибок» в монолите были русскими текстами)
+        errs8, warns8 = T.scan_text(
+            'call F("сказал \\"привет\\" громко")\n'
+            'call G("путь C:\\\\Games\\\\героем\\\\")\n'
+            '// комментарий с \\"кавычками\\" и русскими буквами\n'
+            'if (SubString(s, 0, 1) == "\\"") then\n'
+            '    call H()\n'
+            'endif\n', 'esc.j')
+        assert not errs8, errs8
+        assert not warns8, warns8
+        ok += 1
+        print('8) экранирование строк (\\", \\\\): ложных гомоглифов нет: OK')
+
+        # 9) блочный комментарий /* */ (CJass) с русским текстом
+        errs9, _ = T.scan_text(
+            'function B takes nothing returns nothing\n'
+            '/*\n'
+            ' Русский текст — эм-дэш, "кавычки", буквы Ёё\n'
+            '*/\n'
+            'endfunction\n', 'blk.j')
+        assert not errs9, errs9
+        ok += 1
+        print('9) блочный комментарий /* */: OK')
+
+        # 10) else if / debug / однострочный if с endif — каскада нет
+        errs10, _ = T.scan_text(
+            'function C takes nothing returns nothing\n'
+            '    if a then\n        call X()\n'
+            '    else if b then\n        call Y()\n'
+            '    else\n        call Z()\n'
+            '    endif\n    endif\n'
+            '    if a then call W()\n    endif\n'
+            '    debug if c then call V()\n    endif\n'
+            'endfunction\n', 'chain.j')
+        assert not errs10, errs10
+        ok += 1
+        print('10) else if / debug / однострочный if с endif: OK')
+
+        # 11) компактный вывод: поток находок урезан, полный отчёт
+        #     в junk_report.txt (файл карты не засорён при чистом прогоне —
+        #     см. selftest инструмента)
+        m3 = os.path.join(tmp, 'MAPC')
+        w(m3, 'trigger/flood.j',
+          ''.join('set udg_x%d = %s\n' % (i, '\u0433' * (i % 3 + 1))
+                  for i in range(40)))
+        text11, problems11 = T.run_root(m3)
+        assert problems11, 'поток находок не поднял проблемы'
+        n_lines = len(text11.rstrip('\n').split('\n'))
+        assert n_lines <= 30, 'компактный вывод разросся: %d строк' % n_lines
+        assert 'ещё' in text11 and 'Полный отчёт:' in text11, text11
+        rep = os.path.join(m3, 'junk_report.txt')
+        assert os.path.exists(rep), 'нет junk_report.txt'
+        rep_text = io.open(rep, 'rb').read().decode('utf-8-sig')
+        assert rep_text.count('гомоглиф') >= 40, \
+            'в полном отчёте не все находки: %d' % rep_text.count('гомоглиф')
+        ok += 1
+        print('11) компактный вывод + полный junk_report.txt: OK')
+
+        print('ТЕСТ tests/test_trig_scan: OK (%d/11)' % ok)
         return 0
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
