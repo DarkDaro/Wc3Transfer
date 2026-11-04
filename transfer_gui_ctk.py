@@ -4795,15 +4795,18 @@ class App(ctk.CTk):
                         io.open(os.path.join(cfgwork.dir(self._cfg_path()),
                                              'unused_models_report.txt'),
                                 'wb').write(txt.encode('utf-8'))
-                    except Exception:
-                        pass
+                    except Exception as e:
+                        # 05.11 (аудит): раньше сбой записи отчёта глотался
+                        # молча — список в окне есть, а файла нет
+                        self._log_soft('отчёт скана моделей не записан: %s' % e)
                     try:
                         tum.log_op(
                             cfgwork.dir(self._cfg_path()), 'скан',
                             'моделей %d, текстур %d (каскад: %s), карта: %s'
                             % (len(res[0]), len(res[1]), casc, md))
-                    except Exception:
-                        pass
+                    except Exception as e:
+                        # 05.11 (аудит): сбой журнала операций тоже виден
+                        self._log_soft('журнал операций моделей не записан: %s' % e)
                 self._safe_after(win, _fin)
             threading.Thread(target=_thread, daemon=True).start()
 
@@ -5592,13 +5595,17 @@ class App(ctk.CTk):
         def work():
             def on_line(ln):
                 # 21.10: маркеры @@TRIG вливаются в дерево налету;
-                # в журнал их не пропускаем (как @@TICK)
+                # в журнал их не пропускаем (как @@TICK).
+                # 05.11 (аудит): битый пейлоад НЕ глотается — строка
+                # уходит в журнал как есть, иначе маркер терялся молча.
                 if not ln.startswith('@@TRIG '):
                     return False
                 try:
                     payload = json.loads(ln[7:])
                 except Exception:
-                    return True
+                    self.q.put(('битый маркер @@TRIG (не JSON), показан как есть',
+                                'warn', None))
+                    return False
                 self._safe_after(win, lambda p=payload: self._trigclean_fill(p))
                 return True
             try:
@@ -5797,13 +5804,17 @@ class App(ctk.CTk):
             finally:
                 stop_beat['f'] = True
             if dry:
-                # открыть демо-лог (строка ЛОГ: путь)
+                # открыть демо-лог (строка ЛОГ: путь).
+                # 05.11 (аудит): сбой старта файла не глотается — путь
+                # печатается в журнал, файл можно открыть руками
                 for l in out.splitlines():
                     if l.startswith('ЛОГ: '):
+                        _lp = l[5:].strip()
                         try:
-                            os.startfile(l[5:].strip())
-                        except Exception:
-                            pass
+                            os.startfile(_lp)
+                        except Exception as e:
+                            self._log('демо-лог не открыть (%s): %s' % (_lp, e),
+                                      'err')
                         break
                 self._safe_after(win_d, lambda: self._trigclean_deleted(code, out, len(sel), lbl, tree, [], dry=True))
             else:
