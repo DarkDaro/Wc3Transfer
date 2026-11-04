@@ -37,6 +37,8 @@
 | Файл | Роль |
 | --- | --- |
 | `transfer_config.json` | Основной конфиг (пары карт, этапы, таблицы, префиксы, раскладка кода). НЕ заменять на example |
+| `fw_config.json` | 04.11: FW-прогон — тот же донор/приёмник, что у SG, но «только начинка»: tables БЕЗ doodad/destructable, geometry.enabled=false (без рельефа/декора/дудадов), stage_enabled без geometry/testspawn, deploy_to=FW, префикс FW_. Выбирается в GUI (селектор конфига), лог fw_config.log |
+| `transfer_config2.json`, `ufs_config.json` | Прочие конфиги в корне: вариант SG (ui.mode=transfer) и старый UFS10→LOWWWW; селектор GUI берёт любой \*config\*.json с ключами source/target |
 | `transfer_config_set.json` | Личный набор выборочного переноса (include/exclude) рядом с конфигом |
 | `transfer_set.json` / `transfer_set.example.json` | Формат набора выбора: исключения объектов/триггеров |
 | `transfer_state.json` | Прогресс этапов (докатка пропускает пройденное) |

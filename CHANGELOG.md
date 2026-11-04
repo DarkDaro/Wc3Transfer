@@ -1,6 +1,28 @@
 # Список изменений Wc3Transfer
 ## 04.11.2026
 
+### конфиги: fw_config.json — прогон «только начинка» + ревизия следов FW
+
+Поиск FW-конфига по файлам и логам: НЕ сохранился (в репо только SG/
+ufs-конфиги, в логах SG-прогонов FW-этапов нет, в git-истории FW —
+лишь примеры-подсказки GUI: префикс FW_, deploy_to 213-FW).
+Инфраструктура под него уже готова (30.10+03.11): селектор конфигов
+в GUI (любой *config*.json с source/target), --config в оркестратор,
+логи и стейт по имени конфига.
+
+- fw_config.json (новый, из SG-конфига): тот же донор LG и приёмник
+  LOWWWWNEW, но «только важная начинка» — tables [unit, ability,
+  buff, item, upgrade] (doodad/destructable убраны), geometry
+  выключен (без рельефа/декора/дудадов), stage_enabled без
+  geometry/testspawn, deploy_to=FW, префикс функций FW_. Импорт
+  (ассеты resource/sound), код, глобалы, verify — включены.
+- Проверено: json валиден, селектор GUI примет, оркестратор
+  (та же stage_enabled-логика) собирает ровно [registry, deps,
+  import, mapping, tables, code, globals, verify] — без
+  geometry/testspawn/code_cut. GUI-привязки полей двухсторонние
+  (stage_enabled — источник истины, синхрон geometry.enabled).
+- PROJECT_MAP: строки fw_config.json и прочих конфигов корня.
+
 ### фикс: ревизия чекеров — области vJass в дублях, самотест внутрь репо
 
 Ревизия свежих коммитов (закрытие хвостов):
