@@ -138,6 +138,9 @@ deps, import, mapping, tables, code, code_cut, globals, geometry, testspawn, ver
    (повтор и смена offset без задвоения), скип полностью внешних; в
    stage_verify проверка W3R. Тесты test_w3r_merge.py (15) + w3r_stage_smoke.py.
 2. Инструмент «перенести блок карты» (см. TODO выше, не делать пока).
+   ОБНОВЛЕНИЕ 05.11: обсуждение проведено, все упоминания/проблемы/
+   решения собраны в docs/session-2026-11-05-map-block-discussion.md;
+   владелец отложил пункт («много проблем и решений»). Код не писался.
 3. stage_repair / stage_cleanup / stage_rawconv — подключены только к GUI,
    модернизировать и, при необходимости, завести в STAGES.
 4. Верификация: вывести части stage_verify (imp.ini, таблицы, код) в
