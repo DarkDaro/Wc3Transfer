@@ -154,6 +154,11 @@ DEFAULT_CFG = {
     # пребылде w3x2lni) пропускаются — не затирают стандартные
     # декорации/объекты приёмника.
     'tables_skip_std': False,
+    # 05.11: санитайзер кавычек в текстах объектов (по умолчанию ВКЛ):
+    # прямые " в значениях -> «ёлочки», иначе w3x2lni не записывает
+    # такие поля в txt карты (TEXT_CANT_ESCAPE_IN_TXT) и уводит их
+    # в бинарный obj (данные не теряются, но отчёт шумный).
+    'tables_fix_quotes': True,
     'import': {
         'enabled': True,
         'copy_dirs': ['resource', 'sound'],
@@ -1598,6 +1603,19 @@ class App(ctk.CTk):
         Tooltip(cb_tstd, "Секции донора с СТАНДАРТНЫМ id (есть в пребылде w3x2lni)\n"
                          "пропускаются: донорские правки стандартных декораций/юнитов\n"
                          "не затирают приёмник. Кастомные секции переносятся как обычно.")
+        # 05.11: санитайзер кавычек в описаниях (tables_fix_quotes)
+        self.v_tfix = tk.BooleanVar(value=True)
+        cb_tfix = ctk.CTkCheckBox(
+            ci2, text="Заменять кавычки в текстах объектов (tables_fix_quotes)",
+            variable=self.v_tfix, font=FONT_SMALL,
+            checkbox_width=18, checkbox_height=18)
+        cb_tfix.pack(anchor="w", pady=(0, 2))
+        Tooltip(cb_tfix, "Прямые кавычки \" в описаниях (Tip/Ubertip/Researchubertip...)\n"
+                         "заменяются парными «ёлочками» при переносе таблиц.\n"
+                         "Без этого w3x2lni не может записать такие поля в txt карты\n"
+                         "(отчёт «The text contains both commas and double quotes»\n"
+                         "= TEXT_CANT_ESCAPE_IN_TXT) и уводит их в бинарный obj.\n"
+                         "Данные не теряются, но отчёт шумный, а текст живёт в бинарнике.")
         # 03.11: движок таблиц — конфиг↔UI вместе (tables_engine)
         ctk.CTkLabel(ci2, text="Движок таблиц (tables_engine):", font=FONT_SMALL,
                      anchor="w").pack(fill="x", pady=(8, 0))
@@ -2941,6 +2959,8 @@ class App(ctk.CTk):
         cfg['tables_update_existing'] = bool(self.v_tupd.get())
         # 05.11: галочка пропуска изменённых стандартных секций
         cfg['tables_skip_std'] = bool(self.v_tstd.get())
+        # 05.11: санитайзер кавычек — конфиг↔UI
+        cfg['tables_fix_quotes'] = bool(self.v_tfix.get())
         # 03.11: движок таблиц — конфиг↔UI вместе
         cfg['tables_engine'] = ('fast' if self.engine_seg.get().startswith('fast')
                                 else 'legacy')
@@ -3365,6 +3385,8 @@ class App(ctk.CTk):
         self.v_profile.set(self.cfg.get('profile', 'custom'))
         self.v_tupd.set(bool(self.cfg.get('tables_update_existing', False)))
         self.v_tstd.set(bool(self.cfg.get('tables_skip_std', False)))
+        # 05.11: санитайзер кавычек — восстановление
+        self.v_tfix.set(bool(self.cfg.get('tables_fix_quotes', True)))
         # 03.11: движок таблиц — восстановление
         self.engine_seg.set('fast (эксперимент)'
                             if self.cfg.get('tables_engine', 'legacy') == 'fast'

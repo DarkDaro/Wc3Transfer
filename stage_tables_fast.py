@@ -16,6 +16,7 @@
 import io, os, sys, json, re
 
 import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work
+import table_quotes  # 05.11: прямые кавычки в значениях -> «ёлочки»
 
 
 def write_bytes_atomic(path, data):
@@ -401,6 +402,8 @@ def main():
     _key_parts.append('renames:' + json.dumps(renames, sort_keys=True, ensure_ascii=False))
     # 24.10: приёмник в ключе — смена target сбрасывает пропуски
     _key_parts.append('tgt:' + tgt)
+    # 05.11: переключение санитайзера кавычек тоже сбрасывает update
+    _key_parts.append('fixq:%s' % bool(cfg.get('tables_fix_quotes', True)))
     _upd_key = hashlib.md5('|'.join(_key_parts).encode('utf-8')).hexdigest()
     _key_p = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                           'tables_upd_key.json')  # справочник утилиты, не рабочий файл
@@ -415,7 +418,18 @@ def main():
     if cfg.get('tables_update_existing') and update_skip:
         print('обновление существующих секций: ПРОПУСК (донор/маппинг/renames '
               'не менялись с прошлого update, ключ tables_upd_key.json)')
+    # 05.11: санитайзер кавычек (tables_fix_quotes, по умолчанию ВКЛ) —
+    # как в эталоне stage_tables: прямые " в значениях -> «ёлочки»,
+    # иначе w3x2lni не записывает такие поля в txt карты
+    # (TEXT_CANT_ESCAPE_IN_TXT) и уводит их в бинарный obj.
+    _fix_q = bool(cfg.get('tables_fix_quotes', True))
+    if not _fix_q:
+        print('санитайзер кавычек выключен (tables_fix_quotes=false): '
+              'поля с ", и " уедут в бинарный obj '
+              '(отчёт w3x2lni TEXT_CANT_ESCAPE_IN_TXT)')
+    _q_total = {'quotes': 0, 'fields': 0, 'odd': []}
     for t in cfg['tables']:
+        _q_table = {'quotes': 0, 'fields': 0, 'odd': []}
         sp = os.path.join(src, 'table', t + '.ini')
         tp = os.path.join(tgt, 'table', t + '.ini')
         if not os.path.exists(tp):
@@ -444,6 +458,11 @@ def main():
                     lines[i] = l[:m.start(2)] + npar + l[m.end(2):]
             lines = replace_refs_in_body(lines, rw)
             lines = replace_asset_paths(lines, ren)
+            if _fix_q:
+                # 05.11: кавычки в значениях (вкл. [=[-блоки) -> «»
+                lines, _qs = table_quotes.fix_quotes_lines(lines)
+                table_quotes.merge_stats(_q_table, _qs)
+                table_quotes.merge_stats(_q_total, _qs)
             blocks.append('[' + new + ']' + chr(10) + chr(10).join(lines).rstrip() + chr(10))
         if dry:
             if blocks:
@@ -479,6 +498,10 @@ def main():
                 fields = prepare_fields(secs[old], t, mp, rw, ren, pb)
                 if not fields:
                     continue
+                if _fix_q:
+                    fields, _qs = table_quotes.fix_quotes_fields(fields)
+                    table_quotes.merge_stats(_q_table, _qs)
+                    table_quotes.merge_stats(_q_total, _qs)
                 nf, _ch = apply_std_fields_doc(doc, new, fields)
                 if nf:
                     n_sec += 1
@@ -509,6 +532,10 @@ def main():
                 f2 = {}
                 for k, l in zip(keys, vals):
                     f2[k] = l.split('=', 1)[1].strip()
+                if _fix_q:
+                    f2, _qs = table_quotes.fix_quotes_fields(f2)
+                    table_quotes.merge_stats(_q_table, _qs)
+                    table_quotes.merge_stats(_q_total, _qs)
                 nf = apply_std_fields_doc(doc, sid, f2)[0]
                 if nf:
                     n_std += nf
@@ -526,6 +553,11 @@ def main():
         if written and not dry and out_text != ttext:
             write_bytes_atomic(tp, out_text.encode('utf-8', errors='surrogateescape'))
 
+        # 05.11: итог по таблице — что заменено санитайзером кавычек
+        _q_line = table_quotes.fmt_stats(t, _q_table)
+        if _q_line:
+            print(_q_line)
+
         if blocks:
             ids = [b.split(']')[0][1:] for b in blocks[:12]]
             print('  ID:', ', '.join(ids) + (' ...' if len(blocks) > 12 else ''))
@@ -533,6 +565,7 @@ def main():
 
     print('ИТОГО секций:', total, '| replace_std полей:', applied_std,
           '| обновлено секций:', updated_secs, 'полей:', updated_fields,
+          '| кавычек заменено:', _q_total['quotes'],
           ('(dry-run)' if dry else ''))
     # 24.10 (О3): ключ сохраняется только при успешном боевом update —
     # следующий прогон с неизменным донором пропустит обновление

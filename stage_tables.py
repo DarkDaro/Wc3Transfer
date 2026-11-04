@@ -9,6 +9,7 @@
 import io, os, sys, json, re
 
 import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work
+import table_quotes  # 05.11: прямые кавычки в значениях -> «ёлочки»
 
 def parse_sections_raw(path):
     """Секции с сырыми строками (сохранение форматирования)."""
@@ -278,6 +279,8 @@ def main():
     _key_parts.append('renames:' + json.dumps(renames, sort_keys=True, ensure_ascii=False))
     # 24.10: приёмник в ключе — смена target сбрасывает пропуски
     _key_parts.append('tgt:' + tgt)
+    # 05.11: переключение санитайзера кавычек тоже сбрасывает update
+    _key_parts.append('fixq:%s' % bool(cfg.get('tables_fix_quotes', True)))
     _upd_key = hashlib.md5('|'.join(_key_parts).encode('utf-8')).hexdigest()
     _key_p = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                           'tables_upd_key.json')  # справочник утилиты, не рабочий файл
@@ -301,7 +304,20 @@ def main():
         print('режим tables_skip_std: изменённые стандартные секции донора '
               'пропускаются (приёмник оставляет свои стандартные объекты)')
     _std_skipped_total = 0
+    # 05.11: санитайзер кавычек (tables_fix_quotes, по умолчанию ВКЛ).
+    # В описаниях донора много прямых " внутри значений; при сборке
+    # w3x2lni такие поля (запятая + кавычка) не записываются в txt карты
+    # (отчёт TEXT_CANT_ESCAPE_IN_TXT «The text contains both commas and
+    # double quotes») и уводятся в бинарный obj — данные не теряются, но
+    # отчёт шумный. Заменяем " на парные «ёлочки» в текстах при переносе.
+    _fix_q = bool(cfg.get('tables_fix_quotes', True))
+    if not _fix_q:
+        print('санитайзер кавычек выключен (tables_fix_quotes=false): '
+              'поля с ", и " уедут в бинарный obj '
+              '(отчёт w3x2lni TEXT_CANT_ESCAPE_IN_TXT)')
+    _q_total = {'quotes': 0, 'fields': 0, 'odd': []}
     for t in cfg['tables']:
+        _q_table = {'quotes': 0, 'fields': 0, 'odd': []}
         sp = os.path.join(src, 'table', t + '.ini')
         tp = os.path.join(tgt, 'table', t + '.ini')
         if not os.path.exists(tp):
@@ -352,6 +368,11 @@ def main():
                     lines[i] = l[:m.start(2)] + npar + l[m.end(2):]
             lines = replace_refs_in_body(lines, ref_map)
             lines = replace_asset_paths(lines, renames)
+            if _fix_q:
+                # 05.11: кавычки в значениях (вкл. [=[-блоки) -> «»
+                lines, _qs = table_quotes.fix_quotes_lines(lines)
+                table_quotes.merge_stats(_q_table, _qs)
+                table_quotes.merge_stats(_q_total, _qs)
             blocks.append('[' + new + ']' + chr(10) + chr(10).join(lines).rstrip() + chr(10))
         if dry:
             if blocks:
@@ -389,6 +410,10 @@ def main():
                 fields = prepare_fields(secs[old], t, mp, ref_map, renames, pb)
                 if not fields:
                     continue
+                if _fix_q:
+                    fields, _qs = table_quotes.fix_quotes_fields(fields)
+                    table_quotes.merge_stats(_q_table, _qs)
+                    table_quotes.merge_stats(_q_total, _qs)
                 upd_text, nf, _ch = apply_std_fields(upd_text, new, fields)
                 if nf:
                     n_sec += 1
@@ -419,6 +444,10 @@ def main():
                 f2 = {}
                 for k, l in zip(keys, vals):
                     f2[k] = l.split('=', 1)[1].strip()
+                if _fix_q:
+                    f2, _qs = table_quotes.fix_quotes_fields(f2)
+                    table_quotes.merge_stats(_q_table, _qs)
+                    table_quotes.merge_stats(_q_total, _qs)
                 text, nf = apply_std_fields(text, sid, f2)[:2]
                 if nf:
                     n_std += nf
@@ -431,6 +460,11 @@ def main():
                       % (t, n_std, ' (dry-run)' if dry else ''))
                 applied_std += n_std
 
+        # 05.11: итог по таблице — что заменено санитайзером кавычек
+        _q_line = table_quotes.fmt_stats(t, _q_table)
+        if _q_line:
+            print(_q_line)
+
         if blocks:
             ids = [b.split(']')[0][1:] for b in blocks[:12]]
             print('  ID:', ', '.join(ids) + (' ...' if len(blocks) > 12 else ''))
@@ -439,6 +473,7 @@ def main():
     print('ИТОГО секций:', total, '| replace_std полей:', applied_std,
           '| обновлено секций:', updated_secs, 'полей:', updated_fields,
           '| стандартных пропущено:', _std_skipped_total,
+          '| кавычек заменено:', _q_total['quotes'],
           ('(dry-run)' if dry else ''))
     # 24.10 (О3): ключ сохраняется только при успешном боевом update —
     # следующий прогон с неизменным донором пропустит обновление
