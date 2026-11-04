@@ -1,7 +1,7 @@
 # Список изменений Wc3Transfer
 ## 04.11.2026
 
-### доки: DIALECT_RESEARCH — исходники и документация JASS/vJass/cJass
+### доки: DIALECT_RESEARCH — исходники и документация JASS/vJass/cJass (патч 1.26)
 
 Поиск открытых материалов для доработки парсера диалектов. Найдено и
 проверено: pjass (lep, BSD-2, bison-грамматика JASS2 с точными
@@ -11,6 +11,9 @@
 грамматики ANTLR4/tree-sitter. В доке: BNF-выжимка чистого JASS,
 полный список vJass-конструкций, план применения к tool_cjass_check и
 батнику, ограничения по лицензиям. Рабочие клоны: /refs (вне репо).
+Фокус — патч 1.26: цепочка JNGP (cjass.exe -> c-jasshelper -> pjass),
+флаги pjass для 1.26 (+nomodulooperator, +checkstringlength, rb
+выключен), Reforged-утилиты и YDWE исключены как не наша тема.
 
 ### сборка: VJass-парсер + единая проверка триггеров + батник (под LOWWWWNEWEX)
 
