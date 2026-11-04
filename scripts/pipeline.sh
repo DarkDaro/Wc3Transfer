@@ -81,8 +81,11 @@ bold "[3/4] Следы правок: TODO/FIXME/XXX и git-конфликты"
 # отсекаем по файлу до первого двоеточия.
 # Используем extended regex (grep -E): скобки и | без экранирования.
 exclude_pattern='^(CHANGELOG\.md|scripts/pipeline\.sh):'
-# git-конфликты ищем везде (в том числе в CHANGELOG — это всегда баг)
-conflict_files=$(git grep -lE '^(<<<<<<< |=======|>>>>>>> )' 2>/dev/null || true)
+# git-конфликты ищем везде (в том числе в CHANGELOG — это всегда баг).
+# Разделитель конфликта — РОВНО '=======' в отдельной строке: баннеры
+# '====...' из README третьих лиц (README-pjass, a29053f) не маркеры.
+conflict_files=$( { git grep -lE '^(<<<<<<< |>>>>>>> )' 2>/dev/null; \
+                    git grep -lx '=======' 2>/dev/null; } | sort -u )
 if [ -n "$conflict_files" ]; then
     red "  ✗ git-конфликты:"
     printf '%s\n' "$conflict_files" | sed 's/^/    /'
