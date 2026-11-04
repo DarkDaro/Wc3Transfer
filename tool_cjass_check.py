@@ -15,7 +15,12 @@
      VJass (jasshelper): library/endlibrary, scope/endscope,
      struct/endstruct, module/endmodule, interface/endinterface,
      method/endmethod, static if ... then/endif, //! textmacro ...
-     //! endtextmacro, модификаторы private/public/readonly/override;
+     //! endtextmacro, //! zinc ... //! endzinc (внутри зоны Zinc
+     JASS-правила не применяются), модификаторы
+     private/public/readonly/override/stub; однострочные vJass-
+     конструкции implement [optional]/delegate/keyword/hook — маркер,
+     НЕ блок. method ВНУТРИ interface — объявление БЕЗ endmethod
+     (с defaults или без) — НЕ блок (Interface.md jasshelper).
   4. печатает вердикт: каскад классического чекера на диалекте — шум;
      ПЕРВАЯ блок-ошибка файла — вероятная причина падения парсера
      редактора (дальше по файлу — каскад).
@@ -47,7 +52,7 @@ DIALECT_KEYS = ('#-директивы', 'C-сигнатуры', 'for()', 'while(
                 'C-операторы')
 
 # 04.11: VJass (jasshelper) — модификаторы доступа перед ключевым словом
-VJ_MODS = ('private', 'public', 'static', 'readonly', 'override')
+VJ_MODS = ('private', 'public', 'static', 'readonly', 'override', 'stub')
 VJ_OPEN = ('library', 'scope', 'struct', 'module', 'interface', 'method')
 VJ_CLOSE = {
     'endlibrary': 'library', 'endscope': 'scope', 'endstruct': 'struct',
@@ -57,8 +62,22 @@ VJ_CLOSE = {
 # 04.11: //! textmacro NAME [takes ...] — блочная директива препроцессора
 TM_OPEN = re.compile(r'^\s*//!\s*textmacro\b')
 TM_CLOSE = re.compile(r'^\s*//!\s*endtextmacro\b')
-# static if ... then — блочный if VJass (закрывается endif) — покрывается
-# _strip_mods ('static' срезается, остаётся 'if ... then')
+# 04.11 (вечер): //! zinc ... //! endzinc — зона кода Zinc (синтаксис
+# НЕ JASS: библиотеки и функции в фигурных скобках). Между директивами
+# JASS-правила баланса не применяются. Синтаксис по мануалу jasshelper
+# (zinc-endzinc-preprocessor.md).
+ZINC_OPEN = re.compile(r'^\s*//!\s*zinc\s*$')
+ZINC_CLOSE = re.compile(r'^\s*//!\s*endzinc\s*$')
+# 04.11 (вечер): однострочные vJass-конструкции (блоками НЕ являются):
+#   implement [optional] Модуль   — вставка модуля в struct (Module.md)
+#   implements X                  — не ключевое слово vJass, но встречается
+#                                    в чужих картах — не падаем, помечаем
+#   delegate Тип Имя              — делегат в struct (Delegate.md)
+#   [private] keyword Имя         — предобъявление имени (keyword.md)
+#   hook Функция Обработчик       — перехват нативов (hook.md)
+# (04.11: static if ... then — блочный if VJass, закрывается endif —
+#  покрывается _strip_mods: 'static' срезается, остаётся 'if ... then')
+VJ_SINGLE = ('implement', 'implements', 'delegate', 'keyword', 'hook')
 
 
 def _strip_mods(st):
@@ -119,8 +138,24 @@ def analyze_text(text, rel):
     parens = []   # строки с непарными круглыми скобками
     stack = []    # [kind, строка, сигнатура_без_тела]; kind: function/if/
                   # loop/brace/method/library/scope/struct/module/interface/
-                  # textmacro
+                  # textmacro/zinc
     for n, raw in enumerate(lines, 1):
+        # 04.11 (вечер): //! zinc ... //! endzinc — зона Zinc (СИНТАКСИС
+        # НЕ JASS: library X { ... }). Внутри зоны JASS-правила баланса,
+        # скобки и маркеры НЕ применяются — Zinc потребляет jasshelper.
+        # Проверка ПО СЫРОЙ строке, до _code_part (как у textmacro).
+        if stack and stack[-1][0] == 'zinc':
+            if ZINC_CLOSE.match(raw):
+                stack.pop()
+                marks['VJass'] += 1
+            continue
+        if ZINC_OPEN.match(raw):
+            stack.append(['zinc', n, False])
+            marks['VJass'] += 1
+            continue
+        if ZINC_CLOSE.match(raw):
+            blocks.append((n, '//! endzinc без //! zinc'))
+            continue
         code, unclosed = _code_part(raw)
         if unclosed:
             blocks.append((n, 'незакрытая строка "'))
@@ -166,6 +201,11 @@ def analyze_text(text, rel):
             marks['while(){'] += 1
         if MARK_COPS.search(st):
             marks['C-операторы'] += 1
+        # 04.11 (вечер): однострочные vJass-конструкции — маркер диалекта,
+        # блоком НЕ являются (implement/delegate/keyword/hook).
+        # w02 (после срезания модификаторов): 'private keyword B' -> keyword
+        if w02 in VJ_SINGLE:
+            marks['VJass'] += 1
         # --- баланс: ключевые слова, затем {} (} раньше { — для "} else {")
         pushed = False
         if w02 == 'function':
@@ -206,10 +246,16 @@ def analyze_text(text, rel):
                                   stack[-1][0] if stack else 'пусто', _open)))
         elif w02 in VJ_OPEN:
             # 04.11: VJass-контейнер или метод; method может нести тело
-            # в {} (как CJass-функция) — сигнатурный флаг True
-            stack.append([w02, n, w02 == 'method'])
-            pushed = True
-            marks['VJass'] += 1
+            # в {} (как CJass-функция) — сигнатурный флаг True.
+            # 04.11 (вечер): метод ВНУТРИ interface — объявление БЕЗ тела
+            # (Interface.md: 'method toString takes... returns string'
+            # без endmethod; 'defaults false' — тоже объявление). Не блок.
+            if w02 == 'method' and stack and stack[-1][0] == 'interface':
+                marks['VJass'] += 1
+            else:
+                stack.append([w02, n, w02 == 'method'])
+                pushed = True
+                marks['VJass'] += 1
         elif mcs:
             # CJass-сигнатура void Foo() — тело в {} или на следующих строках
             stack.append(['function', n, True])
@@ -425,6 +471,55 @@ FIXTURES = [
      '        call BJDebugMsg("x")\n'
      '    }\n'
      'endstruct\n', True, 0),
+    # 04.11 (вечер): interface-методы БЕЗ тела/defaults — НЕ блоки
+    ('VJass: interface с method-объявлением без тела и defaults',
+     'interface printable\n'
+     '    method toString takes nothing returns string\n'
+     '    method onStrike takes real x returns boolean defaults false\n'
+     'endinterface\n'
+     'struct S extends printable\n'
+     '    integer v\n'
+     '    method toString takes nothing returns string\n'
+     '        return I2S(this.v)\n'
+     '    endmethod\n'
+     'endstruct\n', True, 0),
+    ('VJass: implement модуля (+optional), delegate, keyword, hook',
+     'module MyRepeatModule\n'
+     '    method repeat1000 takes nothing returns nothing\n'
+     '    endmethod\n'
+     'endmodule\n'
+     'struct S\n'
+     '    implement MyRepeatModule\n'
+     '    implement optional OtherModule\n'
+     '    delegate A deleg\n'
+     '    private keyword B\n'
+     'endstruct\n'
+     'hook RemoveUnit onRemoval\n', True, 0),
+    ('VJass: stub method — модификатор, тело и endmethod обычные',
+     'struct Parent\n'
+     '    stub method xx takes nothing returns nothing\n'
+     '        call BJDebugMsg("Parent")\n'
+     '    endmethod\n'
+     'endstruct\n', True, 0),
+    ('Zinc: //! zinc ... //! endzinc — JASS-правила внутри не применяются',
+     '//! zinc\n'
+     'library HelloWorld\n'
+     '{\n'
+     '    function onInit()\n'
+     '    {\n'
+     '         BJDebugMsg("Hello World");\n'
+     '    }\n'
+     '}\n'
+     '//! endzinc\n', True, 0),
+    ('Zinc битый: //! zinc без //! endzinc',
+     '//! zinc\n'
+     'library HelloWorld\n'
+     '{\n'
+     '    function onInit()\n'
+     '    {\n'
+     '         BJDebugMsg("Hello World");\n'
+     '    }\n'
+     '}\n', True, 1),
 ]
 
 

@@ -1,6 +1,39 @@
 # Список изменений Wc3Transfer
 ## 04.11.2026
 
+### cjass: углубление парсера + pjass-этап в батнике (готовый оригинал)
+
+Парсер (tool_cjass_check) доведён по мануалу jasshelper (темы
+Interface/Module/Delegate/keyword/hook/zinc из WarRaft-мануала):
+- interface-методы БЕЗ тела (`method toString takes... returns string`,
+  в т.ч. с `defaults false`) — объявления, НЕ блоки: раньше давали
+  ложное «не закрыт method» на interface;
+- однострочные vJass-конструкции — маркер диалекта, НЕ блоки:
+  `implement [optional] Модуль` (и «implements» из чужих карт),
+  `delegate Тип Имя`, `[private] keyword Имя`, `hook Функция Обработчик`;
+- модификатор `stub` перед method (тело и endmethod обычные);
+- `//! zinc ... //! endzinc` — зона Zinc (синтаксис НЕ JASS):
+  JASS-правила баланса/скобок/маркеров внутри зоны не применяются,
+  незакрытая зона — ошибка с номером строки открытия.
+Самотест: 16 фикстур (было 11), сквозной тест через tool_trigger_check
+7/7 (scripts/test_dialect_deep.py вне репо: lni-карта в tmp с
+interface/implement/delegate/keyword/hook/zinc + битый struct).
+
+pjass — собирать не нужно: официальный готовый pjass.exe в релизах
+lep/pjass (release-2026-10-13), BSD-2 разрешает оригинал как есть.
+- get_pjass.bat — качает оригинал рядом с check_triggers.bat
+  (PowerShell TLS12, проверка наличия).
+- check_triggers.bat: при наличии pjass.exe — эталонный этап по
+  map/war3map.j: без common.j/Blizzard.j — синтаксис
+  (+nosemanticerror +noruntimeerror), с ними — полная проверка;
+  всегда +nomodulooperator +checkstringlength (1.26: % нет в JASS,
+  строки >1023 крашат движок). Этап справочный, вывод дописывается
+  в отчёт; вердикт OK/FAIL остаётся за python-чекером.
+- third_party/pjass/: LICENSE-pjass.txt (BSD-2) + README (откуда,
+  sha256, как подключить, pjass только по чистому JASS).
+Доки: GUI_GUIDE (pjass-этап), DIALECT_RESEARCH (план: п.1 и п.3 —
+СДЕЛАНО с деталями).
+
 ### доки: DIALECT_RESEARCH — исходники и документация JASS/vJass/cJass (патч 1.26)
 
 Поиск открытых материалов для доработки парсера диалектов. Найдено и

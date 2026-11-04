@@ -201,6 +201,16 @@ registry → deps → import → mapping → tables — mapping всегда в�
   **check_triggers.bat** (дефолт C:\AgentLetta\LOWWWWNEWEX, отчёт в
   check_report_last.txt рядом с батником, --selftest = самотест
   парсера).
+- **pjass — эталонный этап (опция).** Парсер понимает и interface-методы
+  без тела (с defaults или без), implement [optional], delegate,
+  keyword, hook, stub, зоны //! zinc ... //! endzinc. Дополнительно,
+  если рядом с check_triggers.bat лежит **pjass.exe** (оригинальный,
+  BSD-2; качается **get_pjass.bat**), батник прогоняет эталонную
+  проверку синтаксиса JASS2 по монолиту map/war3map.j и дописывает
+  вывод в отчёт. pjass знает только чистый JASS: диалектные
+  trigger/*.j ему скармливать нельзя. Если рядом положить common.j и
+  Blizzard.j (из JNGP) — проверка станет полной (семантика), а не
+  только синтаксис; вердикт OK/FAIL остаётся за python-чекером.
 - **«Иконки/ассеты: проверить...»** — по каждому пути ассета: файл на
   месте? вписан в imp.ini? стандартная иконка? где лежит в доноре.
   Способности без иконок — сюда (фильтр: подстрока пути).
