@@ -461,6 +461,43 @@ def run_stage(cfg, stage, dry):
         return 'fail'
     return 'ok'
 
+# ===== 04.11 (идея 2): дифф приёмника до/после прогона =====
+# Снапшот снимается до боевого прогона (snapshot.before_run, по умолчанию
+# вкл; dry-run и одиночный --stage не снимают), после прогона — дифф
+# файлов (новые/удалённые/изменённые) в отчёт target_change_<штамп>.txt.
+# Детали по секциям — вкладка «Сравнение» (tool_map_diff) с копией карты.
+def snap_before(cfg):
+    if not (cfg.get('snapshot') or {}).get('before_run', True):
+        return
+    try:
+        import tool_map_diff as tmd
+        p = cfgwork.file(CFG_PATH, 'snapshot_before.json')
+        n = tmd.snapshot_map(cfg['target'], p)
+        log(cfg, 'снапшот приёмника: %d файлов (%s)' % (n, p))
+    except Exception as e:
+        log(cfg, 'ВНИМАНИЕ: снапшот приёмника не снят: %s' % e)
+
+
+def snap_after(cfg):
+    """Дифф приёмника со снапшотом ДО прогона; снапшот не удаляется —
+    GUI «Изменения со снапшота» работает и после сбойного прогона."""
+    p = cfgwork.file(CFG_PATH, 'snapshot_before.json')
+    if not os.path.exists(p):
+        return
+    try:
+        import tool_map_diff as tmd
+        text, has = tmd.diff_snapshot(p, cfg['target'])
+        rep = cfgwork.file(CFG_PATH, 'target_change_%s.txt'
+                           % time.strftime('%Y%m%d_%H%M%S'))
+        io.open(rep, 'wb').write(text.encode('utf-8-sig'))
+        tail = [ln for ln in text.splitlines() if ln.startswith('Итого:')]
+        log(cfg, 'ИЗМЕНЕНИЯ ПРИЁМНИКА (до/после): %s'
+            % (tail[-1] if tail else ('ЕСТЬ' if has else 'нет изменений')))
+        log(cfg, '  отчёт: %s' % rep)
+    except Exception as e:
+        log(cfg, 'ВНИМАНИЕ: дифф приёмника до/после не удался: %s' % e)
+
+
 def main():
     import argparse
     ap = argparse.ArgumentParser()
@@ -704,6 +741,10 @@ def main():
         if only_dirs:
             log(cfg, 'ВНИМАНИЕ: code.only_dirs непустой: этапы code и verify '
                      'ограничены папками: %s' % ', '.join(only_dirs))
+        # 04.11 (идея 2): снапшот приёмника до боевого прогона —
+        # после прогона печатается, что реально изменил перенос
+        if not args.dry_run:
+            snap_before(cfg)
         # 17.09: --loop = полный цикл с повторами: deps->mapping->
         # tables->import->code_cut, пока auto_expand добавляет в deps
         # (макс 5 итераций). code_cut сбрасывает completed для повтора.
@@ -772,7 +813,9 @@ def main():
             if broken:
                 log(cfg, 'ПОЛНЫЙ ЦИКЛ ЗАВЕРШЁН С ОШИБКАМИ (%d итераций): '
                          'этапы после упавшего не помечены пройденными' % it)
+                snap_after(cfg)
                 sys.exit(1)
+            snap_after(cfg)
             log(cfg, 'ПОЛНЫЙ ЦИКЛ ЗАВЕРШЁН (%d итераций)' % it)
             return
         # 20.10: --stage вместе с --dry-run больше не запускает ВСЕ этапы
@@ -825,7 +868,9 @@ def main():
         if broken:
             log(cfg, 'ПРОГОН ЗАВЕРШЁН С ОШИБКАМИ (этапы после упавшего '
                      'не помечены пройденными — перезапусти прогон)')
+            snap_after(cfg)
             sys.exit(1)
+        snap_after(cfg)
         log(cfg, 'ПРОГОН ЗАВЕРШЁН')
 
 def _deps_sig(cfg):

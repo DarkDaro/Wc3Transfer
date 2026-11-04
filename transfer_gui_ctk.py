@@ -917,6 +917,34 @@ class App(ctk.CTk):
         self.txt_cmp = ctk.CTkTextbox(cmpi3, font=FONT_MONO)
         self.txt_cmp.pack(fill="both", expand=True, pady=(6, 0))
 
+        # --- 04.11 (идея 2): приёмник до/после прогона — снапшот вручную ---
+        # Оркестратор сам снимает снапшот перед боевым прогоном и печатает
+        # дифф после; здесь — то же вручную в любой момент: запомнил
+        # приёмник до эксперимента -> что изменилось после.
+        cmpf4, cmpi4 = self._card(tab_c, "Приёмник: до/после (снапшот файлов)")
+        cmpf4.pack(fill="x", padx=10, pady=(4, 8))
+        cmp_row4 = ctk.CTkFrame(cmpi4, fg_color="transparent")
+        cmp_row4.pack(fill="x")
+        self.b_snap = ctk.CTkButton(cmp_row4, text="Снапшот приёмника", width=150,
+                                    height=30, font=FONT_SMALL,
+                                    command=self._snap_take)
+        self.b_snap.pack(side="left")
+        Tooltip(self.b_snap, "Запомнить текущее состояние приёмника\n"
+                             "(<конфиг>_work/snapshot_manual.json): все файлы\n"
+                             "с размерами и sha1. Приёмник — из вкладки Перенос.\n"
+                             "Оркестратор снимает свой снапшот автоматически\n"
+                             "перед каждым боевым прогоном.")
+        self.b_snapdiff = ctk.CTkButton(cmp_row4, text="Изменения со снапшота", width=170,
+                                        height=30, font=FONT_SMALL,
+                                        command=self._snap_check)
+        self.b_snapdiff.pack(side="left", padx=(8, 0))
+        Tooltip(self.b_snapdiff, "Что изменилось в приёмнике со снапшота:\n"
+                                 "новые/удалённые/изменённые файлы с размерами\n"
+                                 "(перезапись тем же содержимым — не изменение).\n"
+                                 "Детали по секциям — «Сравнить» выше с копией карты.")
+        self.lbl_snap = ctk.CTkLabel(cmp_row4, text="", font=FONT_SMALL, anchor="w")
+        self.lbl_snap.pack(side="left", fill="x", expand=True, padx=(10, 0))
+
         # содержимое вкладки Обслуживание: прокручиваемые группы операций
         svc_scroll = ctk.CTkScrollableFrame(tab_s, fg_color="transparent")
         svc_scroll.pack(fill="both", expand=True)
@@ -4107,6 +4135,109 @@ class App(ctk.CTk):
                 subprocess.Popen(['xdg-open', p])
         except Exception as e:
             self._toast('Не открыть отчёт: %s' % e, kind='err')
+
+    # ---- 04.11 (идея 2): снапшот приёмника до/после (вручную) ----
+    def _snap_take(self):
+        tgt = self.e_tgt.get().strip()
+        if not tgt or not os.path.isdir(tgt):
+            self._toast('Укажи приёмник на вкладке Перенос', kind='err')
+            return
+        try:
+            out = cfgwork.file(self._cfg_path(), 'snapshot_manual.json')
+        except Exception as e:
+            self._toast('Не вычислить путь снапшота: %s' % e, kind='err')
+            return
+        cmd = [sys.executable, '-u', os.path.join(HERE, 'tool_map_diff.py'),
+               '--snapshot', out, tgt]
+        self._log('>>> Снапшот приёмника: %s' % tgt, 'ok')
+        self.lbl_snap.configure(text='снапшот идёт...', text_color=("gray35", "gray62"))
+        self.b_snap.configure(state='disabled')
+
+        def work():
+            try:
+                return self._run_streamed(cmd)
+            except Exception as e:
+                return (1, 'ошибка запуска: %s' % e)
+
+        def done(res):
+            code = res[0] if isinstance(res, tuple) else 1
+            text = res[1] if isinstance(res, tuple) else ''
+            if code == 0:
+                self._snap_manual = out
+                line = next((ln for ln in text.splitlines()
+                             if ln.startswith('снапшот:')), '')
+                self.lbl_snap.configure(text=line or 'снапшот снят', text_color=OKGREEN)
+                self._toast(line or 'снапшот снят', 'ok')
+                self._log('>>> Снапшот: %s' % (line or 'готово'), 'ok')
+            else:
+                self.lbl_snap.configure(text='ошибка снапшота', text_color=DANGER)
+                self._log('>>> Снапшот: код %d' % code, 'err')
+            try:
+                self.b_snap.configure(state='normal')
+            except Exception:
+                pass
+        self._bg(work, done)
+
+    def _snap_check(self):
+        tgt = self.e_tgt.get().strip()
+        sp = getattr(self, '_snap_manual', None)
+        if not sp or not os.path.exists(sp):
+            # снапшот мог быть снят оркестратором до боевого прогона
+            try:
+                sp2 = cfgwork.file(self._cfg_path(), 'snapshot_before.json')
+            except Exception:
+                sp2 = ''
+            if sp2 and os.path.exists(sp2):
+                sp = sp2
+            else:
+                self._toast('Снапшота нет — сначала «Снапшот приёмника»', kind='err')
+                return
+        if not tgt or not os.path.isdir(tgt):
+            self._toast('Укажи приёмник на вкладке Перенос', kind='err')
+            return
+        try:
+            rep = cfgwork.file(self._cfg_path(), 'target_change_manual_%s.txt'
+                               % time.strftime('%Y%m%d_%H%M%S'))
+        except Exception as e:
+            self._toast('Не вычислить путь отчёта: %s' % e, kind='err')
+            return
+        cmd = [sys.executable, '-u', os.path.join(HERE, 'tool_map_diff.py'),
+               '--snapdiff', sp, tgt, '--out', rep]
+        self._log('>>> Изменения приёмника со снапшота', 'ok')
+        self.lbl_snap.configure(text='сравнение идёт...', text_color=("gray35", "gray62"))
+        self.b_snapdiff.configure(state='disabled')
+
+        def work():
+            try:
+                return self._run_streamed(cmd)
+            except Exception as e:
+                return (1, 'ошибка запуска: %s' % e)
+
+        def done(res):
+            code = res[0] if isinstance(res, tuple) else 1
+            text = ''
+            if os.path.exists(rep):
+                try:
+                    text = io.open(rep, 'rb').read().decode('utf-8-sig', errors='replace')
+                except Exception as e:
+                    text = '(отчёт не прочитался: %s)' % e
+            self.txt_cmp.delete('1.0', 'end')
+            self.txt_cmp.insert('end', text or '(отчёта нет)')
+            if code <= 1:
+                self._cmp_report = rep
+                self.b_cmp_open.configure(state='normal')
+                verdict = 'ЕСТЬ изменения' if code == 1 else 'изменений нет'
+                self.lbl_snap.configure(text='%s | отчёт: %s' % (verdict, rep),
+                                        text_color=(WARN if code == 1 else OKGREEN))
+            else:
+                self.lbl_snap.configure(text='ошибка (см. журнал)', text_color=DANGER)
+            self._log('>>> Изменения со снапшота: код %d %s' % (code, rep),
+                      'ok' if code <= 1 else 'err')
+            try:
+                self.b_snapdiff.configure(state='normal')
+            except Exception:
+                pass
+        self._bg(work, done)
 
     # 03.11 (чанк C): окно очистки неиспользуемых моделей/текстур.
     # Скан в фоне (in-process), список с галочками, подтверждение,

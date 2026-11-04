@@ -4,12 +4,16 @@
 # изменённые секции (какие поля и значения). Бинарные map/*.w3e/.doo
 # не сравниваются (это предмет stage-инструментов), файловые списки —
 # опционально (--files, только имена/размеры).
-# CLI:
-#   python tool_map_diff.py <картаA> <картаB> [--out отчёт.txt]
-#        [--cat unit,ability,...|all] [--max N] [--files]
+# Режимы (04.11, вечер):
+#   (а) дифф двух карт:   tool_map_diff.py <A> <B> [--out r.txt] [--cat ...] [--max N] [--files]
+#   (б) снапшот карты:    tool_map_diff.py --snapshot <out.json> <карта>
+#   (в) что изменилось:   tool_map_diff.py --snapdiff <snap.json> <карта> [--out r.txt]
+#       (файлы: новые/удалённые/изменённые, размер; равный размер
+#        сверяется sha1 — быстрого пути по mtime НЕТ: у быстрых перезаписей
+#        mtime может не измениться даже на NTFS, проверено на смоке)
 # Код выхода: 0 — различий нет, 1 — есть различия, 2 — ошибка (нет table/).
 #   --selftest — самопроверка на временных картах (без внешних данных).
-import io, os, sys, re, time
+import io, os, sys, re, time, json, hashlib
 
 import stage_tables  # парсер секций ini с поддержкой [=[ ]=] — один на проект
 
@@ -241,6 +245,94 @@ def collect(map_a, map_b, cats=None, max_show=20, with_files=False):
     return text, has_diff
 
 
+# ---------------- снапшот карты (до/после прогона) ----------------
+
+
+def _sha1(p):
+    h = hashlib.sha1()
+    with io.open(p, 'rb') as f:
+        for chunk in iter(lambda: f.read(1 << 20), b''):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def walk_files(root):
+    out = {}
+    for r, _d, fs in os.walk(root):
+        for f in fs:
+            p = os.path.join(r, f)
+            rel = os.path.relpath(p, root).replace(os.sep, '/')
+            try:
+                st = os.stat(p)
+                out[rel] = (st.st_size, st.st_mtime_ns)
+            except OSError:
+                pass
+    return out
+
+
+def snapshot_map(map_dir, out_path):
+    """Снапшот карты: {rel: [size, mtime_ns, sha1]} -> JSON."""
+    snap = {}
+    for rel, (sz, mt) in walk_files(map_dir).items():
+        try:
+            snap[rel] = [sz, mt, _sha1(os.path.join(map_dir, rel.replace('/', os.sep)))]
+        except OSError:
+            pass
+    payload = {'when': time.strftime('%Y-%m-%d %H:%M:%S'),
+               'map': os.path.normpath(map_dir), 'files': snap}
+    io.open(out_path, 'wb').write(json.dumps(
+        payload, ensure_ascii=False, indent=0).encode('utf-8'))
+    return len(snap)
+
+
+def diff_snapshot(snap_path, map_dir, max_show=40):
+    """Что изменилось со снапшота. Возвращает (текст, были_ли_изменения)."""
+    d = json.load(io.open(snap_path, 'rb'))
+    old = d.get('files', {})
+    cur = walk_files(map_dir)
+    added, removed, changed = [], [], []
+    for rel in sorted(set(old) | set(cur)):
+        if rel not in old:
+            added.append(rel)
+        elif rel not in cur:
+            removed.append(rel)
+        else:
+            osz, _omt, osha = old[rel]
+            csz, _cmt = cur[rel]
+            if csz == osz:
+                # размер тот же — сверяется содержимое: перезапись тем же
+                # текстом не изменение, другим — изменение. Быстрого пути
+                # по mtime нет: у быстрых перезаписей mtime может не
+                # измениться (грубые часы ФС, проверено на смоке)
+                if _sha1(os.path.join(map_dir, rel.replace('/', os.sep))) == osha:
+                    continue
+            changed.append((rel, osz, csz))
+    L = ['=== ИЗМЕНЕНИЯ КАРТЫ (снапшот -> сейчас) ===']
+    L.append('Карта: %s' % os.path.normpath(map_dir))
+    L.append('Снапшот: %s (%s)' % (d.get('when', '?'), os.path.normpath(snap_path)))
+    L.append('Когда: %s' % time.strftime('%Y-%m-%d %H:%M:%S'))
+    L.append('Файлов: было %d, стало %d' % (len(old), len(cur)))
+    for tag, items in (('НОВЫЕ', added), ('УДАЛЁННЫЕ', removed)):
+        if items:
+            L.append('%s (%d):' % (tag, len(items)))
+            for x in items[:max_show]:
+                L.append('  %s' % x)
+            if len(items) > max_show:
+                L.append('  [+%d ещё]' % (len(items) - max_show))
+    if changed:
+        L.append('ИЗМЕНЁННЫЕ (%d):' % len(changed))
+        for rel, osz, csz in changed[:max_show]:
+            L.append('  %s: %d -> %d байт' % (rel, osz, csz))
+        if len(changed) > max_show:
+            L.append('  [+%d ещё]' % (len(changed) - max_show))
+    if not (added or removed or changed):
+        L.append('(изменений нет)')
+    L.append('Итого: новых %d, удалённых %d, изменённых %d'
+             % (len(added), len(removed), len(changed)))
+    text = chr(10).join(L) + chr(10)
+    return text, bool(added or removed or changed)
+
+
 # ---------------- selftest ----------------
 
 def _mk_map(tmp, name, tables):
@@ -302,6 +394,37 @@ def selftest():
             print('selftest: нет table/ не поймано'); ok = False
         except ValueError:
             pass
+        # 5) снапшот: без изменений -> 0; правка + удаление -> ловятся
+        sp = os.path.join(tmp, 'snap.json')
+        n = snapshot_map(a, sp)
+        if n != 2:
+            print('selftest: в снапшоте %d файлов, ожидалось 2' % n); ok = False
+        _t5, ch5 = diff_snapshot(sp, a)
+        if ch5:
+            print('selftest: снапшот без правок дал изменения'); ok = False
+        io.open(os.path.join(a, 'table', 'unit.ini'), 'ab').write(
+            '[H009]\nName = "Нов"\n'.encode('utf-8'))
+        os.remove(os.path.join(a, 'table', 'ability.ini'))
+        text6, ch6 = diff_snapshot(sp, a)
+        for frag in ('ИЗМЕНЁННЫЕ (1):', 'table/unit.ini',
+                     'УДАЛЁННЫЕ (1):', 'table/ability.ini',
+                     'Итого: новых 0, удалённых 1, изменённых 1'):
+            if frag not in text6:
+                print('selftest: снапшот-дифф нет %r' % frag); ok = False
+        if not ch6:
+            print('selftest: правка/удаление не пойманы'); ok = False
+        # 6) перезапись тем же размером ловится sha1 (mtime уже другой,
+        #    но размер тот же — без sha1 было бы «изменение», с sha1 тоже
+        #    изменение; проверяем, что ДРУГОЕ содержимое не проскочило)
+        sp3 = os.path.join(tmp, 'snap3.json')
+        snapshot_map(a, sp3)
+        p_unit = os.path.join(a, 'table', 'unit.ini')
+        body = io.open(p_unit, 'rb').read()
+        body = body.replace(b'"\xd0\x9d\xd0\xbe\xd0\xb2"', b'"\xd0\x9d\xd1\x83\xd0\xbe"')
+        io.open(p_unit, 'wb').write(body)
+        _t7, ch7 = diff_snapshot(sp3, a)
+        if not ch7:
+            print('selftest: правка не поймана'); ok = False
         print('selftest tool_map_diff: OK' if ok else
               'selftest tool_map_diff: ЕСТЬ ПРОВАЛЫ')
         return 0 if ok else 1
@@ -312,51 +435,101 @@ def selftest():
 def main():
     if '--selftest' in sys.argv:
         sys.exit(selftest())
-    args = [x for x in sys.argv[1:] if not x.startswith('--')]
-    if len(args) < 2:
-        print('Дифф данных двух lni-карт (table/*.ini: секции и поля).')
-        print('Использование: python tool_map_diff.py <картаA> <картаB> '
-              '[--out отчёт.txt] [--cat unit,ability,...|all] '
-              '[--max N] [--files]')
+
+    def opt(name, default=''):
+        if name in sys.argv:
+            i = sys.argv.index(name)
+            if i + 1 < len(sys.argv):
+                return sys.argv[i + 1]
+        return default
+
+    def emit(text, has):
+        outp = opt('--out')
+        if outp:
+            io.open(outp, 'wb').write(text.encode('utf-8-sig'))
+            print('отчёт: %s' % outp)
+        else:
+            try:
+                sys.stdout.reconfigure(encoding='utf-8')
+            except Exception:
+                pass
+            try:
+                print(text)
+            except UnicodeEncodeError:
+                os.write(1, text.encode('utf-8', 'replace'))
+        print('изменения: %s' % ('ЕСТЬ' if has else 'нет'))
+        sys.exit(1 if has else 0)
+
+    # позиционные = все токены, кроме флагов и ЗНАЧЕНИЙ флагов
+    # (раньше значение --snapshot попадало в позиционные — «нет карты»)
+    _VAL_OPTS = {'--snapshot', '--snapdiff', '--out', '--cat', '--max'}
+    argv = sys.argv[1:]
+    pos = []
+    _i = 0
+    while _i < len(argv):
+        tok = argv[_i]
+        if tok.startswith('--'):
+            if tok in _VAL_OPTS:
+                _i += 2
+                continue
+            _i += 1
+            continue
+        pos.append(tok)
+        _i += 1
+
+    # режимы (б)/(в): снапшот и дифф со снапшотом — одна карта во времени
+    if '--snapshot' in argv:
+        outp = opt('--snapshot')
+        if not outp or not pos:
+            print('Использование: tool_map_diff.py --snapshot <out.json> <карта>')
+            sys.exit(2)
+        m = pos[0]
+        if not os.path.isdir(m):
+            print('ОШИБКА: нет карты: %s' % m)
+            sys.exit(2)
+        n = snapshot_map(m, outp)
+        print('снапшот: %d файлов -> %s' % (n, outp))
+        sys.exit(0)
+    if '--snapdiff' in argv:
+        sp = opt('--snapdiff')
+        if not sp or not pos:
+            print('Использование: tool_map_diff.py --snapdiff <snap.json> <карта> [--out r.txt]')
+            sys.exit(2)
+        m = pos[0]
+        if not os.path.exists(sp):
+            print('ОШИБКА: нет файла снапшота: %s' % sp)
+            sys.exit(2)
+        if not os.path.isdir(m):
+            print('ОШИБКА: нет карты: %s' % m)
+            sys.exit(2)
+        text, has = diff_snapshot(sp, m)
+        emit(text, has)
+
+    if len(pos) < 2:
+        print('Дифф данных двух lni-карт (table/*.ini: секции и поля) + режимы снапшота.')
+        print('Использование:')
+        print('  tool_map_diff.py <картаA> <картаB> [--out r.txt] [--cat unit,ability,...|all] [--max N] [--files]')
+        print('  tool_map_diff.py --snapshot <out.json> <карта>')
+        print('  tool_map_diff.py --snapdiff <snap.json> <карта> [--out r.txt]')
         print('Код выхода: 0 — различий нет, 1 — есть, 2 — ошибка.')
         sys.exit(2)
-    map_a, map_b = args[0], args[1]
+    map_a, map_b = pos[0], pos[1]
     cats = None
-    if '--cat' in sys.argv:
-        i = sys.argv.index('--cat')
-        if i + 1 < len(sys.argv):
-            cats = sys.argv[i + 1]
+    if '--cat' in argv:
+        cats = opt('--cat') or None
     max_show = 20
-    if '--max' in sys.argv:
+    if '--max' in argv:
         try:
-            max_show = int(sys.argv[sys.argv.index('--max') + 1])
-        except (ValueError, IndexError):
+            max_show = int(opt('--max'))
+        except (TypeError, ValueError):
             pass
     try:
         text, has = collect(map_a, map_b, cats=cats, max_show=max_show,
-                            with_files='--files' in sys.argv)
+                            with_files='--files' in argv)
     except ValueError as e:
         print('ОШИБКА: %s' % e)
         sys.exit(2)
-    outp = None
-    if '--out' in sys.argv:
-        i = sys.argv.index('--out')
-        if i + 1 < len(sys.argv):
-            outp = sys.argv[i + 1]
-    if outp:
-        io.open(outp, 'wb').write(text.encode('utf-8-sig'))
-        print('отчёт: %s' % outp)
-    else:
-        try:
-            sys.stdout.reconfigure(encoding='utf-8')
-        except Exception:
-            pass
-        try:
-            print(text)
-        except UnicodeEncodeError:
-            os.write(1, text.encode('utf-8', 'replace'))
-    print('различия: %s' % ('ЕСТЬ' if has else 'нет'))
-    sys.exit(1 if has else 0)
+    emit(text, has)
 
 
 if __name__ == '__main__':
