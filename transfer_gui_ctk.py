@@ -1690,6 +1690,22 @@ class App(ctk.CTk):
         self.e_tsrect = ctk.CTkEntry(gi2, font=FONT_MONO, height=28)
         self.e_tsrect.pack(fill="x", pady=(0, 6))
         Tooltip(self.e_tsrect, "center или пусто — спавн в центре карты (0, 0).\nИначе — имя региона (gg_rct_team_1_spawn).")
+        # 04.11: сетка спавна и радиус предметов — из конфига (были вшиты
+        # в stage_testspawn; актуально при сотнях героев/узкой зоне приёмника)
+        ctk.CTkLabel(gi2, text="Сетка спавна (старт X, Y, шаг, в ряду):",
+                     font=FONT_SMALL, anchor="w").pack(fill="x")
+        self.e_tsgrid = ctk.CTkEntry(gi2, font=FONT_MONO, height=28)
+        self.e_tsgrid.pack(fill="x", pady=(0, 6))
+        Tooltip(self.e_tsgrid, "Сетка спавна героев (testspawn.grid_*):\n"
+                "старт X, старт Y, шаг, героев в ряду; ряды идут вниз.\n"
+                "Дефолт этапа: -1500, 300, 150, 20.\n"
+                "Пусто/дефолт — ключи в конфиг не пишутся.")
+        ctk.CTkLabel(gi2, text="Радиус круга предметов:", font=FONT_SMALL,
+                     anchor="w").pack(fill="x")
+        self.e_tsrad = ctk.CTkEntry(gi2, font=FONT_MONO, height=28)
+        self.e_tsrad.pack(fill="x", pady=(0, 6))
+        Tooltip(self.e_tsrad, "Радиус круга предметов спавна (testspawn.item_radius),\n"
+                "дефолт этапа 500. Пусто/дефолт — ключ не пишется.")
 
         # 22.10 (перенос): карточка «Пути и лимиты» живёт на вкладке
         # Обслуживание (svc_scroll создан выше, карточка ляжет после
@@ -1804,6 +1820,11 @@ class App(ctk.CTk):
            "Записать все настройки в transfer_config.json")
         self.b_plan = ab(btns, "План", lambda: self._run(['--plan']),
            "Показать что будет делать прогон (без изменений).")
+        # 04.11 (аудит): валидация конфига до прогона — кнопка рядом с «План»
+        self.b_check = ab(btns, "Конфиг: проверить", lambda: self._run(['--check']),
+           "Валидация конфига до прогона: пути, lni-раскладка, таблицы\n"
+           "донора, набор выбора, offset в границах карты. Ничего не меняет.\n"
+           "Целый прогон (Запуск/Полный цикл/Dry-run) проверяет это сам ДО этапов.")
         self.b_dry = ab(btns, "Dry-run всего", lambda: self._run(['--dry-run']),
            "Прогнать ВСЕ этапы без записи. Смотри журнал — что перенесётся.")
         # 19.09: пересчёт маппинга под текущую пару карт
@@ -2854,6 +2875,33 @@ class App(ctk.CTk):
             cfg['testspawn']['items'] = _old if not _old else True
         # 22.09: точка спавна — 'center' (0,0) или имя региона; конфиг↔UI вместе
         cfg['testspawn']['rect'] = self.e_tsrect.get().strip() or 'center'
+        # 04.11: сетка спавна (grid_*) — конфиг↔UI вместе. Поле = 4 числа
+        # (старт X, Y, шаг, в ряду); дефолтные/пустые позиции ключ не пишут
+        # (дефолт этапа), мусорная позиция молча пропускается (движок тоже
+        # tolerant: непрочитанное число = дефолт с предупреждением)
+        _gd = (-1500, 300, 150, 20)
+        _gk = ('grid_start_x', 'grid_start_y', 'grid_step', 'grid_per_row')
+        _gparsed = []
+        for t in self.e_tsgrid.get().split(','):
+            try:
+                _gparsed.append(float(t.strip()))
+            except ValueError:
+                _gparsed.append(None)
+        for i, k in enumerate(_gk):
+            _v = _gparsed[i] if i < len(_gparsed) else None
+            if _v is None or _v == _gd[i]:
+                cfg['testspawn'].pop(k, None)
+            else:
+                cfg['testspawn'][k] = int(_v) if k == 'grid_per_row' else _v
+        # 04.11: радиус круга предметов — пусто/дефолт 500 = ключ не пишется
+        try:
+            _rad = float(self.e_tsrad.get().strip())
+        except ValueError:
+            _rad = None
+        if _rad is None or _rad == 500.0:
+            cfg['testspawn'].pop('item_radius', None)
+        else:
+            cfg['testspawn']['item_radius'] = _rad
         cfg['import']['exclude_paths'] = [l.strip() for l in self.t_excl.get('1.0', 'end').splitlines() if l.strip()]
         # 20.09: перехват игровых моделей — конфиг↔UI вместе
         cfg['import']['allow_override'] = self.v_override.get()
@@ -3171,6 +3219,20 @@ class App(ctk.CTk):
         # 22.09: точка спавна — восстановление из конфига
         self.e_tsrect.delete(0, 'end')
         self.e_tsrect.insert(0, self.cfg.get('testspawn', {}).get('rect', 'center'))
+        # 04.11: сетка спавна — всегда 4 позиции (нет ключа = дефолт этапа),
+        # чтобы позиция не съезжала при частично заданных ключах
+        _tsd = self.cfg.get('testspawn', {})
+        _gd = ('-1500', '300', '150', '20')
+        _gk = ('grid_start_x', 'grid_start_y', 'grid_step', 'grid_per_row')
+        _gvals = []
+        for i, k in enumerate(_gk):
+            v = _tsd.get(k, _gd[i])
+            _gvals.append(('%g' % v) if isinstance(v, (int, float)) else str(v))
+        self.e_tsgrid.delete(0, 'end')
+        self.e_tsgrid.insert(0, ', '.join(_gvals))
+        self.e_tsrad.delete(0, 'end')
+        _rad = _tsd.get('item_radius')
+        self.e_tsrad.insert(0, ('%g' % _rad) if isinstance(_rad, (int, float)) else '')
         self.v_aexp.set(self.cfg.get('code_cut', {}).get('auto_expand', False))
         # 25.10 (T8): точки входа вырезки — восстановление из конфига
         self.e_cut.delete(0, 'end')
