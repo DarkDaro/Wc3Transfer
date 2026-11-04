@@ -90,7 +90,7 @@
   }
  },
  "testspawn": {
-  "enabled": true,
+  "enabled": false,
   "heroes": [],
   "items": true,
   "rect": "0,0"
@@ -108,6 +108,7 @@
   "items": "только предметы",
   "custom": "как в этом конфиге"
  },
+ "_testspawn_comment": "04.11: enabled=false — FW-прогон «только ассеты», тест-спавн не нужен; stage_enabled.testspawn=false. Расхождение (enabled=true при выключенном этапе) GUI выравнивал в сторону включения — теперь секция и этап согласованы.",
  "safety": {
   "backup_dir": "transfer_backup",
   "state_file": "transfer_state.json",

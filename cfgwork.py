@@ -9,6 +9,7 @@
 # Справочные данные утилиты (std_ids.json, tables_upd_key.json, template/)
 # живут в каталоге скриптов и к конфигам не относятся.
 import os
+import re
 import shutil
 
 # Исторические имена рабочих файлов у конфига. Переносятся в work-каталог
@@ -28,6 +29,19 @@ _seen = set()
 
 def stem(cfgp):
     return os.path.splitext(os.path.basename(os.path.abspath(cfgp)))[0]
+
+
+def default_deploy(cfg):
+    """04.11 (универсальность): имя записи приёмника по умолчанию
+    (code.deploy_to), когда поле пусто. Раньше fallback был 'UFS' —
+    рудимент первого проекта: на любой другой парте файлы молча уходили
+    в папку trigger/UFS, а глобалы получали префикс UFS_. Теперь имя
+    выводится из папки-донора ('C:/AgentLetta/LG_v_0.9112dev' ->
+    'LG_V_09112DEV'): осмысленно и уникально для любой пары карт.
+    Не-латиница/прочий мусор вычищается; совсем пусто -> 'IMPORT'."""
+    name = os.path.basename(os.path.normpath(str((cfg or {}).get('source') or '')))
+    name = re.sub(r'[^A-Za-z0-9_]+', '', name).strip('_').upper()[:24]
+    return name or 'IMPORT'
 
 
 def cfg_dir(cfgp):

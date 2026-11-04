@@ -12,6 +12,7 @@
 
 import io, os, sys, json, re
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import cfgwork  # 04.11: default_deploy — имя записи от имени донора
 import deploy_manifest
 
 def parse_globals_block(text):
@@ -106,7 +107,7 @@ def main():
     src = cfg['source']
     tgt = cfg['target']
     gopt = cfg.get('globals', {})
-    deploy_to = cfg['code'].get('deploy_to', 'UFS')
+    deploy_to = cfg['code'].get('deploy_to') or cfgwork.default_deploy(cfg)
     report = gopt.get('report_conflicts', True)
 
     wjs = os.path.join(src, 'map', 'war3map.j')
@@ -231,7 +232,7 @@ def main():
         # Раньше донорский GUI-триггер работал с чужим типом/размером:
         # AModInteger integer array(20) против приёмника integervar
         # array(1).
-        vl_prefix = (cfg.get('code', {}).get('deploy_to') or 'UFS').strip() + '_'
+        vl_prefix = (cfg.get('code', {}).get('deploy_to') or cfgwork.default_deploy(cfg)).strip() + '_'
         vl_conf = []
         for n, (t, a) in vl_src.items():
             if n in vl_dst:

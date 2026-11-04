@@ -711,10 +711,12 @@ def main():
     # deploy_to/entry_name нужны purge ДО записи — определяю здесь.
     deploy_to = (cfg['code'].get('deploy_to') or '').strip()
     # 25.10: пустое поле deploy_to в GUI больше не оставляет скрытое старое
-    # имя. Для CLI пустая строка означает значение по умолчанию UFS.
+    # имя. 04.11: пустая строка = имя от папки-донора (см. cfgwork.default_deploy).
     if not deploy_to:
-        deploy_to = 'UFS'
-        print('deploy_to пуст: использую значение по умолчанию UFS')
+        # 04.11 (универсальность): было 'UFS' — рудимент первого проекта;
+        # имя по умолчанию выводится из папки-донора
+        deploy_to = cfgwork.default_deploy(cfg)
+        print('deploy_to пуст: использую имя по умолчанию от донора: %s' % deploy_to)
     cat_p0 = os.path.join(tgt, 'trigger', 'catalog.lml')
     entry_name = deploy_to
     if os.path.exists(cat_p0):

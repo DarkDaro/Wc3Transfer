@@ -84,6 +84,54 @@ def _atomic_write_json(path, data):
                 pass
     return path
 
+# 04.11: последний выбранный конфиг — файл-указатель рядом с GUI.
+# Раньше _cfg_file ставился только при переключении в селекторе: после
+# перезапуска GUI всегда работал с transfer_config.json, и после работы
+# с другим конфигом (ufs/fw) первый же прогон уходил по ЧУЖИМ настройкам.
+_LAST_CFG_FILE = os.path.join(HERE, 'last_config.txt')
+
+
+def _is_transfer_cfg_file(p):
+    """Конфиг переноса = json с ключами source и target (тот же критерий,
+    что у селектора; отдельная функция — вызывается до создания App)."""
+    try:
+        d = json.load(io.open(p, 'rb'))
+        return isinstance(d, dict) and 'source' in d and 'target' in d
+    except Exception:
+        return False
+
+
+def _restore_last_cfg():
+    """Путь последнего выбранного конфига (last_config.txt) или None.
+    Смоуки подменяют модульный CFG на tmp-файл ДО создания App — в этом
+    случае восстановление отключено: явная подмена теста важнее памяти
+    о выборе пользователя."""
+    try:
+        if os.path.abspath(CFG) != os.path.abspath(
+                os.path.join(HERE, 'transfer_config.json')):
+            return None
+        if not os.path.exists(_LAST_CFG_FILE):
+            return None
+        name = io.open(_LAST_CFG_FILE, encoding='utf-8').read().strip()
+        if not name or name != os.path.basename(name):
+            return None
+        p = os.path.join(HERE, name)
+        if os.path.isfile(p) and _is_transfer_cfg_file(p):
+            return p
+    except Exception:
+        pass
+    return None
+
+
+def _save_last_cfg(path):
+    """Запомнить конфиг (имя файла); сбой молчалив — это удобство, а не
+    данные."""
+    try:
+        io.open(_LAST_CFG_FILE, 'w', encoding='utf-8').write(
+            os.path.basename(path))
+    except Exception:
+        pass
+
 # 20.10: самодостаточность — свежий клон без конфига работает: GUI
 # создаёт каркас по умолчанию (пути карт пусты, добор пребылд-таблиц
 # нужно указать вручную — подсказка через планировку полей).
@@ -435,6 +483,12 @@ class App(ctk.CTk):
         # сбрасывает only_dirs после прогона — обычный прогон не урезается
         self._clear_only_dirs = False
         self._proc = None
+
+        # 04.11: восстановить последний выбранный конфиг ДО _build() —
+        # селектор покажет его, а _load_cfg прочитает именно его.
+        _lc = _restore_last_cfg()
+        if _lc:
+            self._cfg_file = _lc
 
         self._build()
         self._load_cfg()
@@ -1066,16 +1120,32 @@ class App(ctk.CTk):
         # (свои оффсеты/этапы): прогон уходил с чужими настройками.
         # Теперь конфиг выбирается здесь; поля, прогоны, логи и
         # манифест идут по выбранному файлу.
+        # 04.11 (универсальность): фильтр «'config' в имени файла» убран —
+        # имя любое (fw.json, my1.json); решает содержимое (source+target).
         _cfgs = [f for f in sorted(os.listdir(HERE))
-                 if 'config' in f and f.endswith('.json')
+                 if f.endswith('.json')
                  and self._is_transfer_cfg(os.path.join(HERE, f))]
-        self.v_cfgfile = ctk.StringVar(value=os.path.basename(getattr(self, '_cfg_file', CFG)))
+        self.v_cfgfile = ctk.StringVar(value=os.path.basename(self._cfg_path()))
         rowc = ctk.CTkFrame(ci, fg_color="transparent")
         rowc.pack(fill="x", pady=3)
         ctk.CTkLabel(rowc, text="Конфиг переноса:", width=150, anchor="w",
                      font=FONT_SMALL).pack(side="left")
-        ctk.CTkOptionMenu(rowc, values=_cfgs, variable=self.v_cfgfile,
-                          width=280, command=self._switch_cfg).pack(side="left", padx=6)
+        # 04.11: ссылка на меню хранится — список обновляется после
+        # создания нового конфига (_refresh_cfg_list)
+        self.om_cfg = ctk.CTkOptionMenu(rowc, values=_cfgs, variable=self.v_cfgfile,
+                                        width=280, command=self._switch_cfg)
+        self.om_cfg.pack(side="left", padx=6)
+        Tooltip(self.om_cfg, "Какой JSON-конфиг правят поля и прогоны.\n"
+                             "Смена конфига перечитывает поля: несохранённые\n"
+                             "правки пропадают, как открытие другого документа.\n"
+                             "Выбор запоминается между запусками GUI.")
+        self.b_newcfg = ctk.CTkButton(rowc, text="＋ Конфиг", width=90, height=26,
+                                      font=FONT_SMALL, command=self._new_cfg)
+        self.b_newcfg.pack(side="left")
+        Tooltip(self.b_newcfg, "Создать НОВЫЙ конфиг — копию текущего,\n"
+                               "под новым именем (история путей и last_dir\n"
+                               "в копию не переносятся). Удобно для варианта\n"
+                               "«только начинка» (как fw_config.json).")
         self.e_src = self._path_row(ci, "Источник (донор):",
             "Папка карты-донора в lni-формате (распакованная w3x2lni).\nНапример: G:\\w3x2lni\\UFS10", key='src')
         self.e_tgt = self._path_row(ci, "Приёмник:",
@@ -2835,8 +2905,8 @@ class App(ctk.CTk):
             if not getattr(self, '_deploy_warned', False):
                 self._deploy_warned = True
                 self._log('code.deploy_to пуст: имя записи каталога не задано — '
-                          'будет использовано значение по умолчанию UFS; '
-                          'заполни «Запись приёмника (deploy_to)» перед прогоном',
+                          'на прогонах возьмётся имя папки-донора (например LG); '
+                          'лучше заполни «Запись приёмника (deploy_to)» заранее',
                           'warn')
         else:
             self._deploy_warned = False
@@ -2999,6 +3069,9 @@ class App(ctk.CTk):
             self.cfg = json.loads(json.dumps(DEFAULT_CFG))    # глубокая копия
             _atomic_write_json(self._cfg_path(), self.cfg)
             self._log('создан конфиг по умолчанию: ' + self._cfg_path(), 'ok')
+            # 04.11: селектор строился ДО создания файла — обновить список,
+            # иначе на свежем клоне меню пустое до перезапуска
+            self._refresh_cfg_list()
         try:
             self.cfg = json.load(io.open(self._cfg_path(), 'rb'))
         except Exception as e:
@@ -3290,9 +3363,86 @@ class App(ctk.CTk):
             return
         self._cfg_file = p
         self._cfg_broken = False
+        # 04.11: выбор запоминается — после перезапуска GUI работает
+        # с тем же конфигом (раньше молча откатывался на transfer_config)
+        _save_last_cfg(p)
         self._load_cfg()
         self._log('конфиг переключён: %s (поля перечитаны)' % name, 'ok')
         self._toast('Конфиг: %s' % name, 'info')
+
+    def _refresh_cfg_list(self):
+        """04.11: перечитать список конфигов в селекторе (после создания
+        нового файла; критерий прежний — json с source и target)."""
+        try:
+            vals = [f for f in sorted(os.listdir(HERE))
+                    if f.endswith('.json')
+                    and self._is_transfer_cfg(os.path.join(HERE, f))]
+            self.om_cfg.configure(values=vals)
+        except Exception:
+            pass
+
+    def _new_cfg(self):
+        """04.11: новый конфиг из GUI — копия текущего под новым именем.
+        Раньше конфиги плодили копированием файла руками (fw_config.json
+        так и появился); селектор умел только переключаться."""
+        name = ''
+        try:
+            dlg = ctk.CTkInputDialog(
+                text='Имя нового конфига (латиницей, можно с .json):\n'
+                     'создаётся КОПИЯ текущего конфига со всеми настройками.',
+                title='Новый конфиг')
+            name = (dlg.get_input() or '').strip()
+        except Exception:
+            try:
+                from tkinter import simpledialog
+                name = (simpledialog.askstring(
+                    'Новый конфиг',
+                    'Имя нового конфига (латиницей):') or '').strip()
+            except Exception as e:
+                self._log('новый конфиг: диалог недоступен (%s)' % e, 'err')
+                return
+        base = re.sub(r'\.json$', '', name, flags=re.I)
+        base = re.sub(r'[^A-Za-z0-9_-]+', '', base).strip('_-')
+        if not base:
+            self._log('новый конфиг: имя пусто или не латиница — файл не создан', 'warn')
+            return
+        self._create_cfg_copy(base)
+
+    def _create_cfg_copy(self, base):
+        """04.11: записать копию текущего конфига как <base>.json, обновить
+        селектор и переключиться на копию. Отдельный метод — без диалога,
+        им пользуются и смоуки. Машинный след (история путей, last_dir)
+        в копию не тащится; поле «Название переноса» = имя нового файла."""
+        fname = base + '.json'
+        fp = os.path.join(HERE, fname)
+        if os.path.exists(fp):
+            self._log('новый конфиг: %s уже существует — выбери другое имя' % fname, 'err')
+            self._toast('Конфиг %s уже есть' % fname, 'err')
+            return False
+        self._collect_cfg()
+        try:
+            cfg2 = json.loads(json.dumps(self.cfg, ensure_ascii=False))
+        except Exception as e:
+            self._log('новый конфиг: настройки не сериализуются: %s' % e, 'err')
+            return False
+        cfg2.get('gui', {}).pop('path_history', None)
+        cfg2.get('cleanup', {}).pop('last_dir', None)
+        cfg2['name'] = base
+        try:
+            _atomic_write_json(fp, cfg2)
+        except Exception as e:
+            self._log('не удалось создать %s: %s' % (fname, e), 'err')
+            self._toast('Конфиг не создан: %s' % e, 'err')
+            return False
+        self._refresh_cfg_list()
+        self._cfg_file = fp
+        self._cfg_broken = False
+        _save_last_cfg(fp)
+        self.v_cfgfile.set(fname)
+        self._load_cfg()
+        self._log('создан конфиг «%s» — копия текущего, поля перечитаны' % fname, 'ok')
+        self._toast('Конфиг создан: %s' % fname, 'info')
+        return True
 
     def _only_dirs_ui_clear(self):
         """25.10 (T5): сброс поля ограничения — только из главного потока."""

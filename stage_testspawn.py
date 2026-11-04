@@ -122,7 +122,7 @@ def main():
     lines.append('endfunction')
 
     body = chr(10).join(lines) + chr(10)
-    deploy_to = cfg['code'].get('deploy_to', 'UFS')
+    deploy_to = cfg['code'].get('deploy_to') or cfgwork.default_deploy(cfg)
     out = os.path.join(tgt, 'trigger', deploy_to, '90-TestSpawn.j')
     if dry:
         print('(dry-run) TestSpawn: %d героев, %d предметов -> %s' % (len(hmap), len(items), out))

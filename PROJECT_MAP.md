@@ -59,9 +59,10 @@
 
 | Файл | За что отвечает |
 | --- | --- |
-| `transfer_run.py` | Оркестратор: порядок этапов, дока/пропуски по state, лимит времени на этап, rollback/reset/plan |
-| `transfer_gui_ctk.py` | GUI (CustomTkinter): конфиги, галочки этапов, пресеты настроек, запуск пайплайна, просмотр логов, окна диагностики (код/иконки/w3r/CJass) |
+| `transfer_run.py` | Оркестратор: порядок этапов, дока/пропуски по state (одиночный `--stage X` выполняется ВСЕГДА — 04.11), лимит времени на этап, rollback/reset/plan |
+| `transfer_gui_ctk.py` | GUI (CustomTkinter): конфиги, галочки этапов, пресеты настроек, запуск пайплайна, просмотр логов, окна диагностики (код/иконки/w3r/CJass); 04.11 — селектор без фильтра «config» в имени, память выбора (last_config.txt), кнопка «＋ Конфиг» (копия текущего) |
 | `transfer_set.py` | Загрузчик набора выборочного переноса (include/exclude objects/triggers), соединяет конфиг и `_set.json` |
+| `cfgwork.py` | 03.11: изоляция рабочих файлов по конфигу (`<имя>_work/`); 04.11: `default_deploy(cfg)` — универсальный fallback `code.deploy_to` от имени папки-донора (был хардкод «UFS») |
 
 ## Этапы (stage_*.py), порядок: registry → deps → import → mapping → tables → code → code_cut → globals → geometry → testspawn → verify
 

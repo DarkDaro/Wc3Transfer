@@ -757,7 +757,13 @@ def main():
             if args.dry_run and s == 'verify':
                 log(cfg, 'ЭТАП verify: пропущен (dry-run — приёмник не менялся)')
                 continue
-            if s in st.get('completed', []) and not args.dry_run:
+            # 04.11 (универсальность): одиночный --stage выполняется ВСЕГДА:
+            # явный запрос этапа не должен молча пропускаться как «уже
+            # пройден» — после завершённого --all кнопка GUI «Запись!»
+            # отрабатывала в холостую (в журнале только «докатка пропускает»,
+            # приёмник не менялся). Пропуск — семантика докатки полного
+            # прогона (--all/--loop); этапы идемпотентны, повтор безопасен.
+            if args.stage is None and s in st.get('completed', []) and not args.dry_run:
                 log(cfg, 'этап %s уже пройден (докатка пропускает)' % s)
                 continue
             files = target_files(cfg, s)

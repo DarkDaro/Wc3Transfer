@@ -267,7 +267,7 @@ def main():
     # Проверяю только папки-записи FW (only_dirs или все
     # подпапки источника из манифеста), а не родные файлы
     # приёмника — у тех свой мусор, не наша зона.
-    deploy_to = cfg['code'].get('deploy_to', 'UFS')
+    deploy_to = cfg['code'].get('deploy_to') or cfgwork.default_deploy(cfg)
     trig_t = os.path.join(tgt, 'trigger')
     only = [d.strip() for d in cfg['code'].get('only_dirs', []) if d.strip()]
     if only:
