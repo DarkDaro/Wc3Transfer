@@ -18,7 +18,10 @@
 #      «Открыть отчёт» активна;
 #   7) E2E снапшота: «Снапшот приёмника» -> правка файла -> «Изменения со
 #      снапшота» = ЕСТЬ изменения -> откат правки = изменений нет;
-#   8) round-trip галочки фильтра: включил -> сохранил -> новый App ->
+#   8) окно «Неисп. модели...»: скан (imp-only НЕ кандидат), каскадный
+#      скан (imp-only кандидат с пометкой «ТОЛЬКО в imp»), кнопки
+#      «Откатить очистку...»/«Лог» на месте;
+#   9) round-trip галочки фильтра: включил -> сохранил -> новый App ->
 #      галочка восстановлена (заодно второй прогон сборки App).
 # Грабли учтены (см. docs/): CFG/HERE/_LAST_CFG_FILE подменяются ДО
 # создания App; ui.mode='transfer' (иначе after(300) уведёт вкладку);
@@ -302,7 +305,88 @@ try:
     else:
         check(False, '«Изменения со снапшота» (2) не вернулась')
 
-    # 8) round-trip галочки фильтра + вторая сборка App
+    # 8) окно «Неисп. модели...»: скан + каскадный поиск
+    print('=== смок GUI (репо): окно неиспользуемых моделей ===')
+    udir = os.path.join(TMP, 'umap')
+    os.makedirs(os.path.join(udir, 'table'), exist_ok=True)
+    os.makedirs(os.path.join(udir, 'resource', 'war3mapimported'),
+                exist_ok=True)
+    io.open(os.path.join(udir, 'table', 'unit.ini'), 'wb').write(
+        b'[H000]\nfile = "UsedHero.mdl"\n')
+    io.open(os.path.join(udir, 'table', 'imp.ini'), 'wb').write(
+        b'[import]\n1 = "war3mapimported\\imp_only.blp"\n')
+    io.open(os.path.join(udir, 'resource', 'UsedHero.mdl'), 'wb').write(
+        b'Image "Textures\\herotex.blp"\n')
+    for rel in ('resource/herotex.blp', 'resource/Orphan.mdl',
+                'resource/war3mapimported/imp_only.blp'):
+        io.open(os.path.join(udir, *rel.split('/')), 'wb').write(b'x')
+    win_u = app._umodels_window()
+    pump(app, 3)
+    check(win_u is not None, 'окно «Неисп. модели» открылось')
+    ents, ubtns, uchks = [], {}, []
+    ulbls = []
+
+    def walk_u(w):
+        for ch in w.winfo_children():
+            if isinstance(ch, ctk.CTkEntry):
+                ents.append(ch)
+            elif isinstance(ch, ctk.CTkButton):
+                ubtns.setdefault(str(ch.cget('text')), ch)
+            elif isinstance(ch, ctk.CTkCheckBox):
+                uchks.append(ch)
+            elif isinstance(ch, ctk.CTkLabel):
+                ulbls.append(ch)
+            walk_u(ch)
+    walk_u(win_u)
+    check('Скан' in ubtns and 'Откатить очистку...' in ubtns
+          and 'Лог' in ubtns, 'кнопки окна чистки на месте')
+    ents[0].delete(0, 'end'); ents[0].insert(0, udir)
+
+    def u_collect():
+        rows = []
+
+        def _w(w):
+            for ch in w.winfo_children():
+                if isinstance(ch, ctk.CTkCheckBox):
+                    rows.append(ch.cget('text'))
+                elif isinstance(ch, ctk.CTkLabel):
+                    rows.append(ch.cget('text'))
+                _w(ch)
+        _w(win_u)
+        return '\n'.join(rows)
+
+    def u_wait(timeout=20):
+        dl = time.time() + timeout
+        while time.time() < dl:
+            pump(app, 1)
+            if str(ubtns['Скан'].cget('state')) != 'disabled':
+                return True
+            time.sleep(0.1)
+        return False
+
+    ubtns['Скан'].cget('command')()
+    check(u_wait(), 'скан окна чистки завершился')
+    j1 = u_collect()
+    check('Orphan.mdl' in j1, 'обычный скан: Orphan.mdl в списке')
+    check('imp_only.blp' not in j1,
+          'обычный скан: imp-only файл НЕ кандидат')
+    casc = [c for c in uchks if 'Каскадный' in c.cget('text')]
+    check(len(casc) == 1, 'галочка каскада в окне чистки')
+    if casc:
+        casc[0].cget('variable').set(True)
+        ubtns['Скан'].cget('command')()
+        check(u_wait(), 'каскадный скан завершился')
+        j2 = u_collect()
+        check('imp_only.blp' in j2 and 'ТОЛЬКО в imp' in j2,
+              'каскад: imp-only кандидат с пометкой «ТОЛЬКО в imp»')
+        check('Orphan.mdl' in j2, 'каскад: Orphan.mdl в списке')
+    try:
+        win_u.destroy()
+    except Exception:
+        pass
+    pump(app, 2)
+
+    # 9) round-trip галочки фильтра + вторая сборка App
     print('=== смок GUI (репо): round-trip фильтра ===')
     app.v_vc_native.set(True)
     app._save_cfg()
