@@ -2138,13 +2138,14 @@ class App(ctk.CTk):
                             self.b_loop, self.b_status, self.b_rollback,
                             self.b_reset, self.b_triggers, self.b_tspawn,
                             self.b_geom, self.b_geom_dry, self.b_testmap]
-        self._svc_btns = [self.b_verify, self.b_cleanup, self.b_repair,
+        self._svc_btns = [self.b_verify, self.b_mapdiag, self.b_cleanup,
+                          self.b_repair,
                           self.b_trigclean, self.b_gdedup, self.b_umodels,
                           self.b_codechk, self.b_cjasschk, self.b_buildchk,
-                          self.b_iconchk,
+                          self.b_iconchk, self.b_w3rchk,
                           self.b_rawconv, self.b_deob, self.b_import_trig,
                           self.b_split_mono, self.b_manifest,
-                          self.b_openfolder, self.b_w3rchk]
+                          self.b_openfolder]
 
         # --- статусбар ---
         # 22.10 (UI): перенесён выше вкладок (до них по порядку паковки).
@@ -3601,6 +3602,10 @@ class App(ctk.CTk):
             return
         self._cfg_file = p
         self._cfg_broken = False
+        # 05.11 (аудит): селектор синхронизируется и при ПРОГРАММНОЙ смене
+        # (раньше — только при выборе мышью из меню; _create_cfg_copy
+        # синхронизировал, а _switch_cfg нет — рассинхрон)
+        self.v_cfgfile.set(name)
         # 04.11: выбор запоминается — после перезапуска GUI работает
         # с тем же конфигом (раньше молча откатывался на transfer_config)
         _save_last_cfg(p)
