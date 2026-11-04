@@ -186,6 +186,8 @@ try:
     # в режиме Обслуживание подсвечивается рамкой вместе со всеми
     check(app.b_mapdiag in app._svc_btns,
           '«Диагностика карты...» входит в _svc_btns')
+    check(getattr(app, 'b_dupchk', None) in app._svc_btns,
+          '«Дубли: проверить...» входит в _svc_btns (05.11)')
     check(hasattr(app, 'b_cfgrefresh') and callable(app.b_cfgrefresh.cget('command')),
           'кнопка «Обновить» списка конфигов на месте')
 
@@ -198,6 +200,7 @@ try:
                        ('b_snap', 'кнопка «Снапшот приёмника»'),
                        ('b_snapdiff', 'кнопка «Изменения со снапшота»'),
                        ('b_mapdiag', 'кнопка «Диагностика карты...»'),
+                       ('b_dupchk', 'кнопка «Дубли: проверить...» (05.11)'),
                        ('v_vc_native', 'галочка фильтра родных'),
                        ('b_natwarn', 'кнопка «Родные: запомнить»')):
         check(hasattr(app, attr), 'виджет 04.11: %s (%s)' % (name, attr))
@@ -213,7 +216,7 @@ try:
     base_wins = [w for w in ws if isinstance(w, ctk.CTkToplevel)]
     opened = []
     for b in (app.b_codechk, app.b_cjasschk, app.b_iconchk, app.b_w3rchk,
-              app.b_mapdiag):
+              app.b_dupchk, app.b_mapdiag):
         try:
             b.cget('command')()
             opened.append(((b.cget('text') or '')[:30], True))
@@ -257,6 +260,19 @@ try:
         check(True, '_cmd_map_diag: пустая карта -> ValueError (как задумано)')
     except Exception as e:
         check(False, '_cmd_map_diag: не тот тип ошибки: %r' % e)
+    try:
+        cmd = app._cmd_dup_check(['C:/M1'])
+        check(cmd[2].endswith('tool_dup_check.py') and cmd[3] == 'C:/M1',
+              '_cmd_dup_check: CLI собран: %s' % cmd[2:])
+    except Exception as e:
+        check(False, '_cmd_dup_check упал: %r' % e)
+    try:
+        app._cmd_dup_check([''])
+        check(False, '_cmd_dup_check: пустая карта должна давать ValueError')
+    except ValueError:
+        check(True, '_cmd_dup_check: пустая карта -> ValueError (как задумано)')
+    except Exception as e:
+        check(False, '_cmd_dup_check: не тот тип ошибки: %r' % e)
 
     # 6) E2E «Сравнить»
     print('=== смок GUI (репо): «Сравнить» ===')
