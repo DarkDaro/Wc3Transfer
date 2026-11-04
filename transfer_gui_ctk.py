@@ -1983,6 +1983,26 @@ class App(ctk.CTk):
            "Отчёт о переносе в mdlog/transfer/ (что перенесено, конфликты ID).")
         self.b_verify = ab_svc('Проверка и чистка', "Верификация", self._verify_only,
            "Только проверка приёмника БЕЗ переноса: битые ссылки,\nдубли секций, циклы _parent, imp.ini, баланс скобок .j.\nБезопасно — ничего не пишет в карту.", color='ok')
+        # 04.11 (идея 1): диагностика карты одним прогоном — четыре
+        # кнопки проверки + верификация собирались вручную; теперь
+        # один отчёт со сводкой
+        self.b_mapdiag = ab_svc('Проверка и чистка', "Диагностика карты...",
+           lambda: self._diag_window(
+               'mapdiag', 'Диагностика карты (все проверки одним прогоном)',
+               [('Карта (lni):', lambda: self.e_tgt.get().strip(), 'dir',
+                 'Приёмник (или любая lni-карта): проверяются CJass-маркеры,\nJASS-код, иконки/ассеты, области w3r.'),
+                ('Донор (необязательно):', lambda: self.e_src.get().strip(), 'dir',
+                 'Для сверок кода и «есть в доноре» у иконок.'),
+                ('Конфиг (для верификации):', lambda: self._cfg_path(), 'file',
+                 'Если указан — в конце прогоняется stage_verify (без маппинга)\nна приёмнике ИЗ КОНФИГА. Пусто — верификация пропускается.'),
+                ('Prebuilt (--std):', lambda: (self.cfg.get('mapping') or {}).get('prebuilt_dir', ''), 'dir',
+                 'prebuilt/Custom из w3x2lni — эталон стандартных иконок игры.')],
+               lambda v: self._cmd_map_diag(v)),
+           "Все проверки карты одним прогоном, сводка сверху: CJass-диалект\n"
+           "(первым: диалект объясняет фиктивный каскад чекера), код (JASS),\n"
+           "иконки/ассеты, области (w3r), верификация приёмника (если указан\n"
+           "конфиг). Ничего не изменяет. Отдельные кнопки остаются для\n"
+           "точечных перезапусков.")
         self.b_cleanup = ab_svc('Проверка и чистка', "Чистка объектов...", self._cleanup_window,
            "Чистка карты: неиспользуемые объекты, битые равкоды,\nнеудаляемые способности (по суффиксу/равкоду).\n19.09: расстановка карты (war3map.doo/Units.doo) читается —\nюниты/декорации на карте не удаляются.\nСкан -> список -> подтверждение -> удаление. Никаких молчаливых удалений.")
         self.b_repair = ab_svc('Проверка и чистка', "Починить таблицы", self._repair_main,
@@ -3980,6 +4000,20 @@ class App(ctk.CTk):
         if not p:
             raise ValueError('Укажи файл war3map.w3r (lni: map/war3map.w3r).')
         return [sys.executable, '-u', os.path.join(HERE, 'tool_w3r_check.py'), p]
+
+    def _cmd_map_diag(self, vals):
+        # 04.11: сборщик команды для «Диагностика карты...» (tool_map_diag)
+        tgt = vals[0] if len(vals) > 0 else ''
+        if not tgt:
+            raise ValueError('Укажи карту (lni-папку).')
+        cmd = [sys.executable, '-u', os.path.join(HERE, 'tool_map_diag.py'), tgt]
+        if len(vals) > 1 and vals[1]:
+            cmd += ['--donor', vals[1]]
+        if len(vals) > 2 and vals[2]:
+            cmd += ['--config', vals[2]]
+        if len(vals) > 3 and vals[3]:
+            cmd += ['--std', vals[3]]
+        return cmd
 
     # ---------- 04.11: вкладка «Сравнение» (дифф данных двух карт) ----------
     def _cmp_run(self):
