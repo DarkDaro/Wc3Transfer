@@ -14,7 +14,11 @@
      tool_cjass_check. ПЕРВАЯ ошибка файла = вероятная причина падения
      парсера редактора; следующие по файлу — каскад.
   2. Дубли функций и глобалов между файлами («уже существует» /
-     «multiply defined» — молчаливый падёж компилятора).
+     «multiply defined» — молчаливый падёж компилятора). Области vJass
+     учтены: члены library/scope изолированы (по умолчанию private,
+     jasshelper переименовывает) — одинаковые имена в РАЗНЫХ
+     библиотеках НЕ дубль, внутри одной и вне библиотек — дубль;
+     модификаторы private/public/constant перед function срезаются.
   3. Сверка trigger/catalog.lml с файлами: у каждой записи каталога
      должен быть .j-файл на диске и функция InitTrig_<имя> где-то в
      коде (Comment-заглушки без .j пропускаются). Сорванный импорт
@@ -24,6 +28,7 @@
     python tool_trigger_check.py <карта lni>            # папка с trigger/
     python tool_trigger_check.py <папка trigger>        # или сама trigger/
     python tool_trigger_check.py <карта> --report R.txt # + копия отчёта
+    python tool_trigger_check.py --selftest             # E2E-самотест
 
 Батник (Windows): check_triggers.bat [путь] — дефолт
 C:\\AgentLetta\\LOWWWWNEWEX, отчёт рядом с картой.
@@ -69,8 +74,10 @@ def cap(items, n=12):
     return items[:n], ' ...и ещё %d' % (len(items) - n)
 
 
-def check_catalog(root, trig_dir, func_names, out):
+def check_catalog(root, trig_dir, bare_names, out):
     """Сверка catalog.lml: запись -> .j-файл на диске + InitTrig_<имя>.
+    bare_names — ВСЕ имена функций без префиксов областей (private
+    function InitTrig_X внутри library тоже считается).
     Возвращает число ошибок (пишет подробности в out)."""
     if trig_dir is None:
         return 0
@@ -79,7 +86,6 @@ def check_catalog(root, trig_dir, func_names, out):
         out.append('catalog.lml: нет (сверка каталога пропущена)')
         return 0
     try:
-        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         import stage_triggers as st
         _lines, _cats, trigs = st.parse_catalog(
             os.path.dirname(trig_dir)
@@ -116,7 +122,7 @@ def check_catalog(root, trig_dir, func_names, out):
                 n_no_file += 1
         # InitTrig_<имя>: только для валидных имён (функция зовётся
         # InitTrig_<значение записи>, см. 20.09 fix №10 stage_import_trig)
-        if IDENT.match(disp) and ('InitTrig_' + disp) not in func_names:
+        if IDENT.match(disp) and ('InitTrig_' + disp) not in bare_names:
             n_no_init += 1
             out.append('  %s/%s: InitTrig_%s НЕ найдена ни в одном .j'
                        ' (запись каталога без кода — редактор не соберёт)'
@@ -191,31 +197,65 @@ def run(root, report_path=None):
                    ' library/struct/method, textmacro)')
 
     # --- 2. дубли функций/глобалов между файлами
+    # 04.11 (ревизия): vJass-члены library/scope по умолчанию private,
+    # jasshelper их переименовывает — одинаковые имена в РАЗНЫХ
+    # библиотеках НЕ конфликт. Ключ = '<Библиотека>.имя' внутри
+    # library/scope, снаружи — голое имя (дубли ловятся как раньше).
+    # private/public перед function срезается (_strip_mods), иначе
+    # 'private function InitTrig_X' невидима и даёт ложное «НЕ найдена».
     fd, gd = {}, {}
+    bare = set()      # все имена функций (для сверки InitTrig_<имя>)
+    lib_stack = []    # открытые library/scope ('\x00zinc' — зона Zinc)
     for rel, p in files:
         text, _bom, _bad = tjc._read(p)
         in_g = False
         for n, raw in enumerate(text.split('\n'), 1):
+            # зона Zinc: синтаксис НЕ JASS — имена не собираем
+            if lib_stack and lib_stack[-1] == '\x00zinc':
+                if tjc.ZINC_CLOSE.match(raw):
+                    lib_stack.pop()
+                continue
+            if tjc.ZINC_OPEN.match(raw):
+                lib_stack.append('\x00zinc')
+                continue
             code, _ = tjc._code_part(raw)
             st = code.strip()
             if not st:
                 continue
-            m = FUNC_DEF.match(st)
-            if m:
-                fd.setdefault(m.group(1), []).append((rel, n))
-                continue
-            if CSIG_DEF.match(st):
-                fd.setdefault(CSIG_DEF.match(st).group(1), []).append((rel, n))
-                continue
             w0 = st.split(None, 1)[0]
+            if w0 in ('library', 'scope'):
+                parts = st.split(None, 2)
+                if len(parts) > 1 and IDENT.match(parts[1]):
+                    lib_stack.append(parts[1])
+                in_g = False
+                continue
+            if w0 in ('endlibrary', 'endscope'):
+                if lib_stack and lib_stack[-1] != '\x00zinc':
+                    lib_stack.pop()
+                in_g = False
+                continue
             if w0 == 'globals':
                 in_g = True
-            elif w0 == 'endglobals':
+                continue
+            if w0 == 'endglobals':
                 in_g = False
-            elif in_g:
-                g = GLOB_DEF.match(st)
+                continue
+            scope = ('%s.' % lib_stack[-1]) if lib_stack else ''
+            st2 = tjc._strip_mods(st)
+            m = FUNC_DEF.match(st) or FUNC_DEF.match(st2)
+            if m:
+                bare.add(m.group(1))
+                fd.setdefault(scope + m.group(1), []).append((rel, n))
+                continue
+            mcs = CSIG_DEF.match(st)
+            if mcs:
+                bare.add(mcs.group(1))
+                fd.setdefault(scope + mcs.group(1), []).append((rel, n))
+                continue
+            if in_g:
+                g = GLOB_DEF.match(st) or GLOB_DEF.match(st2)
                 if g:
-                    gd.setdefault(g.group(2), []).append((rel, n))
+                    gd.setdefault(scope + g.group(2), []).append((rel, n))
     dups = {k: v for k, v in fd.items() if len(v) > 1}
     gdups = {k: v for k, v in gd.items() if len(v) > 1}
     if dups:
@@ -246,7 +286,7 @@ def run(root, report_path=None):
         out.append('дубли глобалов: нет')
 
     # --- 3. catalog.lml <-> файлы <-> InitTrig_<имя>
-    errs += check_catalog(root, trig_dir, set(fd), out)
+    errs += check_catalog(root, trig_dir, bare, out)
 
     # --- итог
     if bad_files:
@@ -275,7 +315,111 @@ def _finish(out, report_path, rc):
             print('ОТЧЁТ НЕ ЗАПИСАН (%s)' % e)
 
 
+# 04.11 (ревизия): постоянный самотест — раньше сквозной тест жил
+# вне репо (scripts/test_dialect_deep.py в сессионной папке), из
+# репозитория он был невоспроизводим. 7 E2E-фикстур: полная lni-карта
+# во временной папке, ожидаемое число ошибок по строке «СБОРКА ИТОГ».
+# Фикстура «одинаковые private в разных library» — регрессия на ложные
+# дубли областей vJass; «InitTrig в private-функции» — регрессия
+# невидимости private/public function.
+SELFTEST_FIXTURES = [
+    ('чистая карта: main + InitTrig_Init, каталог сходится',
+     {'map/war3map.j':
+      'function main takes nothing returns nothing\nendfunction\n',
+      'trigger/Cat/Init.j':
+      'function InitTrig_Init takes nothing returns nothing\n'
+      'call DoNothing()\nendfunction\n'},
+     'H: заголовок\nCat: Категория\n    Init: Init\n', 0),
+    ('битый баланс: не закрыт struct (второй struct без endstruct)',
+     {'trigger/Cat/Broken.j':
+      'struct Broken\n    integer x\n'
+      '    method foo takes nothing returns nothing\n'
+      '        call BJDebugMsg("x")\n    endmethod\nendstruct\n'
+      'struct Tail\n    integer y\n'},
+     None, 1),
+    ('дубль функции вне library — ловится',
+     {'trigger/A.j':
+      'function Dup takes nothing returns nothing\nendfunction\n',
+      'trigger/B.j':
+      'function Dup takes nothing returns nothing\nendfunction\n'},
+     None, 1),
+    ('дубль глобала вне library — ловится',
+     {'trigger/A.j': 'globals\ninteger udg_x\nendglobals\n',
+      'trigger/B.j': 'globals\ninteger udg_x\nendglobals\n'},
+     None, 1),
+    ('vJass: одинаковые private в РАЗНЫХ library — НЕ дубли',
+     {'trigger/Cat/Z.j':
+      'library A\n'
+      'private function Foo takes nothing returns nothing\nendfunction\n'
+      'endlibrary\n'
+      'library B\n'
+      'private function Foo takes nothing returns nothing\nendfunction\n'
+      'private function InitTrig_Z takes nothing returns nothing\n'
+      'endfunction\n'
+      'endlibrary\n'},
+     'H: заголовок\nCat: Категория\n    Z: Z\n', 0),
+    ('каталог: запись есть — файла .j нет (сорванный импорт)',
+     {'trigger/Cat/Real.j':
+      'function InitTrig_Real takes nothing returns nothing\n'
+      'endfunction\n'},
+     'H: заголовок\nCat: Категория\n    GhostFile: Призрак\n'
+     '    Real: Real\n', 1),
+    ('InitTrig в private-функции library — находится',
+     {'trigger/Cat/NoInit.j':
+      'library L\n'
+      'private function InitTrig_NoInit takes nothing returns nothing\n'
+      'endfunction\n'
+      'endlibrary\n'},
+     'H: заголовок\nCat: Категория\n    NoInit: NoInit\n', 0),
+]
+
+
+def _build_map(tmp, files, catalog):
+    """Собрать lni-карту во временной папке: {rel: текст} + catalog.lml."""
+    for rel, body in files.items():
+        p = os.path.join(tmp, rel.replace('/', os.sep))
+        d = os.path.dirname(p)
+        if d and not os.path.isdir(d):
+            os.makedirs(d)
+        io.open(p, 'wb').write(body.encode('utf-8'))
+    if catalog is not None:
+        io.open(os.path.join(tmp, 'trigger', 'catalog.lml'), 'wb').write(
+            catalog.encode('utf-8'))
+
+
+def selftest():
+    import shutil
+    import tempfile
+    print('=== Trigger check: САМОТЕСТ (lni-карты во временных папках)')
+    ok = 0
+    for i, (name, files, catalog, want) in enumerate(SELFTEST_FIXTURES, 1):
+        tmp = tempfile.mkdtemp(prefix='trigcheck_fix%d_' % i)
+        try:
+            _build_map(tmp, files, catalog)
+            buf = io.StringIO()
+            _so, sys.stdout = sys.stdout, buf
+            try:
+                rc = run(tmp)
+            finally:
+                sys.stdout = _so
+            out = buf.getvalue()
+            m = re.search(r'=== СБОРКА ИТОГ: ошибок (\d+)', out)
+            got = int(m.group(1)) if m else -1
+            good = got == want and rc == (1 if want else 0)
+            ok += 1 if good else 0
+            print('  [%s] %s — ошибок %d (ожидалось %d)'
+                  % ('OK' if good else 'ПРОВАЛ', name, got, want))
+            if not good:
+                print(out)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+    print('=== САМОТЕСТ: %d/%d прошло' % (ok, len(SELFTEST_FIXTURES)))
+    return 0 if ok == len(SELFTEST_FIXTURES) else 1
+
+
 def main():
+    if '--selftest' in sys.argv:
+        return selftest()
     args = [a for a in sys.argv[1:] if not a.startswith('--')]
     report_path = None
     for i, a in enumerate(sys.argv):
