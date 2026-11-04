@@ -43,8 +43,6 @@
     "allow_override": true
   },
   "ui": {
-    "enabled": false,
-    "_comment": "true ТОЛЬКО для полного переноса карты-источника как отдельного проекта",
     "mode": "transfer"
   },
   "code": {
