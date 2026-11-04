@@ -292,6 +292,15 @@ def main():
     if cfg.get('tables_update_existing') and update_skip:
         print('обновление существующих секций: ПРОПУСК (донор/маппинг/renames '
               'не менялись с прошлого update, ключ tables_upd_key.json)')
+    # 05.11 (урок FW/SG): изменённые СТАНДАРТНЫЕ секции донора (id есть в
+    # пребылде w3x2lni) затирали стандартные декорации/объекты приёмника.
+    # tables_skip_std=true — такие секции пропускаются: у приёмника
+    # остаются СВОИ стандартные объекты; кастомные переносятся как обычно.
+    _skip_std = bool(cfg.get('tables_skip_std'))
+    if _skip_std:
+        print('режим tables_skip_std: изменённые стандартные секции донора '
+              'пропускаются (приёмник оставляет свои стандартные объекты)')
+    _std_skipped_total = 0
     for t in cfg['tables']:
         sp = os.path.join(src, 'table', t + '.ini')
         tp = os.path.join(tgt, 'table', t + '.ini')
@@ -312,8 +321,23 @@ def main():
         tsecs, torder = parse_sections_raw(tp)
         # какие секции переносим
         tsec_ids = set(tsecs)
-        to_move = [(old, mp[t + ':' + old]) for old in order
-                   if (t + ':' + old) in mp and mp[t + ':' + old] not in tsec_ids]
+        pb_t = pb.get(t, set())
+        to_move = []
+        _std_skipped = 0
+        for old in order:
+            if (t + ':' + old) not in mp:
+                continue
+            if _skip_std and old in pb_t:
+                _std_skipped += 1
+                continue
+            _new = mp[t + ':' + old]
+            if _new in tsec_ids:
+                continue
+            to_move.append((old, _new))
+        if _std_skipped:
+            _std_skipped_total += _std_skipped
+            print('%s: пропущено изменённых стандартных секций '
+                  '(tables_skip_std): %d' % (t, _std_skipped))
         blocks = []
         for old, new in to_move:
             lines = list(secs[old])
@@ -357,6 +381,8 @@ def main():
                 key = t + ':' + old
                 if key not in mp:
                     continue
+                if _skip_std and old in pb_t:
+                    continue  # стандартные секции не трогаем (tables_skip_std)
                 new = mp[key]
                 if new not in tsec_ids:
                     continue
@@ -412,6 +438,7 @@ def main():
 
     print('ИТОГО секций:', total, '| replace_std полей:', applied_std,
           '| обновлено секций:', updated_secs, 'полей:', updated_fields,
+          '| стандартных пропущено:', _std_skipped_total,
           ('(dry-run)' if dry else ''))
     # 24.10 (О3): ключ сохраняется только при успешном боевом update —
     # следующий прогон с неизменным донором пропустит обновление

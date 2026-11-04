@@ -150,6 +150,10 @@ DEFAULT_CFG = {
     # 21.10: повторный перенос может обновлять поля уже существующих
     # объектов приёмника (по умолчанию выключено — не затираем правки).
     'tables_update_existing': False,
+    # 05.11 (урок FW/SG): изменённые СТАНДАРТНЫЕ секции донора (id в
+    # пребылде w3x2lni) пропускаются — не затирают стандартные
+    # декорации/объекты приёмника.
+    'tables_skip_std': False,
     'import': {
         'enabled': True,
         'copy_dirs': ['resource', 'sound'],
@@ -1584,6 +1588,16 @@ class App(ctk.CTk):
         Tooltip(cb_upd, "По умолчанию ID, уже существующие в приёмнике, пропускаются.\n"
                         "С галочкой простые поля донора перезаписывают их значения.\n"
                         "Блочные описания [=[ ... ]=] и поля, которых нет у донора, не трогаются.")
+        # 05.11 (урок FW/SG): не затирать стандартные объекты приёмника
+        self.v_tstd = tk.BooleanVar(value=False)
+        cb_tstd = ctk.CTkCheckBox(
+            ci2, text="Не переносить изменённые стандартные объекты (tables_skip_std)",
+            variable=self.v_tstd, font=FONT_SMALL,
+            checkbox_width=18, checkbox_height=18)
+        cb_tstd.pack(anchor="w", pady=(0, 2))
+        Tooltip(cb_tstd, "Секции донора с СТАНДАРТНЫМ id (есть в пребылде w3x2lni)\n"
+                         "пропускаются: донорские правки стандартных декораций/юнитов\n"
+                         "не затирают приёмник. Кастомные секции переносятся как обычно.")
         # 03.11: движок таблиц — конфиг↔UI вместе (tables_engine)
         ctk.CTkLabel(ci2, text="Движок таблиц (tables_engine):", font=FONT_SMALL,
                      anchor="w").pack(fill="x", pady=(8, 0))
@@ -2925,6 +2939,8 @@ class App(ctk.CTk):
         cfg['skip_tables'] = [t.strip() for t in self.e_skip.get().split(',') if t.strip()]
         # 21.10: галочка обновления существующих секций
         cfg['tables_update_existing'] = bool(self.v_tupd.get())
+        # 05.11: галочка пропуска изменённых стандартных секций
+        cfg['tables_skip_std'] = bool(self.v_tstd.get())
         # 03.11: движок таблиц — конфиг↔UI вместе
         cfg['tables_engine'] = ('fast' if self.engine_seg.get().startswith('fast')
                                 else 'legacy')
@@ -3348,6 +3364,7 @@ class App(ctk.CTk):
         # 03.11: профиль — восстановление
         self.v_profile.set(self.cfg.get('profile', 'custom'))
         self.v_tupd.set(bool(self.cfg.get('tables_update_existing', False)))
+        self.v_tstd.set(bool(self.cfg.get('tables_skip_std', False)))
         # 03.11: движок таблиц — восстановление
         self.engine_seg.set('fast (эксперимент)'
                             if self.cfg.get('tables_engine', 'legacy') == 'fast'
