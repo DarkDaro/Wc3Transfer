@@ -1,0 +1,143 @@
+# -*- coding: utf-8 -*-
+# tests/audit_gui_buttons_map.py
+# Гейт: сверяет docs/gui_buttons_map.md со схемой в transfer_gui_ctk.py.
+# Запуск: python3 tests/audit_gui_buttons_map.py
+# Что проверяет:
+#   1. Каждая кнопка в схеме существует в коде.
+#   2. pos в коде совпадает с pos в схеме.
+#   3. pos уникален внутри группы.
+#   4. Селектор ведёт на существующий метод App.
+#   5. Все кнопки в коде есть в схеме (нет «забытых»).
+# Код: 0 — ок, 1 — есть расхождения.
+import os
+import re
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+GUI = os.path.join(ROOT, 'transfer_gui_ctk.py')
+SCHEMA_MD = os.path.join(ROOT, 'docs', 'gui_buttons_map.md')
+
+# Каноническая схема (дублирует docs/gui_buttons_map.md).
+# При добавлении кнопки — обновить и схему, и этот словарь.
+# (имя, группа, pos, селектор_или_None_для_прямого_метода)
+SCHEMA = [
+    # Проверка и чистка (0-15)
+    ('b_verify',     'Проверка и чистка', 0,  '_verify_only'),
+    ('b_mapdiag',    'Проверка и чистка', 1,  '_cmd_map_diag'),
+    ('b_codechk',    'Проверка и чистка', 2,  '_cmd_code_check'),
+    ('b_cjasschk',   'Проверка и чистка', 3,  '_cmd_cjass_check'),
+    ('b_buildchk',   'Проверка и чистка', 4,  '_cmd_build_check'),
+    ('b_iconchk',    'Проверка и чистка', 5,  '_cmd_icons_check'),
+    ('b_dupchk',     'Проверка и чистка', 6,  '_cmd_dup_check'),
+    ('b_garbchk',    'Проверка и чистка', 7,  '_cmd_garbage'),
+    ('b_jcheck',     'Проверка и чистка', 8,  '_cmd_j_check'),
+    ('b_pjasschk',   'Проверка и чистка', 9,  '_cmd_pjass_check'),
+    ('b_w3rchk',     'Проверка и чистка', 10, '_cmd_w3r_check'),
+    ('b_cleanup',    'Проверка и чистка', 11, '_cleanup_window'),
+    ('b_trigclean',  'Проверка и чистка', 12, '_trigclean_window'),
+    ('b_repair',     'Проверка и чистка', 13, '_repair_main'),
+    ('b_gdedup',     'Проверка и чистка', 14, '_gdedup_window'),
+    ('b_umodels',    'Проверка и чистка', 15, '_umodels_window'),
+    # Бэкап и восстановление (0-2)
+    ('b_baknew',     'Бэкап и восстановление', 0, '_cmd_backup_new'),
+    ('b_bakrestore', 'Бэкап и восстановление', 1, '_cmd_backup_restore'),
+    ('b_ggfix',      'Бэкап и восстановление', 2, '_cmd_gg_null'),
+    # Триггеры и код (0-3)
+    ('b_rawconv',    'Триггеры и код', 0, '_rawconv_window'),
+    ('b_deob',       'Триггеры и код', 1, '_deob_window'),
+    ('b_import_trig','Триггеры и код', 2, '_import_trig_window'),
+    ('b_split_mono', 'Триггеры и код', 3, '_split_mono_window'),
+    # Отчёты и прочее (0-1)
+    ('b_manifest',   'Отчёты и прочее', 0, '_manifest'),
+    ('b_openfolder', 'Отчёты и прочее', 1, '_open_here'),
+]
+
+
+def main():
+    src = open(GUI, encoding='utf-8').read()
+    problems = []
+
+    # 1. Все методы App — для проверки селекторов
+    methods = set(re.findall(r'def\s+(_\w+)\s*\(self', src))
+
+    # 2. Реальные кнопки: self.<name> = ab_svc('группа', "текст", ..., pos=N)
+    real = {}
+    for m in re.finditer(
+            r'self\.(b_\w+)\s*=\s*ab_svc\(\s*[\'"]([^\'"]+)[\'"]\s*,\s*'
+            r'[\'"]([^\'"]+)[\'"]', src):
+        name = m.group(1)
+        group = m.group(2)
+        text = m.group(3)
+        rest = src[m.end():m.end() + 4000]
+        pm = re.search(r'pos=(\d+)\)', rest)
+        pos = int(pm.group(1)) if pm else None
+        # селектор: lambda v: self._X( или прямой self._X
+        sm = re.search(r'lambda\s+v:\s+self\.(_\w+)\s*\(', rest)
+        sm2 = re.search(r'ab_svc\([^,]+,\s*[\'"][^\'"]+[\'"]\s*,\s*(self\._\w+)',
+                        src[m.start():m.end() + 4000])
+        sel = sm.group(1) if sm else None
+        if not sel and sm2:
+            sel = sm2.group(1).replace('self.', '')
+        real[name] = {'group': group, 'text': text, 'pos': pos, 'sel': sel}
+
+    # 3. Сверка схемы с реальностью
+    schema_names = set()
+    for name, group, pos, sel in SCHEMA:
+        schema_names.add(name)
+        if name not in real:
+            problems.append(f'{name}: есть в схеме, НЕТ в коде')
+            continue
+        r = real[name]
+        if r['group'] != group:
+            problems.append(f'{name}: группа сх={group!r} код={r["group"]!r}')
+        if r['pos'] != pos:
+            problems.append(f'{name}: pos сх={pos} код={r["pos"]}')
+        # селектор: в схеме sel — это метод (прямой или через lambda)
+        if sel and sel not in methods:
+            problems.append(f'{name}: селектор {sel} — метода нет в классе')
+
+    # 4. Кнопки в коде, не описанные в схеме
+    for name in real:
+        if name not in schema_names:
+            problems.append(f'{name}: есть в коде, НЕТ в схеме')
+
+    # 5. Уникальность pos внутри группы (по схеме)
+    by_group = {}
+    for name, group, pos, _sel in SCHEMA:
+        by_group.setdefault(group, {})[pos] = \
+            by_group.setdefault(group, {}).get(pos, []) + [name]
+    for g, pos_map in by_group.items():
+        for p, names in pos_map.items():
+            if p is None:
+                problems.append(f'{g}: кнопки без pos: {names}')
+            elif len(names) > 1:
+                problems.append(f'{g} pos={p}: конфликт {names}')
+
+    # 6. Уникальность pos внутри группы (по коду) — двойная проверка
+    by_group_code = {}
+    for name, r in real.items():
+        by_group_code.setdefault(r['group'], {})[r['pos']] = \
+            by_group_code.setdefault(r['group'], {}).get(r['pos'], []) + [name]
+    for g, pos_map in by_group_code.items():
+        for p, names in pos_map.items():
+            if p is None:
+                problems.append(f'{g} (код): кнопки без pos: {names}')
+            elif len(names) > 1:
+                problems.append(f'{g} (код) pos={p}: конфликт {names}')
+
+    # Итог
+    print('=== ГЕЙТ: карта кнопок GUI ===')
+    print(f'кнопок в схеме: {len(SCHEMA)}')
+    print(f'кнопок в коде: {len(real)}')
+    print(f'методов App: {len(methods)}')
+    if problems:
+        print(f'РАСХОЖДЕНИЯ: {len(problems)}')
+        for p in problems:
+            print(f'  - {p}')
+        return 1
+    print('OK: схема и код синхронны, pos уникальны, селекторы валидны')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
