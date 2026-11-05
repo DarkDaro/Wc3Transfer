@@ -1,0 +1,183 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""tool_pjass.py — эталонный JASS2-парсер pjass по монолиту map/war3map.j.
+
+Заявка владельца (05.11 ночь): «буду выгружать монолит map/war3map.j и
+батником запускать — посмотреть, где ошибка». pjass — классический
+JASS2-чекер (BSD-2, lep/pjass, тот же, что входит в JNGP, эпоха 1.26).
+Он не врёт и не даёт каскадов: первая синтаксическая ошибка → точное
+место (file:line:col: message), дальше чинить.
+
+Что делает:
+  1. Берёт путь к lni-карте (аргумент).
+  2. Находит Parser/pjass.exe, common.j, Blizzard.j РЯДОМ с этим
+     скриптом (каталог Parser/ в репозитории, коммит «загрузил парсер»).
+  3. Гоняет pjass по map/war3map.j с флагами патча 1.26:
+       +nomodulooperator +checkstringlength
+     Если common.j/Blizzard.j на месте — полный режим (с нативами);
+     если нет — syntax-only (+nosemanticerror +noruntimeerror).
+  4. Стримит вывод pjass в stdout построчно — как другие инструменты.
+  5. Пишет pjass_report.txt рядом с картой (только при находках;
+     --out ПУТЬ — всегда, даже для чистого монолита).
+
+Read-only: карта НЕ изменяется. Только чтение map/war3map.j.
+
+Запуск:
+    python tool_pjass.py <карта lni>            # папка с map/war3map.j
+    python tool_pjass.py <карта> --out R.txt    # явный путь отчёта
+    python tool_pjass.py --selftest             # проверка наличия pjass.exe
+
+Код возврата: 0 — чистый синтаксис, 1 — есть ошибка, 2 — входная
+проблема (нет карты/монолита/pjass.exe).
+
+Подсказка: pjass показывает точную строку — это и есть «вероятная
+причина падения парсера редактора». Правь ИСТОЧНИК в trigger/**/*.j
+(монолит пересобирается из дерева при каждом сохранении), пересобирай
+карту в редакторе, прогоняй ещё раз."""
+import io
+import os
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PARSER_DIR = os.path.join(HERE, 'Parser')
+PJASS = os.path.join(PARSER_DIR, 'pjass.exe')
+COMMON = os.path.join(PARSER_DIR, 'common.j')
+BLIZZ = os.path.join(PARSER_DIR, 'Blizzard.j')
+REPORT_NAME = 'pjass_report.txt'
+
+# Флаги патча 1.26 (см. check_pjass.bat, check_triggers.bat):
+#   +nomodulooperator — без оператора % (1.26 не поддерживает)
+#   +checkstringlength — проверять лимит длины строк
+FLAGS_FULL = ['+nomodulooperator', '+checkstringlength']
+# Syntax-only (без common.j/Blizzard.j): нативы не резолвятся,
+# но баланс/объявления/типы проверяются точно.
+FLAGS_SYNTAX = FLAGS_FULL + ['+nosemanticerror', '+noruntimeerror']
+
+
+def run(root, out_path=None):
+    """Прогон pjass по <root>/map/war3map.j. Возвращает (текст, код)."""
+    if not os.path.isdir(root):
+        return ('Карта не найдена: %s' % root, 2)
+    mono = os.path.join(root, 'map', 'war3map.j')
+    if not os.path.exists(mono):
+        return ('Монолит не найден: %s\n'
+                'lni-карта должна иметь map/war3map.j (сначала сохрани '
+                'карту в редакторе).' % mono, 2)
+    if not os.path.exists(PJASS):
+        return ('Parser/pjass.exe не найден: %s\n'
+                'Положи Parser/ рядом со скриптом (коммит «загрузил '
+                'парсер»).' % PJASS, 2)
+    has_common = os.path.exists(COMMON) and os.path.exists(BLIZZ)
+    args = [PJASS] + (FLAGS_FULL if has_common else FLAGS_SYNTAX)
+    if has_common:
+        args += [COMMON, BLIZZ]
+    args += [mono]
+
+    out = []
+    out.append('=== pjass: эталонный JASS2-парсер ===')
+    out.append('Карта:   %s' % os.path.normpath(root))
+    out.append('Монолит: %s' % os.path.normpath(mono))
+    out.append('Парсер:  %s' % os.path.normpath(PJASS))
+    out.append('Режим:   %s' % ('полный (с common.j + Blizzard.j)'
+                                if has_common
+                                else 'syntax-only (без нативов)'))
+    out.append('Флаги:   %s' % ' '.join(args[1:-1] if has_common
+                                        else args[1:]))
+    out.append('')
+
+    flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+    try:
+        p = subprocess.Popen(
+            args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            stdin=subprocess.DEVNULL, creationflags=flags,
+            text=True, encoding='utf-8', errors='replace')
+    except Exception as e:
+        out.append('ОШИБКА запуска pjass.exe: %s' % e)
+        return '\n'.join(out), 2
+
+    pjass_lines = []
+    for ln in p.stdout:
+        ln = ln.rstrip()
+        if not ln:
+            continue
+        pjass_lines.append(ln)
+        print(ln, flush=True)
+    rc = p.wait()
+    out += pjass_lines
+
+    # Сохраняем отчёт рядом с картой (только при находках) или в out_path
+    report = out_path
+    if not report and (rc != 0 or pjass_lines):
+        report = os.path.join(root, REPORT_NAME)
+    if report:
+        try:
+            io.open(report, 'wb').write('\n'.join(out).encode('utf-8-sig'))
+            out.append('')
+            out.append('Полный отчёт: %s' % os.path.normpath(report))
+        except OSError as e:
+            out.append('ОТЧЁТ НЕ ЗАПИСАН (%s)' % e)
+
+    out.append('')
+    out.append('Код pjass: %d  (0 = чистый синтаксис, 1 = есть ошибка)'
+               % rc)
+    if rc == 0:
+        out.append('Синтаксис чистый — JASS2-парсер монолит примет.')
+        out.append('Если редактор всё равно падает — проверь диалект '
+                   '(CJass/vJass): «CJass: проверить...» / «JASS2: что '
+                   'сломает парсер...».')
+    else:
+        out.append('Первая ошибка = вероятная причина падения парсера '
+                   'редактора.')
+        out.append('Правь ИСТОЧНИК в trigger/**/*.j (НЕ монолит — он '
+                   'пересобирается из дерева при каждом сохранении), '
+                   'пересобирай карту в редакторе, прогоняй ещё раз.')
+    text = '\n'.join(out)
+    print('')
+    print(text)
+    return text, (0 if rc == 0 else 1)
+
+
+def _selftest():
+    """Проверка наличия pjass.exe и Parser/. Не запускает сам pjass
+    (он Windows-only)."""
+    print('=== tool_pjass selftest ===')
+    ok = True
+    if not os.path.exists(PJASS):
+        print('FAIL: Parser/pjass.exe не найден: %s' % PJASS)
+        ok = False
+    else:
+        print('OK: Parser/pjass.exe найден (%d байт)'
+              % os.path.getsize(PJASS))
+    if os.path.exists(COMMON):
+        print('OK: common.j найден (%d байт)' % os.path.getsize(COMMON))
+    else:
+        print('WARN: common.j не найден — будет syntax-only режим')
+    if os.path.exists(BLIZZ):
+        print('OK: Blizzard.j найден (%d байт)' % os.path.getsize(BLIZZ))
+    else:
+        print('WARN: Blizzard.j не найден — будет syntax-only режим')
+    print('selftest %s' % ('OK' if ok else 'FAIL'))
+    return 0 if ok else 2
+
+
+def main(argv):
+    if len(argv) < 2:
+        print('Использование: python tool_pjass.py <карта lni> '
+              '[--out ОТЧЁТ.txt]')
+        print('              python tool_pjass.py --selftest')
+        return 2
+    if argv[1] in ('--selftest', '-s'):
+        return _selftest()
+    root = argv[1]
+    out_path = None
+    if '--out' in argv:
+        i = argv.index('--out')
+        if i + 1 < len(argv):
+            out_path = argv[i + 1]
+    _text, rc = run(root, out_path)
+    return rc
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))

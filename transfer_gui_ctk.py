@@ -2188,6 +2188,28 @@ class App(ctk.CTk):
            "Откат монолита мусор не убирает — он пересобирается из\n"
            "trigger/**: правь источник по списку, затем пересборка.",
            pos=8)
+        # 05.11 (ночь 3): эталонный pjass по монолиту — точная file:line:col
+        # ошибки синтаксиса, без каскада. Парсер из репо (Parser/).
+        # Заявка владельца: «выгружу монолит и батником — посмотреть, где
+        # ошибка». Подключаем как кнопку для простого запуска из GUI.
+        self.b_pjasschk = ab_svc('Проверка и чистка', "pjass: эталон...",
+           lambda: self._diag_window(
+               'pjasschk', 'pjass — эталонный JASS2-парсер',
+               [('Карта (lni):', lambda: self.e_tgt.get().strip(), 'dir',
+                 'Приёмник: прогоняется map/war3map.j эталонным pjass.exe\n'
+                 '(Parser/pjass.exe + common.j + Blizzard.j из репо).\n'
+                 'Без изменений: точная file:line:col ошибки синтаксиса,\n'
+                 'как её видит парсер редактора. Без каскада.')],
+               lambda v: self._cmd_pjass_check(v)),
+           "Эталонный JASS2-парсер pjass по монолиту map/war3map.j —\n"
+           "та же классика, что в JNGP (патч 1.26). Не врёт, не даёт\n"
+           "каскадов: первая синтаксическая ошибка → точное место\n"
+           "(file:line:col: message). Если pjass чист — JASS2-парсер\n"
+           "монолит примет, и падение редактора не из синтаксиса\n"
+           "(тогда диалект: «CJass: проверить...» / «JASS2: что сломает\n"
+           "парсер...»). Отчёт: pjass_report.txt рядом с картой.\n"
+           "Родственный батник: check_pjass.bat (пункт [9] receiver_repair).",
+           pos=9)
         # 05.11 (анти-дубликация): повторные прогоны/пересохранения не
         # должны плодить дубли — отдельная проверка данных карты, без
         # конфига (как остальные проверки); в «Диагностику карты» блок
@@ -2376,7 +2398,7 @@ class App(ctk.CTk):
                           self.b_trigclean, self.b_gdedup, self.b_umodels,
                           self.b_codechk, self.b_cjasschk, self.b_buildchk,
                           self.b_iconchk, self.b_dupchk, self.b_garbchk,
-                          self.b_w3rchk,
+                          self.b_jcheck, self.b_pjasschk, self.b_w3rchk,
                           self.b_baknew, self.b_bakrestore, self.b_ggfix,
                           self.b_rawconv, self.b_deob, self.b_import_trig,
                           self.b_split_mono, self.b_manifest,
@@ -4539,6 +4561,15 @@ class App(ctk.CTk):
         if not tgt:
             raise ValueError('Укажи карту или папку с .j (lni-папка приёмника).')
         return [sys.executable, '-u', os.path.join(HERE, 'tool_j_check.py'), tgt]
+
+    def _cmd_pjass_check(self, vals):
+        # 05.11 (ночь 3): эталонный pjass по монолиту (tool_pjass) — только
+        # чтение. pjass.exe + common.j + Blizzard.j в Parser/ репо (коммит
+        # «загрузил парсер»). Вывод: точная file:line:col ошибки, без каскада.
+        tgt = vals[0] if vals else ''
+        if not tgt:
+            raise ValueError('Укажи карту (lni-папку приёмника).')
+        return [sys.executable, '-u', os.path.join(HERE, 'tool_pjass.py'), tgt]
 
     def _cmd_map_diag(self, vals):
         # 04.11: сборщик команды для «Диагностика карты...» (tool_map_diag)
