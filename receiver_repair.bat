@@ -38,6 +38,10 @@ echo    [1] Full diagnostics (CJass, code, junk, icons, w3r, dups)
 echo    [7] Junk scan of the code (invisible chars, homoglyphs,
 echo        glued keywords like endifendif, block balance incl.
 echo        globals - catches broken triggers after transfers/cleanups)
+echo    [8] JASS2 parser-breakers, line by line (vJass/CJass lines,
+echo        textmacro directives, globals initializers - what a PURE
+echo        JASS2 parser refuses to compile; fix the SOURCE, the
+echo        monolith is regenerated from trigger\ on every build)
 echo   Repair:
 echo    [2] Backup map now (full snapshot - DO THIS FIRST)
 echo    [3] List backups
@@ -52,6 +56,7 @@ echo.
 set /p CH=Choose:
 if "%CH%"=="1" goto check
 if "%CH%"=="7" goto garbage
+if "%CH%"=="8" goto jcheck
 if "%CH%"=="2" goto backup
 if "%CH%"=="3" goto list
 if "%CH%"=="4" goto restore
@@ -81,6 +86,24 @@ set RC=%errorlevel%
 echo.
 echo exit code: %RC%
 if "%RC%"=="0" echo [OK] no junk found. Next: item [1] or check_triggers.bat.
+pause
+goto menu
+
+:jcheck
+echo.
+echo Scans map\war3map.j + trigger\... (read-only). Lists the EXACT
+echo lines a pure JASS2 parser (editor / w3x2lni) cannot compile:
+echo vJass (library/struct/method/private...), CJass ({} and #),
+echo textmacro directives, globals issues (second block, block after
+echo functions, initializers without constant, initialized arrays).
+echo Monolith hits come with a hint: fix the SOURCE and repack -
+echo rolling the monolith back does NOT remove the junk for good.
+echo Full report: j_check_report.txt next to the map.
+echo.
+python tool_j_check.py "%MAP%"
+set RC=%errorlevel%
+echo.
+echo exit code: %RC%  (0 = nothing breaks the parser, 1 = found)
 pause
 goto menu
 
