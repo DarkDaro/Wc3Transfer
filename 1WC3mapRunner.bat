@@ -1,0 +1,1 @@
+"F:\Warcraft III\War3.exe" -window -loadfile "Maps\BVO\BvO_Another_v1_1c.w3x"
