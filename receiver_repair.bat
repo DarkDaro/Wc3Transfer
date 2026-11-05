@@ -42,6 +42,9 @@ echo    [8] JASS2 parser-breakers, line by line (vJass/CJass lines,
 echo        textmacro directives, globals initializers - what a PURE
 echo        JASS2 parser refuses to compile; fix the SOURCE, the
 echo        monolith is regenerated from trigger\ on every build)
+echo    [9] pjass REFERENCE check on map\war3map.j (Parser\pjass.exe +
+echo        common.j + Blizzard.j) - exact line:col of the syntax
+echo        error as the editor parser sees it. Read-only.
 echo   Repair:
 echo    [2] Backup map now (full snapshot - DO THIS FIRST)
 echo    [3] List backups
@@ -57,6 +60,7 @@ set /p CH=Choose:
 if "%CH%"=="1" goto check
 if "%CH%"=="7" goto garbage
 if "%CH%"=="8" goto jcheck
+if "%CH%"=="9" goto pjass
 if "%CH%"=="2" goto backup
 if "%CH%"=="3" goto list
 if "%CH%"=="4" goto restore
@@ -105,6 +109,30 @@ set RC=%errorlevel%
 echo.
 echo exit code: %RC%  (0 = nothing breaks the parser, 1 = found)
 pause
+goto menu
+
+:pjass
+echo.
+echo Runs the REFERENCE pjass.exe on map\war3map.j (read-only).
+echo Parser\pjass.exe + common.j + Blizzard.j next to this bat.
+echo If common.j/Blizzard.j are missing - syntax-only mode
+echo (natives not resolved, but block/decl errors are accurate).
+echo The monolith is read directly; the map is NOT modified.
+echo Full report: pjass_report.txt next to this bat (overwritten).
+echo.
+if not exist "%~dp0Parser\pjass.exe" (
+    echo [ERROR] Parser\pjass.exe not found next to this bat.
+    echo See commit "loaded parser" - put Parser\ next to receiver_repair.bat.
+    pause
+    goto menu
+)
+if not exist "%MAP%\map\war3map.j" (
+    echo [ERROR] map\war3map.j not found in %MAP%.
+    echo Run the editor save first to build the monolith.
+    pause
+    goto menu
+)
+call check_pjass.bat "%MAP%"
 goto menu
 
 :backup
