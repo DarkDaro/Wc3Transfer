@@ -151,11 +151,15 @@ def _homo_msg(raw, na):
             'в слове %r' % (len(na), seen, ord(ch), ch, tail, wd))
 
 
-def scan_text(text, rel, dialect=False):
+def scan_text(text, rel, dialect=False, skip_balance=False):
     """Находки одного файла. Возвращает (ошибки, предупреждения) —
     каждый элемент (строка, колонка, сообщение). dialect=True —
     баланс/склейки не считаются ({ }-синтаксис даёт фиктивный каскад),
-    невидимки и гомоглифы в коде ищутся всегда."""
+    невидимки и гомоглифы в коде ищутся всегда. skip_balance=True —
+    баланс/склейки не считаются (монолит: пересобирается редактором,
+    его баланс корректен по построению; отключённые триггеры не
+    компилируются — их баланс не влияет на сборку). Невидимки и
+    гомоглифы ищутся всегда — они сигнал кода, а не сборки."""
     errs, warns = [], []
     lines = text.split('\n')
     crlf = text.count('\r\n')
@@ -217,9 +221,10 @@ def scan_text(text, rel, dialect=False):
             msg = INVIS_D[o] if cnt == 1 else '%s ×%d' % (INVIS_D[o], cnt)
             warns.append((n, 1, '%s %s' % (ZONE_NAME[zone], msg)))
         # 2. склейки ключевых слов (только зона КОД) — не для диалекта
+        # и не для skip_balance (монолит/disabled)
         code_only = ''.join(ch if z == 0 else ' '
                             for ch, z in zip(raw, mask + [2] * len(raw)))
-        if not dialect:
+        if not dialect and not skip_balance:
             for tok in WORD_RE.findall(code_only):
                 if tok in GLUES:
                     errs.append((n, 1,
@@ -228,7 +233,7 @@ def scan_text(text, rel, dialect=False):
         if cr_all > crlf and raw.endswith('\r'):
             warns.append((n, len(raw),
                           'CR без LF (смешанные концы строк)'))
-    if dialect:
+    if dialect or skip_balance:
         return errs, warns
     # 3. баланс блоков: чист при ЛЮБОЙ трактовке однострочного if
     e_b = _balance(lines, masks, inline_opens=False)
@@ -335,12 +340,37 @@ def collect(root):
 
 
 def _file_block(rel, errs, warns, dialect, cap_e, cap_w):
-    """Блок отчёта по файлу; cap_* = 0 — без урезания (полный отчёт)."""
+    """Блок отчёта по файлу; cap_* = 0 — без урезания (полный отчёт).
+    Каскад (повторяющиеся одинаковые сообщения подряд, напр. «endif
+    без if» на 9 строках) сжат: первая находка + «... +N (каскад)»
+    одной строкой — вместо N одинаковых строк."""
     tag = ' [диалект: баланс/склейки не считаются]' if dialect else ''
     out = ['%s — ошибок %d, предупреждений %d%s'
            % (rel, len(errs), len(warns), tag)]
-    out += fmt_items(errs, cap_e or 10 ** 9)
+    out += fmt_items(_compress_cascade(errs), cap_e or 10 ** 9)
     out += fmt_items(warns, cap_w or 10 ** 9)
+    return out
+
+
+def _compress_cascade(items):
+    """Сжатие каскада: если подряд идут находки с одинаковым
+    сообщением (типичный «endif без открытого if» ×9), показываем
+    первую + виртуальную «... +N (каскад от строки K)»."""
+    out = []
+    i = 0
+    while i < len(items):
+        n, col, msg = items[i]
+        j = i + 1
+        while (j < len(items)
+               and items[j][2] == msg
+               and isinstance(items[j][0], int)):
+            j += 1
+        out.append((n, col, msg))
+        if j - i > 1:
+            out.append((n, col,
+                        '... +%d (каскад — правь первую, остальные'
+                        ' часто уходят сами)' % (j - i - 1)))
+        i = j
     return out
 
 
@@ -363,11 +393,24 @@ def run_root(root, vs='', out_path=None):
         import tool_cjass_check as cjc
     except ImportError:
         cjc = None
+    # 05.11 (ночь 2): отключённые триггеры (Disab в catalog.lml)
+    # и монолит map/war3map.j — из баланс-проверки исключаем.
+    # Монолит пересобирается редактором (баланс корректен),
+    # disabled не компилируется (баланс не влияет на сборку).
+    # Невидимки/гомоглифы ищутся ВСЕГДА — это сигнал кода.
+    disabled = set()
+    try:
+        import stage_triggers as st
+        disabled = st.disabled_j_paths(root)
+    except Exception:
+        pass
+    MONO = 'map/war3map.j'
     files = collect(root)
     if not files:
         return ('Нет .j-файлов: ни map/war3map.j, ни trigger/**/*.j '
                 'в %s' % root), False
     per = []  # (rel, errs, warns, dialect)
+    n_skip_mono = n_skip_dis = 0
     for rel, p in files:
         raw = io.open(p, 'rb').read()
         bom = raw.startswith(b'\xef\xbb\xbf')
@@ -379,7 +422,12 @@ def run_root(root, vs='', out_path=None):
                 dialect = cjc.is_dialect(cjc.analyze_text(text, rel)['marks'])
             except Exception:
                 dialect = False
-        errs, warns = scan_text(text, rel, dialect)
+        skip_balance = (rel == MONO) or (rel in disabled)
+        if rel == MONO:
+            n_skip_mono += 1
+        elif rel in disabled:
+            n_skip_dis += 1
+        errs, warns = scan_text(text, rel, dialect, skip_balance=skip_balance)
         if bom:
             warns.append((0, 0, 'BOM в начале файла (обычно безвреден)'))
         per.append((rel, errs, warns, dialect))
@@ -393,8 +441,10 @@ def run_root(root, vs='', out_path=None):
 
     head = ['=== Мусор/невидимки в коде: %s ===' % os.path.normpath(root),
             'Файлов .j: %d, с находками: %d; ошибок: %d (в %d файлах), '
-            'предупреждений: %d'
-            % (len(per), n_any, n_err, n_err_f, n_warn)]
+            'предупреждений: %d; баланс-проверка: монолит %d и отключённых'
+            ' %d пропущены (невидимки/гомоглифы ищутся везде)'
+            % (len(per), n_any, n_err, n_err_f, n_warn,
+               n_skip_mono, n_skip_dis)]
     full = list(head)
     for rel, errs, warns, dialect in order:
         if errs or warns:

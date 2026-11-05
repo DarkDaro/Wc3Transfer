@@ -115,6 +115,31 @@ def trig_files(tgt, cat_disk, trig_disk):
     return out
 
 
+def disabled_j_paths(tgt):
+    """Множество rel-путей (с '/') отключённых триггеров .j
+    относительно корня карты tgt. Читает catalog.lml: флаг
+    'Disab' (или синоним из FLAG_DISABLE) → триггер выключен
+    редактором, его .j не компилируется — баланс/склейки в нём
+    НЕ должны валить отчёт. catalog.lml нет → пустое множество."""
+    _, _cats, trigs = parse_catalog(tgt)
+    out = set()
+    for t in trigs:
+        if t.get('line') == 0:
+            continue
+        if not (t.get('flags') or set()):
+            continue
+        if not any(f in FLAG_DISABLE for f in t['flags']):
+            continue
+        cat_disk = (t['cat']['disk'] if t.get('cat') else '').strip("'")
+        disk = (t.get('disk') or '').strip("'")
+        if not disk:
+            continue
+        rel = ('trigger/%s/%s.j' % (cat_disk, disk)) if cat_disk \
+            else ('trigger/%s.j' % disk)
+        out.add(rel)
+    return out
+
+
 # ---------- код ----------
 
 def code_files(tgt, include_codej):

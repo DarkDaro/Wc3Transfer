@@ -68,6 +68,17 @@ def collect_j(root):
         trig if os.path.isdir(trig) else None)
 
 
+def _load_disabled(root):
+    """Множество rel-путей (с '/') отключённых триггеров .j.
+    catalog.lml в <root>/trigger/; нет → пусто. Через helper
+    stage_triggers.disabled_j_paths (читает флаг Disab)."""
+    try:
+        import stage_triggers as st
+        return st.disabled_j_paths(root)
+    except Exception:
+        return set()
+
+
 def cap(items, n=12):
     if len(items) <= n:
         return items, ''
@@ -150,36 +161,70 @@ def run(root, report_path=None):
         _finish(out, report_path, 1)
         return 1
 
+    disabled = _load_disabled(root)
+    # монолит map/war3map.j пересобирается редактором при каждом
+    # сохранении — его баланс по определению корректен, ИСТОЧНИКОМ
+    # правды служит trigger/**/*.j. Баланс по монолиту НЕ считаем
+    # (только BOM/не-UTF8 как код-сигнал).
+    MONO = 'map/war3map.j'
     out.append('=== СБОРКА ТРИГГЕРОВ: %s' % root)
-    out.append('файлов .j: %d' % len(files))
+    out.append('файлов .j: %d; отключённых (Disab): %d; монолит'
+               ' баланс-проверке не подлежит (пересобирается)'
+               % (len(files), len(disabled)))
 
     # --- 1. баланс блоков (диалект-осознанный)
+    # 05.11 (ночь 2): монолит И отключённые (Disab) триггеры из
+    # баланс-проверки исключены — их баланс либо корректен по
+    # построению (монолит), либо не влияет на сборку (disabled).
+    # Каскад сжат: показывается ПЕРВАЯ ошибка + «... +N (каскад)»
+    # одной строкой, а не N строк «(каскад)» подряд.
     res = []
     n_lines = 0
+    n_skip_mono = n_skip_dis = 0
     for rel, p in files:
         text, bom, bad = tjc._read(p)
         n_lines += len(text.split('\n'))
+        if rel == MONO:
+            n_skip_mono += 1
+            res.append({'rel': rel, 'bom': bom, 'bad': bad,
+                       'blocks': [], 'parens': [],
+                       'dialect': False, 'skipped': 'монолит'})
+            continue
+        if rel in disabled:
+            n_skip_dis += 1
+            res.append({'rel': rel, 'bom': bom, 'bad': bad,
+                       'blocks': [], 'parens': [],
+                       'dialect': False, 'skipped': 'disabled'})
+            continue
         r = tjc.analyze_text(text, rel)
         r['bom'], r['bad'] = bom, bad
         r['dialect'] = tjc.is_dialect(r['marks'])
+        r['skipped'] = None
         res.append(r)
-    out.append('строк: %d; диалект (CJass/VJass): %d, чистый JASS: %d'
-               % (n_lines, sum(1 for r in res if r['dialect']),
-                  sum(1 for r in res if not r['dialect'])))
+    n_checked = sum(1 for r in res if not r.get('skipped'))
+    n_dialect = sum(1 for r in res
+                    if not r.get('skipped') and r['dialect'])
+    out.append('строк: %d; проверяется: %d (диалект %d, чистый JASS %d);'
+               ' пропущено: монолит %d, отключённых %d'
+               % (n_lines, n_checked, n_dialect,
+                  n_checked - n_dialect, n_skip_mono, n_skip_dis))
 
     bad_files = []
     for r in res:
+        if r.get('skipped'):
+            continue
         if r['blocks']:
             first_ln, first_msg = r['blocks'][0]
             errs += 1
             bad_files.append((r['rel'], first_ln, first_msg,
                               len(r['blocks'])))
+            tail = (len(r['blocks']) - 1) if len(r['blocks']) > 1 else 0
             out.append('  %s:%d — %s  << ПЕРВАЯ ОШИБКА (вероятная причина'
-                       ' падения парсера редактора)'
-                       % (r['rel'], first_ln, first_msg))
-            for ln, msg in r['blocks'][1:]:
-                out.append('  %s:%d — %s (каскад)'
-                           % (r['rel'], ln, msg))
+                       ' падения парсера редактора)' % (r['rel'], first_ln, first_msg))
+            if tail:
+                out.append('    ... +%d (каскад от строки %d — правь'
+                           ' первую, остальные часто уходят сами)'
+                           % (tail, first_ln))
         if r['parens']:
             warns += 1
             sh, tl = cap(r['parens'], 8)

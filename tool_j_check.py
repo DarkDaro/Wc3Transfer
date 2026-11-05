@@ -115,10 +115,16 @@ def first_word(code):
     return None
 
 
-def scan_text(text, rel, dialect=False):
+def scan_text(text, rel, dialect=False, skip_balance=False):
     """Находки одного файла: [(строка, категория, серьёзность, сообщение)].
     dialect=True — файл размечен tool_cjass_check как диалект: считаются
-    только строки-маркеры (пп. 1-4), стек/глобалы не анализируются."""
+    только строки-маркеры (пп. 1-4), стек/глобалы не анализируются.
+    skip_balance=True — globals/decl (каскадные «second globals»,
+    «native внутри function») не считаются для монолита map/war3map.j
+    (пересобирается редактором — баланс корректен) и disabled-триггеров
+    (не компилируются). Маркеры vJass/CJass/директив/Zinc ищутся ВСЕГДА
+    — это сигнал «эта строка не пройдёт чистый JASS2-парсер», он не
+    зависит от того, активен ли файл в сборке."""
     out = []
     lines = text.split('\n')
     # зоны код/строка/комментарий: один проход, блочные /* */ тянутся
@@ -209,7 +215,7 @@ def scan_text(text, rel, dialect=False):
             out.append((n, 'vjass', SEV_ERR,
                         'vJass: %s — чистый JASS2 не компилирует' % w0))
             continue
-        if dialect:
+        if dialect or skip_balance:
             continue
         # ---- глобалы (только чистый JASS)
         if w0 == 'globals':
@@ -321,7 +327,18 @@ def run_root(root, out_path=None):
     if not files:
         return ('Нет .j-файлов: ни map/war3map.j, ни trigger/**/*.j '
                 'в %s' % root), False
+    # 05.11 (ночь 2): монолит и disabled (Disab в catalog.lml) —
+    # globals/decl не считаем (каскадные правила врут на пересобранном
+    # и выключенном). Маркеры vJass/CJass/директив/Zinc остаются.
+    MONO = 'map/war3map.j'
+    disabled = set()
+    try:
+        import stage_triggers as _st
+        disabled = _st.disabled_j_paths(root)
+    except Exception:
+        pass
     res = []  # (rel, dialect, finds)
+    n_skip_mono = n_skip_dis = 0
     for rel, p in files:
         raw = io.open(p, 'rb').read()
         text = raw.decode('utf-8', 'surrogateescape').replace(
@@ -331,7 +348,12 @@ def run_root(root, out_path=None):
                 _cjc.analyze_text(text, rel)['marks'])
         except Exception:
             dialect = False
-        finds = scan_text(text, rel, dialect)
+        skip_balance = (rel == MONO) or (rel in disabled)
+        if rel == MONO:
+            n_skip_mono += 1
+        elif rel in disabled:
+            n_skip_dis += 1
+        finds = scan_text(text, rel, dialect, skip_balance=skip_balance)
         res.append((rel, dialect, finds))
     n_err = sum(1 for _r, _d, f in res for x in f if x[2] == SEV_ERR)
     n_warn = sum(1 for _r, _d, f in res for x in f if x[2] == SEV_WARN)
@@ -346,8 +368,10 @@ def run_root(root, out_path=None):
     head = ['=== JASS2-совместимость (что сломает парсер): %s ==='
             % os.path.normpath(root),
             'Файлов .j: %d (диалектных %d); ломающих строк: %d '
-            '(ошибок, в %d файлах), предупреждений: %d'
-            % (len(res), n_dial, n_err, n_files, n_warn)]
+            '(ошибок, в %d файлах), предупреждений: %d; '
+            'globals/decl пропущены: монолит %d, отключённых %d'
+            % (len(res), n_dial, n_err, n_files, n_warn,
+               n_skip_mono, n_skip_dis)]
     cats = '; '.join('%s: %d' % (CAT_TITLE[c], by_cat[c])
                      for c in CATS if by_cat[c])
     if cats:
