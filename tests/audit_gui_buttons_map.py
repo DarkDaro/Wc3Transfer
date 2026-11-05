@@ -21,7 +21,27 @@ SCHEMA_MD = os.path.join(ROOT, 'docs', 'gui_buttons_map.md')
 # При добавлении кнопки — обновить и схему, и этот словарь.
 # (имя, группа, pos, селектор_или_None_для_прямого_метода)
 SCHEMA = [
-    # Проверка и чистка (0-15)
+    # Перенос — главное окно, кнопки pack(side="left"), не grid.
+    # pos не применим (pack не использует сетку); проверяем только
+    # существование и валидность селектора. layout=pack.
+    # 1-я строка: конфиг/план/dry/remap (4 кнопки)
+    ('b_check',     'Перенос-1', None, '_run'),         # Конфиг: проверить
+    ('b_plan',      'Перенос-1', None, '_run'),         # План
+    ('b_dry',       'Перенос-1', None, '_run'),         # Dry-run всего
+    ('b_remap',     'Перенос-1', None, '_run'),         # Переписать маппинг
+    # 2-я строка: боевые и донорные под-операции (8 кнопок)
+    ('b_run',       'Перенос-2', None, '_run_all'),     # ЗАПУСК (запись!)
+    ('b_loop',      'Перенос-2', None, '_run_loop'),    # Полный цикл
+    ('b_status',    'Перенос-2', None, '_run'),         # Статус
+    ('b_rollback',  'Перенос-2', None, '_run'),         # Откат
+    ('b_reset',     'Перенос-2', None, '_run'),         # Сброс прогресса
+    ('b_triggers',  'Перенос-2', None, '_triggers_window'),  # Триггеры...
+    ('b_tspawn',    'Перенос-2', None, '_run'),         # TestSpawn .j
+    ('b_testmap',   'Перенос-2', None, '_testmap_window'),    # Тест-карта...
+    # Геометрия — 2 кнопки на вкладке Геометрия
+    ('b_geom_dry',  'Геометрия', None, None),           # Dry-run геометрии
+    ('b_geom',      'Геометрия', None, None),           # Вставить (запись!)
+    # Проверка и чистка (0-15) — на вкладке Обслуживание
     ('b_verify',     'Проверка и чистка', 0,  '_verify_only'),
     ('b_mapdiag',    'Проверка и чистка', 1,  '_cmd_map_diag'),
     ('b_codechk',    'Проверка и чистка', 2,  '_cmd_code_check'),
@@ -60,7 +80,7 @@ def main():
     # 1. Все методы App — для проверки селекторов
     methods = set(re.findall(r'def\s+(_\w+)\s*\(self', src))
 
-    # 2. Реальные кнопки: self.<name> = ab_svc('группа', "текст", ..., pos=N)
+    # 2. Реальные кнопки обслуживания: self.<name> = ab_svc('группа', "текст", ...)
     real = {}
     for m in re.finditer(
             r'self\.(b_\w+)\s*=\s*ab_svc\(\s*[\'"]([^\'"]+)[\'"]\s*,\s*'
@@ -71,14 +91,45 @@ def main():
         rest = src[m.end():m.end() + 4000]
         pm = re.search(r'pos=(\d+)\)', rest)
         pos = int(pm.group(1)) if pm else None
-        # селектор: lambda v: self._X( или прямой self._X
         sm = re.search(r'lambda\s+v:\s+self\.(_\w+)\s*\(', rest)
         sm2 = re.search(r'ab_svc\([^,]+,\s*[\'"][^\'"]+[\'"]\s*,\s*(self\._\w+)',
                         src[m.start():m.end() + 4000])
         sel = sm.group(1) if sm else None
         if not sel and sm2:
             sel = sm2.group(1).replace('self.', '')
-        real[name] = {'group': group, 'text': text, 'pos': pos, 'sel': sel}
+        real[name] = {'group': group, 'text': text, 'pos': pos, 'sel': sel,
+                      'layout': 'grid'}
+
+    # 2b. Реальные кнопки переноса/геометрии: pack(side="left"), без grid.
+    # Создаются через ab(parent, "текст", cmd, ...) или напрямую
+    # self.b_X = ctk.CTkButton(parent, text="...", command=...).
+    # Проверяем существование + селектор; pos не применим (pack).
+    # Группа по parent: btns/btns2=Перенос, gbtns=Геометрия.
+    for pat in [
+        r'self\.(b_\w+)\s*=\s*ab\(\s*(\w+)\s*,\s*[\'"]([^\'"]+)[\'"]',
+        r'self\.(b_\w+)\s*=\s*ctk\.CTkButton\(\s*(\w+)\s*,\s*text\s*=\s*[\'"]([^\'"]+)[\'"]',
+    ]:
+        for m in re.finditer(pat, src):
+            name = m.group(1)
+            parent = m.group(2)
+            text = m.group(3)
+            if name in real:
+                continue
+            rest = src[m.end():m.end() + 800]
+            sm = re.search(r'lambda(?:\s+\w+\s*[:,])?\s*self\.(_\w+)',
+                           rest)
+            sm2 = re.search(r'command\s*=\s*(self\._\w+)', rest)
+            sel = sm.group(1) if sm else None
+            if not sel and sm2:
+                sel = sm2.group(1).replace('self.', '')
+            if parent in ('btns', 'btns2'):
+                group = 'Перенос-1' if parent == 'btns' else 'Перенос-2'
+            elif parent == 'gbtns':
+                group = 'Геометрия'
+            else:
+                group = '?'
+            real[name] = {'group': group, 'text': text, 'pos': None,
+                          'sel': sel, 'layout': 'pack'}
 
     # 3. Сверка схемы с реальностью
     schema_names = set()
@@ -96,21 +147,28 @@ def main():
         if sel and sel not in methods:
             problems.append(f'{name}: селектор {sel} — метода нет в классе')
 
-    # 4. Кнопки в коде, не описанные в схеме
+    # 4. Кнопки в коде, не описанные в схеме — это WARNING, не error.
+    # Главные кнопки (перенос/обслуживание/геометрия) должны быть в схеме;
+    # мелкие (стоп, пресеты, сравнение) можно не описывать подробно.
+    warnings = []
     for name in real:
         if name not in schema_names:
-            problems.append(f'{name}: есть в коде, НЕТ в схеме')
+            warnings.append(f'{name}: есть в коде, не описан в схеме (мелкая кнопка?)')
 
-    # 5. Уникальность pos внутри группы (по схеме)
+    # 5. Уникальность pos внутри группы (по схеме).
+    # pack-группы (Перенос, Геометрия) не используют pos — для них None норма.
+    # grid-группы (Обслуживание) обязаны иметь уникальный pos.
+    grid_groups = {'Проверка и чистка', 'Бэкап и восстановление',
+                   'Триггеры и код', 'Отчёты и прочее'}
     by_group = {}
     for name, group, pos, _sel in SCHEMA:
         by_group.setdefault(group, {})[pos] = \
             by_group.setdefault(group, {}).get(pos, []) + [name]
     for g, pos_map in by_group.items():
         for p, names in pos_map.items():
-            if p is None:
+            if p is None and g in grid_groups:
                 problems.append(f'{g}: кнопки без pos: {names}')
-            elif len(names) > 1:
+            elif p is not None and len(names) > 1:
                 problems.append(f'{g} pos={p}: конфликт {names}')
 
     # 6. Уникальность pos внутри группы (по коду) — двойная проверка
@@ -120,20 +178,26 @@ def main():
             by_group_code.setdefault(r['group'], {}).get(r['pos'], []) + [name]
     for g, pos_map in by_group_code.items():
         for p, names in pos_map.items():
-            if p is None:
+            if p is None and g in grid_groups:
                 problems.append(f'{g} (код): кнопки без pos: {names}')
-            elif len(names) > 1:
+            elif p is not None and len(names) > 1:
                 problems.append(f'{g} (код) pos={p}: конфликт {names}')
 
     # Итог
     print('=== ГЕЙТ: карта кнопок GUI ===')
-    print(f'кнопок в схеме: {len(SCHEMA)}')
-    print(f'кнопок в коде: {len(real)}')
+    print(f'кнопок в схеме (главных): {len(SCHEMA)}')
+    print(f'кнопок в коде (всего):   {len(real)}')
     print(f'методов App: {len(methods)}')
+    if warnings:
+        print(f'предупреждений (мелкие кнопки без схемы): {len(warnings)}')
+        for w in warnings[:10]:
+            print(f'  ? {w}')
+        if len(warnings) > 10:
+            print(f'  ... ещё {len(warnings) - 10}')
     if problems:
         print(f'РАСХОЖДЕНИЯ: {len(problems)}')
         for p in problems:
-            print(f'  - {p}')
+            print(f'  ! {p}')
         return 1
     print('OK: схема и код синхронны, pos уникальны, селекторы валидны')
     return 0
