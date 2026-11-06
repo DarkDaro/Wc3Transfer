@@ -1002,6 +1002,21 @@ class App(ctk.CTk):
         svc_misc = svc_group("Отчёты и прочее")
         self._svc_pos = {}
 
+        def _opens_window(cmd):
+            # 05.11 (ночь 6): автоопределение «кнопка открывает окно» —
+            # для маркера ▸ в тексте. У метода окна имя заканчивается на
+            # _window; у lambda-обёртки над _diag_window/_xxx_window
+            # имя окна видно в co_names (атрибуты через LOAD_ATTR).
+            fn = getattr(cmd, '__func__', cmd)
+            name = getattr(fn, '__name__', '')
+            if name.endswith('_window'):
+                return True
+            if name == '<lambda>':
+                names = getattr(getattr(fn, '__code__', None),
+                                'co_names', ())
+                return any('_window' in n for n in names)
+            return False
+
         def ab_svc(group, text, cmd, hint_text=None, color=None, pos=None):
             # 05.11 (аудит): pos — явная позиция в сетке группы; порядок
             # кнопок в коде больше не обязан совпадать с визуальным
@@ -1022,7 +1037,11 @@ class App(ctk.CTk):
             elif color == 'warn':
                 kw['fg_color'] = WARN
                 kw['hover_color'] = WARN_H
-            b = ctk.CTkButton(parent, text=text, height=34, width=215,
+            # 05.11 (ночь 6): кнопки, открывающие подокно, помечены ▸ —
+            # пользователь сразу видит «там ещё окно/список», а не прямой
+            # запуск. Цвета не трогаем (warn/ok/danger остаются как были).
+            shown = text + (' ▸' if _opens_window(cmd) else '')
+            b = ctk.CTkButton(parent, text=shown, height=34, width=215,
                               font=FONT_SMALL, command=cmd, **kw)
             r, c = divmod(i, 3)
             b.grid(row=r, column=c, padx=6, pady=6, sticky="w")
@@ -2053,9 +2072,10 @@ class App(ctk.CTk):
             elif color == 'warn':
                 kw['fg_color'] = WARN
                 kw['hover_color'] = WARN_H
-            # 19.09 (v7-fix): cmd НЕ привязывался — кнопки
-            # были кликабельны визуально, но command=None
-            b = ctk.CTkButton(parent, text=text, height=32, font=FONT_SMALL,
+            # 05.11 (ночь 6): маркер ▸ для кнопок-окон (то же правило,
+            # что у ab_svc)
+            shown = text + (' ▸' if _opens_window(cmd) else '')
+            b = ctk.CTkButton(parent, text=shown, height=32, font=FONT_SMALL,
                               command=cmd, **kw)
             b.pack(side="left", padx=3)
             if hint_text:
