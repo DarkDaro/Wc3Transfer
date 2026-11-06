@@ -70,20 +70,31 @@ def shift_coords_in_code(s, dx, dy, stats):
     Rect(minx, miny, maxx, maxy) — x-ы (1,3) += dx, y-и (2,4) += dy;
     SetRect(rect, ...) — то же со 2-го аргумента;
     Location(x, y), CreateUnit(p, id, x, y, angle) — обе координаты.
-    Нечисловые выражения (GetLocationX(...) и т.п.) не трогаем."""
+    Нечисловые выражения (GetLocationX(...) и т.п.) не трогаем.
+
+    07.11 (инцидент LOWSG/LOWWWWDEMO, verify «ДИСБАЛАНС СКОБОК
+    1-Init.j глубина -31»): паттерны заканчивались на word-boundary
+    ПОСЛЕ последнего числа и не поглощали закрывающую скобку вызова,
+    а замена её дописывала — каждый сдвинутый Rect/SetRect/Location
+    получал лишний ')' (31 Rect в 1-Init.j -> глубина -31; порталы
+    и HandleCounter -> -1). Теперь паттерн поглощает закрывающую
+    скобку (backslash-s-звёздочка перед скобкой) и
+    переиздаёт ровно одну скобку; заодно последний литерал больше
+    не откатывается с '2688.' на '2688' (word-boundary ломался на
+    точке) — точечный стиль сохраняется во ВСЕХ аргументах."""
     if dx == 0 and dy == 0:
         return s
 
     def _4args():
         return (NUM_LIT, NUM_LIT, NUM_LIT, NUM_LIT)
-    s = re.sub(r'\bRect\(\s*%s\s*,\s*%s\s*,\s*%s\s*,\s*%s\b' % _4args(),
+    s = re.sub(r'\bRect\(\s*%s\s*,\s*%s\s*,\s*%s\s*,\s*%s\s*\)' % _4args(),
                lambda m: (stats.__setitem__('rect', stats['rect'] + 1) or
                           'Rect(%s, %s, %s, %s)' % (
                               _shift_num(m.group(1), dx),
                               _shift_num(m.group(2), dy),
                               _shift_num(m.group(3), dx),
                               _shift_num(m.group(4), dy))), s)
-    s = re.sub(r'\bSetRect\(\s*([^,\)\r\n]+),\s*%s\s*,\s*%s\s*,\s*%s\s*,\s*%s\b'
+    s = re.sub(r'\bSetRect\(\s*([^,\)\r\n]+),\s*%s\s*,\s*%s\s*,\s*%s\s*,\s*%s\s*\)'
                % _4args(),
                lambda m: (stats.__setitem__('rect', stats['rect'] + 1) or
                           'SetRect(%s, %s, %s, %s, %s)' % (m.group(1),
@@ -91,7 +102,7 @@ def shift_coords_in_code(s, dx, dy, stats):
                               _shift_num(m.group(3), dy),
                               _shift_num(m.group(4), dx),
                               _shift_num(m.group(5), dy))), s)
-    s = re.sub(r'\bLocation\(\s*%s\s*,\s*%s\b' % (NUM_LIT, NUM_LIT),
+    s = re.sub(r'\bLocation\(\s*%s\s*,\s*%s\s*\)' % (NUM_LIT, NUM_LIT),
                lambda m: (stats.__setitem__('loc', stats['loc'] + 1) or
                           'Location(%s, %s)' % (_shift_num(m.group(1), dx),
                                                _shift_num(m.group(2), dy))), s)
