@@ -354,6 +354,28 @@ def main():
             l2 = re.sub(r'"[^"]*"', '""', l)
             depth += l2.count('(') - l2.count(')')
         return depth
+
+    def paren_first_neg(path):
+        """07.11: первая строка, где накопленный баланс уходит в минус
+        (номер с 1) — при повторном инциденте LOWSG дисбаланс видно
+        сразу, без вскрытия файла. None — минус набежал к концу файла.
+        Считает теми же правилами, что paren_depth."""
+        try:
+            s = io.open(path, 'rb').read().decode('utf-8', errors='replace')
+        except OSError:
+            return None
+        bal = 0
+        for i, l in enumerate(s.splitlines(), 1):
+            if l.strip().startswith('//'):
+                continue
+            i2 = l.find('//')
+            if i2 >= 0:
+                l = l[:i2]
+            l2 = re.sub(r'"[^"]*"', '""', l)
+            bal += l2.count('(') - l2.count(')')
+            if bal < 0:
+                return i, l.strip()[:110]
+        return None
     trig_s = os.path.join(cfg.get('source', ''), 'trigger')
     for ddir in ddirs:
         if not os.path.isdir(ddir) or os.path.abspath(ddir) in seen_dirs:
@@ -374,7 +396,15 @@ def main():
                     wprint('ДИСБАЛАНС СКОБОК (унаследовано из донора, не ошибка):', f, 'глубина', depth)
                     warns += 1
                 else:
-                    print('ДИСБАЛАНС СКОБОК:', f, 'глубина', depth)
+                    # 07.11: сразу показываем первую строку с минусом —
+                    # инцидент LOWSG (лишняя «)» от сдвига координат)
+                    # диагностировался вскрытием файла вручную
+                    _pn = paren_first_neg(rp)
+                    if _pn:
+                        print('ДИСБАЛАНС СКОБОК:', f, 'глубина', depth,
+                              '| строка %d: %s' % (_pn[0], _pn[1]))
+                    else:
+                        print('ДИСБАЛАНС СКОБОК:', f, 'глубина', depth)
                     errs += 1
 
     # 01.11: дубли функций по перенесённым папкам (+ шапка code.j).
