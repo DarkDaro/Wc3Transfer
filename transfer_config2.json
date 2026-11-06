@@ -142,7 +142,7 @@
   "gui": {
     "autolog": true,
     "log_font": 12,
-    "geometry": "1851x990+15+24",
+    "geometry": "1851x1057+-16+43",
     "theme": "dark",
     "path_history": {
       "j": [
