@@ -36,7 +36,7 @@ import cfgwork  # 03.11: рабочие файлы — в <имя конфига
 # 07.11: версия приложения — в заголовке окна, шапке и на вкладке
 # «Настройки». Правило: любое изменение transfer_gui_ctk.py повышает
 # версию (фича — второй разряд, фикс/правка — третий) в том же коммите.
-APP_VERSION = '6.1.0'
+APP_VERSION = '6.2.0'
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(HERE, 'transfer_config.json')
@@ -561,8 +561,9 @@ class App(ctk.CTk):
         self.after(100, self._poll_log)
         # 22.10 (UI): горячие клавиши — вкладки и сохранение
         # 04.11: +«Сравнение» (Ctrl+4), Журнал уехал на Ctrl+5
+        # 07.11: +«Настройки» (Ctrl+6)
         for i, tabname in enumerate(('Перенос', 'Обслуживание', 'Геометрия',
-                                     'Сравнение', 'Журнал'), 1):
+                                     'Сравнение', 'Журнал', 'Настройки'), 1):
             self.bind_all('<Control-Key-%d>' % i,
                           lambda e, t=tabname: self._goto_tab(t))
         self.bind_all('<Control-s>', lambda e: self._save_cfg_user())
@@ -879,7 +880,10 @@ class App(ctk.CTk):
         self._tab_guard = False
         self.tabview = ctk.CTkTabview(self)
         self.tabview.pack(fill="both", expand=True, padx=8, pady=(6, 0))
-        for tabname in ("Перенос", "Обслуживание", "Геометрия", "Сравнение", "Журнал"):
+        # 07.11: +«Настройки» — настройки программы (по образцу TextTools):
+        # версия, валидатор, вид (тема, шрифт журнала), уведомления
+        for tabname in ("Перенос", "Обслуживание", "Геометрия", "Сравнение", "Журнал",
+                        "Настройки"):
             self.tabview.add(tabname)
         self.tabview.configure(command=lambda _v=None: self._on_tab())
         tab_t = self.tabview.tab("Перенос")
@@ -887,6 +891,7 @@ class App(ctk.CTk):
         tab_g = self.tabview.tab("Геометрия")
         tab_c = self.tabview.tab("Сравнение")
         tab_j = self.tabview.tab("Журнал")
+        tab_st = self.tabview.tab("Настройки")
 
         # --- 04.11 (UI): вкладка «Сравнение» — дифф данных двух lni-карт ---
         # tool_map_diff.py сравнивает table/*.ini (юниты/способности/предметы/
@@ -1473,38 +1478,10 @@ class App(ctk.CTk):
                              font=FONT_SMALL, checkbox_width=18, checkbox_height=18)
         c2.pack(anchor="w", padx=12, pady=2)
         Tooltip(c2, "Останавливает прогон на первом ошибочном этапе.\nОткат: кнопка «Откат» (снапшоты).")
-        # 22.10: старую галочку «Звук по завершении» (v_sound/play gui.sound_on_done)
-        # слили с «Звуками событий» — один переключатель звука, меньше путаницы
-        # 22.10: события для toast и звуков (галочки там же, в «Опциях»)
-        self.v_toast = tk.BooleanVar(value=True)
-        c8 = ctk.CTkCheckBox(left, text="Всплывающие уведомления (toast)", variable=self.v_toast,
-                             font=FONT_SMALL, checkbox_width=18, checkbox_height=18)
-        c8.pack(anchor="w", padx=12, pady=2)
-        Tooltip(c8, "Компактные уведомления в углу окна: этап упал, прон завершён,\n"
-                    "конфиг сохранён. Само исчезает за несколько секунд,\n"
-                    "закрывается кликом.")
-        self.v_sounds = tk.BooleanVar(value=True)
-        c9 = ctk.CTkCheckBox(left, text="Звуки событий", variable=self.v_sounds,
-                             font=FONT_SMALL, checkbox_width=18, checkbox_height=18)
-        c9.pack(anchor="w", padx=12, pady=2)
-        Tooltip(c9, "Системные звуки Windows: упал этап, прогон завершён.\n"
-                    "Хранится в конфиге: gui.sounds.")
-        self.v_autolog = tk.BooleanVar(value=False)
-        c7 = ctk.CTkCheckBox(left, text="Авто-открыть лог после прогона", variable=self.v_autolog,
-                             font=FONT_SMALL, checkbox_width=18, checkbox_height=18)
-        c7.pack(anchor="w", padx=12, pady=2)
-        Tooltip(c7, "После завершения прогона открыть logs/transfer.log.")
-        # 21.10: лимит этапа настраивается; 0 = без лимита. Жёсткие
-        # 15 минут убивали рабочий этап на больших картах.
-        row_tmo = ctk.CTkFrame(left, fg_color="transparent")
-        row_tmo.pack(fill="x", padx=12, pady=(2, 0))
-        ctk.CTkLabel(row_tmo, text="Лимит этапа, мин:", font=FONT_SMALL).pack(side="left")
-        self.e_tmo = ctk.CTkEntry(row_tmo, font=FONT_MONO, width=64, height=26)
-        self.e_tmo.pack(side="left", padx=6)
-        self.e_tmo.insert(0, "15")
-        Tooltip(self.e_tmo, "Сколько минут ждать один этап (например geometry).\n"
-                            "0 = ждать сколько нужно (лимита нет).\n"
-                            "Хранится в конфиге: safety.stage_timeout_min.")
+        # 07.11: toast/звуки/авто-лог/лимит этапа переехали на вкладку
+        # «Настройки» — это настройки программы, а не переноса
+        # (22.10: старую галочку «Звук по завершении» (v_sound/play
+        # gui.sound_on_done) слили с «Звуками событий» — один переключатель)
 
         # 22.10: пресеты настроек (просто выбор под задачу)
         pres_l = ctk.CTkLabel(left, text="Пресеты", font=("Segoe UI", 12, "bold"),
@@ -2340,18 +2317,8 @@ class App(ctk.CTk):
            "Очистка приёмника от моделей (.mdl/.mdx) без ссылок и\nсвязанных .blp. Скан учитывает таблицы, код, w3i/skin/misc/imp,\nтекстуры ВНУТРИ mdl/mdx (Image/TEXS), вариации декора.\nСкан -> список с галочками -> подтверждение -> перенос в\n<конфиг>_work/transfer_backup/unused_models/<штамп>/\n(манифест внутри); записи файлов убираются из imp-списков.\nТекстуры забираются только вместе со своими моделями.\nГалочка «Каскадный поиск текстур»: imp-списки НЕ считаются\nссылкой — ловятся файлы «упакован, но не используется».\n«Откатить очистку...» возвращает файлы и imp-записи;\n«Лог» — журнал операций (unused_models_log.txt).",
            color='warn', pos=15)
         # 06.11: валидатор целостности приложения (tool_integrity.py,
-        # по образцу doctor из TextTools) — одна кнопка отвечает
-        # «всё ли на месте» без запуска операций
-        self.b_integrity = ab_svc('Проверка и чистка',
-           "Целостность приложения...",
-           self._integrity_window,
-           "Валидатор целостности: ядро, этапы STAGES, инструменты,\n"
-           "pjass (Parser/), батники (правило ASCII+CRLF), гейты/тесты,\n"
-           "доки, transfer_config.json (source/target, stage_enabled) и\n"
-           "git-гигиена (незакоммиченное, НЕЗАПУШЕННЫЕ коммиты —\n"
-           "риск при откате песочницы). Только чтение.\n"
-           "Коды 0/1/2; ВНИМАНИЕ не считается провалом.",
-           pos=16)
+        # по образцу doctor из TextTools) — 07.11 переехал на вкладку
+        # «Настройки» (карточка «Программа»)
         # 05.11 (вечер): ремкомплект приёмника — кнопки группы
         # «Бэкап и восстановление» (tool_map_backup, tool_gg_null).
         # Бэкап только читает карту (пишет в <карта>_backups); восстановление
@@ -2457,11 +2424,111 @@ class App(ctk.CTk):
                           self.b_codechk, self.b_cjasschk, self.b_buildchk,
                           self.b_iconchk, self.b_dupchk, self.b_garbchk,
                           self.b_jcheck, self.b_pjasschk, self.b_w3rchk,
-                          self.b_integrity,
                           self.b_baknew, self.b_bakrestore, self.b_ggfix,
                           self.b_rawconv, self.b_deob, self.b_import_trig,
                           self.b_split_mono, self.b_manifest,
                           self.b_openfolder]
+
+        # --- 07.11 (v6.2.0): вкладка «Настройки» — настройки ПРОГРАММЫ ---
+        # По образцу настроек TextTools: отдельная вкладка с версией,
+        # валидатором целостности и видом. Настройки переноса (этапы,
+        # таблицы, пресеты) остаются на вкладке «Перенос».
+        ctk.CTkLabel(tab_st, text="Настройки программы: версия, вид, уведомления, валидатор.\n"
+                     "Настройки переноса (этапы, таблицы, пресеты) — на вкладке «Перенос».",
+                     font=FONT_SMALL, justify="left").pack(anchor="w", padx=12, pady=(8, 2))
+
+        # Программа: версия + валидатор + папка программы
+        stf1, sti1 = self._card(tab_st, "Программа")
+        stf1.pack(fill="x", padx=10, pady=(4, 4))
+        st_row_ver = ctk.CTkFrame(sti1, fg_color="transparent")
+        st_row_ver.pack(fill="x")
+        ctk.CTkLabel(st_row_ver, text="Версия:", font=FONT_SMALL).pack(side="left")
+        ctk.CTkLabel(st_row_ver, text="v" + APP_VERSION,
+                     font=FONT_MONO).pack(side="left", padx=(6, 10))
+        ctk.CTkLabel(st_row_ver, text="изменения GUI повышают версию (AGENTS.md §7.6)",
+                     font=FONT_MICRO,
+                     text_color=("gray40", "gray60")).pack(side="left")
+        Tooltip(st_row_ver, "Версия приложения. Показывается также в\n"
+                            "заголовке окна и в шапке.")
+        st_row_prog = ctk.CTkFrame(sti1, fg_color="transparent")
+        st_row_prog.pack(fill="x", pady=(6, 0))
+        self.b_integrity = ab(st_row_prog, "Целостность приложения...",
+           self._integrity_window,
+           "Валидатор целостности: ядро, этапы STAGES, инструменты,\n"
+           "pjass (Parser/), батники (правило ASCII+CRLF), гейты/тесты,\n"
+           "доки, transfer_config.json (source/target, stage_enabled) и\n"
+           "git-гигиена (незакоммиченное, НЕЗАПУШЕННЫЕ коммиты —\n"
+           "риск при откате песочницы). Только чтение.\n"
+           "Коды 0/1/2; ВНИМАНИЕ не считается провалом.", w=210)
+        self.b_openprog = ab(st_row_prog, "Открыть папку программы", self._open_here,
+           "Открыть папку программы (transfer_gui_ctk.py, конфиги,\nинструменты) в проводнике.", w=200)
+
+        # Вид: тема (дубль шапочного переключателя) + шрифт журнала
+        stf2, sti2 = self._card(tab_st, "Вид")
+        stf2.pack(fill="x", padx=10, pady=(4, 4))
+        st_row_theme = ctk.CTkFrame(sti2, fg_color="transparent")
+        st_row_theme.pack(fill="x")
+        ctk.CTkLabel(st_row_theme, text="Тема:", font=FONT_SMALL).pack(side="left")
+        self.theme_seg2 = ctk.CTkSegmentedButton(
+            st_row_theme, values=list(self.THEME_RU), height=26,
+            command=self._toggle_theme)
+        self.theme_seg2.set({"light": "Светлая", "dark": "Тёмная"}.get(APPEARANCE, "Тёмная"))
+        self.theme_seg2.pack(side="left", padx=(10, 0))
+        for ch in self.theme_seg2.winfo_children():
+            try:
+                Tooltip(ch, "Светлая или тёмная тема. Выбор сохраняется.\n"
+                            "Переключатель дублирует шапку — оба синхронны.")
+            except Exception:
+                pass
+        st_row_font = ctk.CTkFrame(sti2, fg_color="transparent")
+        st_row_font.pack(fill="x", pady=(8, 0))
+        ctk.CTkLabel(st_row_font, text="Шрифт журнала:", font=FONT_SMALL).pack(side="left")
+        st_bfm = ctk.CTkButton(st_row_font, text="А−", width=34, height=26,
+                               command=lambda: self._log_font(-1))
+        st_bfm.pack(side="left", padx=(10, 2))
+        Tooltip(st_bfm, "Уменьшить шрифт журнала (минимум 7).")
+        st_bfp = ctk.CTkButton(st_row_font, text="А+", width=34, height=26,
+                               command=lambda: self._log_font(1))
+        st_bfp.pack(side="left", padx=2)
+        Tooltip(st_bfp, "Увеличить шрифт журнала (максимум 16).")
+        self.lbl_font_size = ctk.CTkLabel(st_row_font, text=str(self.log_size),
+                                          font=FONT_MONO, width=30)
+        self.lbl_font_size.pack(side="left", padx=(6, 0))
+        Tooltip(self.lbl_font_size, "Текущий размер шрифта журнала.\n"
+                                    "Сохраняется в конфиг сразу (gui.log_font).")
+
+        # Уведомления и прогон: переехало из «Опций» вкладки Перенос
+        stf3, sti3 = self._card(tab_st, "Уведомления и прогон")
+        stf3.pack(fill="x", padx=10, pady=(4, 8))
+        self.v_toast = tk.BooleanVar(value=True)
+        c8 = ctk.CTkCheckBox(sti3, text="Всплывающие уведомления (toast)", variable=self.v_toast,
+                             font=FONT_SMALL, checkbox_width=18, checkbox_height=18)
+        c8.pack(anchor="w", pady=2)
+        Tooltip(c8, "Компактные уведомления в углу окна: этап упал, прогон завершён,\n"
+                    "конфиг сохранён. Само исчезает за несколько секунд,\n"
+                    "закрывается кликом.")
+        self.v_sounds = tk.BooleanVar(value=True)
+        c9 = ctk.CTkCheckBox(sti3, text="Звуки событий", variable=self.v_sounds,
+                             font=FONT_SMALL, checkbox_width=18, checkbox_height=18)
+        c9.pack(anchor="w", pady=2)
+        Tooltip(c9, "Системные звуки Windows: упал этап, прогон завершён.\n"
+                    "Хранится в конфиге: gui.sounds.")
+        self.v_autolog = tk.BooleanVar(value=False)
+        c7 = ctk.CTkCheckBox(sti3, text="Авто-открыть лог после прогона", variable=self.v_autolog,
+                             font=FONT_SMALL, checkbox_width=18, checkbox_height=18)
+        c7.pack(anchor="w", pady=2)
+        Tooltip(c7, "После завершения прогона открыть logs/transfer.log.")
+        # 21.10: лимит этапа настраивается; 0 = без лимита. Жёсткие
+        # 15 минут убивали рабочий этап на больших картах.
+        st_row_tmo = ctk.CTkFrame(sti3, fg_color="transparent")
+        st_row_tmo.pack(fill="x", pady=(6, 0))
+        ctk.CTkLabel(st_row_tmo, text="Лимит этапа, мин:", font=FONT_SMALL).pack(side="left")
+        self.e_tmo = ctk.CTkEntry(st_row_tmo, font=FONT_MONO, width=64, height=26)
+        self.e_tmo.pack(side="left", padx=6)
+        self.e_tmo.insert(0, "15")
+        Tooltip(self.e_tmo, "Сколько минут ждать один этап (например geometry).\n"
+                            "0 = ждать сколько нужно (лимита нет).\n"
+                            "Хранится в конфиге: safety.stage_timeout_min.")
 
         # --- статусбар ---
         # 22.10 (UI): перенесён выше вкладок (до них по порядку паковки).
@@ -2511,10 +2578,7 @@ class App(ctk.CTk):
         # открыть папку в один клик (файловый журнал показывает только хвост)
         ctk.CTkButton(lbar, text="Папка журналов", width=110, height=26,
                       command=self._open_logdir).pack(side="left", padx=2)
-        ctk.CTkButton(lbar, text="А-", width=30, height=26,
-                      command=lambda: self._log_font(-1)).pack(side="left", padx=(8, 1))
-        ctk.CTkButton(lbar, text="А+", width=30, height=26,
-                      command=lambda: self._log_font(1)).pack(side="left", padx=1)
+        # 07.11: А−/А+ переехали на вкладку «Настройки» (карточка «Вид»)
 
         log_wrap = ctk.CTkFrame(li, fg_color="transparent")
         log_wrap.pack(fill="both", expand=True)
@@ -2756,6 +2820,15 @@ class App(ctk.CTk):
             self._save_cfg()
         except Exception as e:
             self._log('тема не сохранена в конфиг: %s' % e, 'err')
+        # 07.11: два переключателя (шапка и «Настройки») — синхронизируем;
+        # .set() не вызывает command, зацикливания нет
+        _themename = {"light": "Светлая", "dark": "Тёмная"}.get(value, value)
+        for seg in (getattr(self, 'theme_seg', None), getattr(self, 'theme_seg2', None)):
+            try:
+                if seg is not None:
+                    seg.set(_themename)
+            except Exception:
+                pass
         self._apply_log_theme()
 
     def _apply_log_theme(self):
@@ -2836,6 +2909,15 @@ class App(ctk.CTk):
     def _log_font(self, delta):
         self.log_size = max(7, min(16, self.log_size + delta))
         self.log.configure(font=('Consolas', self.log_size))
+        # 07.11: размер виден на «Настройках» и сохраняется сразу (как тема)
+        try:
+            self.lbl_font_size.configure(text=str(self.log_size))
+        except Exception:
+            pass
+        try:
+            self._save_cfg()
+        except Exception as e:
+            self._log('размер шрифта журнала не сохранён: %s' % e, 'err')
 
     def _log_path(self):
         # 20.10 (аудит): журнал на конфиг — согласовано с transfer_run.log()
@@ -4013,6 +4095,11 @@ class App(ctk.CTk):
         self.v_autolog.set(g.get('autolog', False))
         self.log_size = g.get('log_font', 9)
         self.log.configure(font=('Consolas', self.log_size))
+        # 07.11: подпись размера на «Настройках» — вместе с журналом
+        try:
+            self.lbl_font_size.configure(text=str(self.log_size))
+        except Exception:
+            pass
         geo = g.get('geometry')
         if geo:
             try:

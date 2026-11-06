@@ -140,12 +140,36 @@ try:
 
     # 1) вкладки
     for tabname in ('Перенос', 'Обслуживание', 'Геометрия', 'Сравнение',
-                    'Журнал'):
+                    'Журнал', 'Настройки'):
         try:
             app.tabview.tab(tabname)
             check(True, 'вкладка на месте: %s' % tabname)
         except Exception:
             check(False, 'вкладки нет: %s' % tabname)
+
+    # 1b) вкладка «Настройки» (07.11, v6.2.0): валидатор, вид, уведомления
+    check(hasattr(app, 'b_integrity')
+          and callable(app.b_integrity.cget('command')),
+          '«Настройки»: валидатор целостности на месте')
+    check(app.b_integrity not in getattr(app, '_svc_btns', []),
+          'валидатор целостности не в _svc_btns (переехал на «Настройки»)')
+    check(hasattr(app, 'b_openprog')
+          and callable(app.b_openprog.cget('command')),
+          '«Настройки»: «Открыть папку программы» на месте')
+    check(hasattr(app, 'theme_seg2') and hasattr(app, 'lbl_font_size')
+          and hasattr(app, 'e_tmo'),
+          '«Настройки»: тема, шрифт журнала, лимит этапа на месте')
+    app._log_font(1)
+    check(app.lbl_font_size.cget('text') == str(app.log_size),
+          '«Настройки»: подпись размера шрифта следует за _log_font')
+    app._toggle_theme('Светлая')
+    check(app.theme_seg.get() == 'Светлая'
+          and app.theme_seg2.get() == 'Светлая',
+          'переключатели темы (шапка и «Настройки») синхронны')
+    app._toggle_theme('Тёмная')
+    check(app.theme_seg.get() == 'Тёмная'
+          and app.theme_seg2.get() == 'Тёмная',
+          'тема вернулась на тёмную после реверса')
 
     # 2) гигиена виджетов
     ws = []

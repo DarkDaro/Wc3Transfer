@@ -58,8 +58,10 @@ SCHEMA = [
     ('b_repair',     'Проверка и чистка', 13, '_repair_main'),
     ('b_gdedup',     'Проверка и чистка', 14, '_gdedup_window'),
     ('b_umodels',    'Проверка и чистка', 15, '_umodels_window'),
-    # 06.11: валидатор целостности приложения (tool_integrity.py)
-    ('b_integrity',  'Проверка и чистка', 16, '_integrity_window'),
+    # 07.11: валидатор целостности переехал на вкладку «Настройки»
+    # (карточка «Программа», pack-ряд st_row_prog)
+    ('b_openprog',   'Настройки', None, '_open_here'),
+    ('b_integrity',  'Настройки', None, '_integrity_window'),
     # Бэкап и восстановление (0-2)
     ('b_baknew',     'Бэкап и восстановление', 0, '_cmd_backup_new'),
     ('b_bakrestore', 'Бэкап и восстановление', 1, '_cmd_backup_restore'),
@@ -128,6 +130,8 @@ def main():
                 group = 'Перенос-1' if parent == 'btns' else 'Перенос-2'
             elif parent == 'gbtns':
                 group = 'Геометрия'
+            elif parent == 'st_row_prog':
+                group = 'Настройки'
             else:
                 group = '?'
             real[name] = {'group': group, 'text': text, 'pos': None,
