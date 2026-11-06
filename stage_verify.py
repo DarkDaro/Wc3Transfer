@@ -377,6 +377,24 @@ def main():
                 return i, l.strip()[:110]
         return None
     trig_s = os.path.join(cfg.get('source', ''), 'trigger')
+    # 07.11: basename -> [(путь, глубина)] по донору (лениво, один проход).
+    # Приёмник кладёт донорские файлы под другими папками/префиксами
+    # (SG/, «code-split ...», entry-каталог), поэтому сравнение по rel-пути
+    # промахивается — а порча может быть УНАСЛЕДОВАНА из донора (инцидент
+    # LOWSG: LG нёс 31 лишнюю «)» в 1-Init.j). Подсказка экономит вскрытие.
+    _donor_by_name = None
+
+    def _donor_depths(name):
+        nonlocal _donor_by_name
+        if _donor_by_name is None:
+            _donor_by_name = {}
+            if os.path.isdir(trig_s):
+                for _r, _d, _fs in os.walk(trig_s):
+                    for _fn in _fs:
+                        if _fn.endswith('.j'):
+                            _donor_by_name.setdefault(_fn, []).append(
+                                os.path.join(_r, _fn))
+        return _donor_by_name.get(name, [])
     for ddir in ddirs:
         if not os.path.isdir(ddir) or os.path.abspath(ddir) in seen_dirs:
             continue
@@ -405,6 +423,18 @@ def main():
                               '| строка %d: %s' % (_pn[0], _pn[1]))
                     else:
                         print('ДИСБАЛАНС СКОБОК:', f, 'глубина', depth)
+                    # 07.11: а не лежит ли тот же файл в доноре с той же
+                    # глубиной? (порча может быть унаследована — LG нёс
+                    # свои -31; rel-путь при этом не совпадает)
+                    _same = [(_dp, _cand)
+                             for _cand in _donor_depths(f)
+                             for _dp in (paren_depth(_cand),)
+                             if _dp == depth]
+                    if _same:
+                        print('ПРИМЕЧАНИЕ: тот же дисбаланс уже в доноре '
+                              '(%s, глубина %d) — порча унаследована, '
+                              'чини донора: fix_paren_donor.bat'
+                              % (_same[0][1], _same[0][0]))
                     errs += 1
 
     # 01.11: дубли функций по перенесённым папкам (+ шапка code.j).
