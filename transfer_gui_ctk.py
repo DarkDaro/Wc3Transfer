@@ -33,6 +33,11 @@ import stage_repair as sr
 
 import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work, изоляция конфигов
 
+# 07.11: версия приложения — в заголовке окна, шапке и на вкладке
+# «Настройки». Правило: любое изменение transfer_gui_ctk.py повышает
+# версию (фича — второй разряд, фикс/правка — третий) в том же коммите.
+APP_VERSION = '6.1.0'
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(HERE, 'transfer_config.json')
 
@@ -498,7 +503,10 @@ class App(ctk.CTk):
 
     def __init__(self):
         super().__init__()
-        self.title('Утилита переноса объектов между картами (w3x2lni) — v6 CTk')
+        # 07.11: версия приложения в заголовке (APP_VERSION, правило
+        # обновления — рядом с константой)
+        self.title('Утилита переноса объектов между картами (w3x2lni) — v%s CTk'
+                   % APP_VERSION)
         # 20.09: контенту нужно ~1130px высоты — окно 860 давило журнал
         # и ленту прогресса. 21.10 (аудит): на 1920x1080 окно 1264x1130
         # уходило нижним краем за экран — статусбар был не виден.
@@ -803,6 +811,10 @@ class App(ctk.CTk):
                      corner_radius=0).pack(fill="x")   # 20.10: фирменная полоса
         ctk.CTkLabel(head, text="  Утилита переноса объектов",
                      font=("Segoe UI", 15, "bold")).pack(side="left", padx=8, pady=8)
+        # 07.11: версия рядом с названием — видна без заголовка окна
+        # (на некоторых раскладках заголовок срезан)
+        ctk.CTkLabel(head, text="v" + APP_VERSION, font=FONT_SMALL,
+                     text_color=("gray45", "gray60")).pack(side="left", padx=(0, 6))
         ctk.CTkLabel(head, text="w3x2lni", font=FONT_SMALL,
                      text_color=("gray45", "gray60")).pack(side="left", padx=4)
         self.head_status = ctk.CTkLabel(head, text="", font=FONT_SMALL)
