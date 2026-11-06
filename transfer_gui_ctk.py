@@ -451,6 +451,24 @@ def hint(widget, text):
         pass
 
 
+def _opens_window(cmd):
+    # 05.11 (ночь 6): автоопределение «кнопка открывает окно» —
+    # для маркера ▸ в тексте. У метода окна имя заканчивается на
+    # _window; у lambda-обёртки над _diag_window/_xxx_window
+    # имя окна видно в co_names (атрибуты через LOAD_ATTR).
+    # Уровень модуля — чтобы tests/test_marker_logic.py проверял
+    # реальную логику без запуска GUI.
+    fn = getattr(cmd, '__func__', cmd)
+    name = getattr(fn, '__name__', '')
+    if name.endswith('_window'):
+        return True
+    if name == '<lambda>':
+        names = getattr(getattr(fn, '__code__', None),
+                        'co_names', ())
+        return any('_window' in n for n in names)
+    return False
+
+
 class App(ctk.CTk):
     # 29.09: авто-подгонка Toplevel-окон под контент (правило: нижние
     # кнопки не должны обрезаться). Окно растёт под содержимое, но не
@@ -1002,20 +1020,8 @@ class App(ctk.CTk):
         svc_misc = svc_group("Отчёты и прочее")
         self._svc_pos = {}
 
-        def _opens_window(cmd):
-            # 05.11 (ночь 6): автоопределение «кнопка открывает окно» —
-            # для маркера ▸ в тексте. У метода окна имя заканчивается на
-            # _window; у lambda-обёртки над _diag_window/_xxx_window
-            # имя окна видно в co_names (атрибуты через LOAD_ATTR).
-            fn = getattr(cmd, '__func__', cmd)
-            name = getattr(fn, '__name__', '')
-            if name.endswith('_window'):
-                return True
-            if name == '<lambda>':
-                names = getattr(getattr(fn, '__code__', None),
-                                'co_names', ())
-                return any('_window' in n for n in names)
-            return False
+        # 05.11 (ночь 6): «кнопка открывает окно» определяет модульная
+        # _opens_window (уровень модуля — тестируется без GUI).
 
         def ab_svc(group, text, cmd, hint_text=None, color=None, pos=None):
             # 05.11 (аудит): pos — явная позиция в сетке группы; порядок
