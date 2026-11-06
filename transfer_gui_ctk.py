@@ -2327,6 +2327,19 @@ class App(ctk.CTk):
            self._umodels_window,
            "Очистка приёмника от моделей (.mdl/.mdx) без ссылок и\nсвязанных .blp. Скан учитывает таблицы, код, w3i/skin/misc/imp,\nтекстуры ВНУТРИ mdl/mdx (Image/TEXS), вариации декора.\nСкан -> список с галочками -> подтверждение -> перенос в\n<конфиг>_work/transfer_backup/unused_models/<штамп>/\n(манифест внутри); записи файлов убираются из imp-списков.\nТекстуры забираются только вместе со своими моделями.\nГалочка «Каскадный поиск текстур»: imp-списки НЕ считаются\nссылкой — ловятся файлы «упакован, но не используется».\n«Откатить очистку...» возвращает файлы и imp-записи;\n«Лог» — журнал операций (unused_models_log.txt).",
            color='warn', pos=15)
+        # 06.11: валидатор целостности приложения (tool_integrity.py,
+        # по образцу doctor из TextTools) — одна кнопка отвечает
+        # «всё ли на месте» без запуска операций
+        self.b_integrity = ab_svc('Проверка и чистка',
+           "Целостность приложения...",
+           self._integrity_window,
+           "Валидатор целостности: ядро, этапы STAGES, инструменты,\n"
+           "pjass (Parser/), батники (правило ASCII+CRLF), гейты/тесты,\n"
+           "доки, transfer_config.json (source/target, stage_enabled) и\n"
+           "git-гигиена (незакоммиченное, НЕЗАПУШЕННЫЕ коммиты —\n"
+           "риск при откате песочницы). Только чтение.\n"
+           "Коды 0/1/2; ВНИМАНИЕ не считается провалом.",
+           pos=16)
         # 05.11 (вечер): ремкомплект приёмника — кнопки группы
         # «Бэкап и восстановление» (tool_map_backup, tool_gg_null).
         # Бэкап только читает карту (пишет в <карта>_backups); восстановление
@@ -2432,6 +2445,7 @@ class App(ctk.CTk):
                           self.b_codechk, self.b_cjasschk, self.b_buildchk,
                           self.b_iconchk, self.b_dupchk, self.b_garbchk,
                           self.b_jcheck, self.b_pjasschk, self.b_w3rchk,
+                          self.b_integrity,
                           self.b_baknew, self.b_bakrestore, self.b_ggfix,
                           self.b_rawconv, self.b_deob, self.b_import_trig,
                           self.b_split_mono, self.b_manifest,
@@ -4871,6 +4885,18 @@ class App(ctk.CTk):
     # Скан в фоне (in-process), список с галочками, подтверждение,
     # перенос в бэкап через tool_unused_models.backup_selected;
     # после переноса — повторный скан (список должен опустеть).
+    def _integrity_window(self):
+        # 06.11: валидатор целостности приложения (tool_integrity.py)
+        self._diag_window(
+            'integrity', 'Целостность приложения', [],
+            lambda v: [sys.executable, '-u',
+                       os.path.join(HERE, 'tool_integrity.py')],
+            note='Проверка БЕЗ запуска операций: ядро, этапы STAGES,\n'
+                 'инструменты, pjass, батники (ASCII+CRLF), гейты/тесты,\n'
+                 'доки, конфиг (source/target, stage_enabled), git-гигиена.\n'
+                 'ВНИМАНИЕ не считается провалом; код 1 — есть ПРОВАЛЫ.',
+            btn_label='Проверить')
+
     def _umodels_window(self):
         w0 = self._win_existing('umodels')
         if w0 is not None:
