@@ -14,7 +14,7 @@ rem  monolith is regenerated from the tree), resave in the editor
 rem  (rebuilds the monolith), then rerun this check to verify.
 rem
 rem  Usage:
-rem    check_pjass.bat                          - default LOWWWWNEW
+rem    check_pjass.bat                          - default LOWWWW222
 rem    check_pjass.bat C:\path\to\lni-map       - custom map path
 rem
 rem  Requires: Parser\ subfolder next to this bat with
@@ -29,12 +29,12 @@ setlocal enabledelayedexpansion
 cd /d "%~dp0"
 
 set MAP=%~1
-if "%MAP%"=="" set MAP=C:\AgentLetta\LOWWWWNEW
+if "%MAP%"=="" set MAP=C:\AgentLetta\LOWWWW222
 
 if not exist "%MAP%" (
     echo [ERROR] map folder not found: %MAP%
     echo Usage: check_pjass.bat "C:\path\to\lni-map"
-    echo Default: C:\AgentLetta\LOWWWWNEW
+    echo Default: C:\AgentLetta\LOWWWW222
     pause
     exit /b 2
 )

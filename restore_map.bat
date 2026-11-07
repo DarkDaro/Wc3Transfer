@@ -6,14 +6,14 @@ rem  Interactive: shows a plan first; writes only after confirm;
 rem  keeps an undo point in ^<map^>_backups\undo_^<stamp^>.
 rem  Restores ADD/OVERWRITE only - nothing is deleted from the map.
 rem  Usage:
-rem    restore_map.bat                 - default map (LOWWWWNEW)
+rem    restore_map.bat                 - default map (LOWWWW222)
 rem    restore_map.bat C:\path\to\map  - custom lni map folder
 rem ============================================================
 setlocal enabledelayedexpansion
 cd /d "%~dp0"
 
 set MAP=%~1
-if "%MAP%"=="" set MAP=C:\AgentLetta\LOWWWWNEW
+if "%MAP%"=="" set MAP=C:\AgentLetta\LOWWWW222
 
 python --version >nul 2>&1
 if errorlevel 1 (

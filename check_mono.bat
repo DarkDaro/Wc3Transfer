@@ -12,7 +12,7 @@ setlocal enabledelayedexpansion
 cd /d "%~dp0"
 
 set MAP=%~1
-if "%MAP%"=="" set MAP=C:\AgentLetta\LOWWWWNEW
+if "%MAP%"=="" set MAP=C:\AgentLetta\LOWWWW222
 
 rem -- selftest mode
 if "%MAP%"=="--selftest" (

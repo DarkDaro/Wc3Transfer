@@ -6,7 +6,7 @@ rem  (e.g. "JASS syntax error, line 1: library cjLib..." - a
 rem  dialect source got into the monolith, diagnosis 05.11).
 rem  Menu = repair presets; engine is tool_map_backup.py.
 rem  Usage:
-rem    receiver_repair.bat                 - default map (LOWWWWNEW)
+rem    receiver_repair.bat                 - default map (LOWWWW222)
 rem    receiver_repair.bat C:\path\to\map  - custom lni map folder
 rem  Rule of thumb: BACKUP FIRST (item 2), then repair.
 rem ============================================================
@@ -14,7 +14,7 @@ setlocal enabledelayedexpansion
 cd /d "%~dp0"
 
 set MAP=%~1
-if "%MAP%"=="" set MAP=C:\AgentLetta\LOWWWWNEW
+if "%MAP%"=="" set MAP=C:\AgentLetta\LOWWWW222
 
 python --version >nul 2>&1
 if errorlevel 1 (

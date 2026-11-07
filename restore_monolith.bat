@@ -6,7 +6,7 @@ rem  crashes on the map code ("JASS syntax error, line 1:
 rem  library cjLib..."): put back the receiver's OWN monolith.
 rem  Does NOT touch the trigger tree, tables, imports.
 rem  Usage:
-rem    restore_monolith.bat                 - default map (LOWWWWNEW)
+rem    restore_monolith.bat                 - default map (LOWWWW222)
 rem    restore_monolith.bat C:\path\to\map  - custom lni map folder
 rem  Typical sources (choose when asked):
 rem    - a backup made by backup_map.bat / receiver_repair.bat [2]
@@ -18,7 +18,7 @@ setlocal enabledelayedexpansion
 cd /d "%~dp0"
 
 set MAP=%~1
-if "%MAP%"=="" set MAP=C:\AgentLetta\LOWWWWNEW
+if "%MAP%"=="" set MAP=C:\AgentLetta\LOWWWW222
 
 python --version >nul 2>&1
 if errorlevel 1 (

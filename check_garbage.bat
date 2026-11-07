@@ -8,7 +8,7 @@ rem  (the usual victim of the globals cleanup), and --vs diff
 rem  against a backup folder.
 rem  Read-only: no files of the map are modified.
 rem  Usage:
-rem    check_garbage.bat                       - default map (LOWWWWNEW)
+rem    check_garbage.bat                       - default map (LOWWWW222)
 rem    check_garbage.bat C:\path\to\map        - custom lni map folder
 rem    check_garbage.bat C:\map C:\backup      - also diff vs backup
 rem    check_garbage.bat --selftest            - tool selftest
@@ -18,7 +18,7 @@ cd /d "%~dp0"
 
 set MAP=%~1
 set VS=%~2
-if "%MAP%"=="" set MAP=C:\AgentLetta\LOWWWWNEW
+if "%MAP%"=="" set MAP=C:\AgentLetta\LOWWWW222
 
 rem -- selftest mode
 if "%MAP%"=="--selftest" (
