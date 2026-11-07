@@ -740,6 +740,49 @@ def main():
                 wprint('EMPTY_FILE: %s: %d секций с ПУСТЫМ file (предупреждение, донор живёт с ними)' % (_t, _n_empty))
         print('декор таблицы: проверено (doodad/destructable: escape, дубли, BOM, U+FFFD)')
 
+    # ===== 07.11: валидация Lua-escape во ВСЕХ таблицах приёмника =====
+    # LNI w3x2lni компилирует как Lua-код (frontend_lni): невалидная
+    # escape-последовательность в кавычках ('\В') роняет СБОРКУ карты —
+    # «ability:93973: invalid escape sequence near '\В'», прогон
+    # LOWWWW222 07.11. Раньше проверялись только file-поля декора.
+    if isinstance(cfg.get('tables'), list):
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import lni_escape as _lesc
+        _esc_tables = 0
+        for _t in cfg['tables']:
+            _fp = os.path.join(tgt, 'table', _t + '.ini')
+            if not os.path.exists(_fp):
+                continue
+            _esc_tables += 1
+            _s = io.open(_fp, 'rb').read().decode('utf-8', errors='surrogateescape')
+            _probs = _lesc.scan_file_text(_s)
+            _esc = [p for p in _probs if p['kind'] == 'escape']
+            _unc = [p for p in _probs if p['kind'] == 'unclosed']
+            _unq = [p for p in _probs if p['kind'] == 'unquoted']
+            if _esc:
+                errs += 1
+                print('ESCAPE-BUILD: %s: %d значений с невалидным Lua-escape — '
+                      'сборка упадёт (invalid escape sequence)' % (_t, len(_esc)))
+                for _p in _esc[:10]:
+                    print('  [%s] %s: %s' % (_p['section'], _p['field'], _p['seq']))
+                print('    починка готового приёмника: python tool_lni_escape_fix.py <config.json>')
+            if _unc:
+                errs += 1
+                print('ESCAPE-BUILD: %s: %d значений с НЕЗАКРЫТОЙ строкой '
+                      '(донорский дефект) — сборка упадёт' % (_t, len(_unc)))
+                for _p in _unc[:10]:
+                    print('  [%s] %s: %s' % (_p['section'], _p['field'], _p['seq']))
+            if _unq:
+                warns += 1
+                wprint('ESCAPE-BUILD: %s: %d значений с backslash вне кавычек '
+                       '(Lua такой lni не скомпилирует) — проверь вручную'
+                       % (_t, len(_unq)))
+                for _p in _unq[:10]:
+                    wmore('  [%s] %s: %s' % (_p['section'], _p['field'], _p['seq']))
+        if _esc_tables:
+            print('LNI escape: проверено таблиц: %d (кавычки + \\ — Lua-семантика lni)'
+                  % _esc_tables)
+
     # 28.10: карта-файлы: doo z-кратность + wpm/shd согласованность с сеткой w3e
     try:
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

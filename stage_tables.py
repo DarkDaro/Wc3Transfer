@@ -10,6 +10,7 @@ import io, os, sys, json, re
 
 import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work
 import table_quotes  # 05.11: прямые кавычки в значениях -> «ёлочки»
+import lni_escape  # 07.11: невалидные Lua-escape в значениях (\В) -> \\В
 
 def parse_sections_raw(path):
     """Секции с сырыми строками (сохранение форматирования)."""
@@ -281,6 +282,8 @@ def main():
     _key_parts.append('tgt:' + tgt)
     # 05.11: переключение санитайзера кавычек тоже сбрасывает update
     _key_parts.append('fixq:%s' % bool(cfg.get('tables_fix_quotes', True)))
+    # 07.11: переключение санитайзера escape тоже сбрасывает update
+    _key_parts.append('fxe:%s' % bool(cfg.get('tables_fix_escapes', True)))
     _upd_key = hashlib.md5('|'.join(_key_parts).encode('utf-8')).hexdigest()
     _key_p = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                           'tables_upd_key.json')  # справочник утилиты, не рабочий файл
@@ -316,8 +319,20 @@ def main():
               'поля с ", и " уедут в бинарный obj '
               '(отчёт w3x2lni TEXT_CANT_ESCAPE_IN_TXT)')
     _q_total = {'quotes': 0, 'fields': 0, 'odd': []}
+    # 07.11: санитайзер escape (tables_fix_escapes, по умолчанию ВКЛ):
+    # одиночный \ перед невалидным Lua-escape-символом удваивается
+    # ("...\Взрыв.blp" -> "...\\Взрыв.blp"), иначе сборка карты падает
+    # «invalid escape sequence near '\В'» (frontend_lni компилирует
+    # lni как Lua-код). Прогон LOWWWW222 07.11: ability:93973.
+    _fix_e = bool(cfg.get('tables_fix_escapes', True))
+    if not _fix_e:
+        print('санитайзер escape выключен (tables_fix_escapes=false): '
+              'пути с одиночным обратным слешем в кавычках уронят сборку '
+              '(invalid escape sequence)')
+    _e_total = {'fixed': 0, 'problems': []}
     for t in cfg['tables']:
         _q_table = {'quotes': 0, 'fields': 0, 'odd': []}
+        _e_table = {'fixed': 0, 'problems': []}
         sp = os.path.join(src, 'table', t + '.ini')
         tp = os.path.join(tgt, 'table', t + '.ini')
         if not os.path.exists(tp):
@@ -373,6 +388,13 @@ def main():
                 lines, _qs = table_quotes.fix_quotes_lines(lines)
                 table_quotes.merge_stats(_q_table, _qs)
                 table_quotes.merge_stats(_q_total, _qs)
+            if _fix_e:
+                # 07.11: невалидные Lua-escape в кавычках -> двойной \
+                lines, _es = lni_escape.fix_escapes_lines(lines)
+                _e_table['fixed'] += _es['fixed']
+                _e_table['problems'].extend(_es['problems'])
+                _e_total['fixed'] += _es['fixed']
+                _e_total['problems'].extend(_es['problems'])
             blocks.append('[' + new + ']' + chr(10) + chr(10).join(lines).rstrip() + chr(10))
         if dry:
             if blocks:
@@ -414,6 +436,12 @@ def main():
                     fields, _qs = table_quotes.fix_quotes_fields(fields)
                     table_quotes.merge_stats(_q_table, _qs)
                     table_quotes.merge_stats(_q_total, _qs)
+                if _fix_e:
+                    fields, _es = lni_escape.fix_escapes_fields(fields)
+                    _e_table['fixed'] += _es['fixed']
+                    _e_table['problems'].extend(_es['problems'])
+                    _e_total['fixed'] += _es['fixed']
+                    _e_total['problems'].extend(_es['problems'])
                 upd_text, nf, _ch = apply_std_fields(upd_text, new, fields)
                 if nf:
                     n_sec += 1
@@ -448,6 +476,12 @@ def main():
                     f2, _qs = table_quotes.fix_quotes_fields(f2)
                     table_quotes.merge_stats(_q_table, _qs)
                     table_quotes.merge_stats(_q_total, _qs)
+                if _fix_e:
+                    f2, _es = lni_escape.fix_escapes_fields(f2)
+                    _e_table['fixed'] += _es['fixed']
+                    _e_table['problems'].extend(_es['problems'])
+                    _e_total['fixed'] += _es['fixed']
+                    _e_total['problems'].extend(_es['problems'])
                 text, nf = apply_std_fields(text, sid, f2)[:2]
                 if nf:
                     n_std += nf
@@ -464,6 +498,10 @@ def main():
         _q_line = table_quotes.fmt_stats(t, _q_table)
         if _q_line:
             print(_q_line)
+        # 07.11: итог по таблице — что исправлено санитайзером escape
+        _e_line = lni_escape.fmt_stats(t, _e_table)
+        if _e_line:
+            print(_e_line)
 
         if blocks:
             ids = [b.split(']')[0][1:] for b in blocks[:12]]
@@ -474,6 +512,7 @@ def main():
           '| обновлено секций:', updated_secs, 'полей:', updated_fields,
           '| стандартных пропущено:', _std_skipped_total,
           '| кавычек заменено:', _q_total['quotes'],
+          '| escape исправлено:', _e_total['fixed'],
           ('(dry-run)' if dry else ''))
     # 24.10 (О3): ключ сохраняется только при успешном боевом update —
     # следующий прогон с неизменным донором пропустит обновление
