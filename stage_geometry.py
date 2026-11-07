@@ -676,6 +676,65 @@ def auto_offset(src, tgt):
     return (_bdi * 128, _bdj * 128)
 
 
+def parse_w3i_playable(tgt_map, WX0, WY0, WX1, WY1):
+    """07.11: игровая (playable) область приёмника из war3map.w3i.
+    Спека формата: после 3 int (version, saves, editor) идут 4 строки до
+    NUL (имя, автор, описание, игроки), затем float[8] cameraBounds, затем
+    4 int ДОПОЛНЕНИЯ в порядке лево, право, низ, верх — сколько КЛЕТОК
+    рельефа с каждой стороны лежит ВНЕ игровой зоны. Прямоугольник
+    восстанавливается от поля w3e:
+      x0 = WX0 + left*128, x1 = WX1 - right*128,
+      y0 = WY0 + bottom*128, y1 = WY1 - top*128.
+    Возвращает (x0, y0, x1, y1) или None (нет/битый w3i, невалидные
+    значения — тогда вызывающий отсеивает по всему полю)."""
+    wp = os.path.join(tgt_map, 'war3map.w3i')
+    if not os.path.exists(wp):
+        return None
+    try:
+        b = io.open(wp, 'rb').read()
+        off = 12
+        for _ in range(4):                 # имя, автор, описание, игроки
+            end = b.find(b'\x00', off)
+            if end < 0:
+                return None
+            off = end + 1
+        if off + 48 > len(b):
+            return None
+        f = struct.unpack('<8f', b[off:off + 32])
+        mg = struct.unpack('<4i', b[off + 32:off + 48])
+    except Exception:
+        return None
+    L, R, B, T = mg
+    x0, y0 = WX0 + L * 128.0, WY0 + B * 128.0
+    x1, y1 = WX1 - R * 128.0, WY1 - T * 128.0
+    if not (L >= 0 and R >= 0 and B >= 0 and T >= 0
+            and x1 - x0 >= 256 and y1 - y0 >= 256
+            and WX0 <= x0 < x1 <= WX1 and WY0 <= y0 < y1 <= WY1):
+        print('w3i ВНИМАНИЕ: дополнения камеры вне ожиданий '
+              '(лево=%d право=%d низ=%d верх=%d) — игровая область = всё поле'
+              % (L, R, B, T))
+        return None
+    # диагностика: порядок float cameraBounds в спеках расходится —
+    # пробуем два (LRBT = лево,право,низ,верх; LBRT = лево,низ,право,верх);
+    # на результат не влияет, прямоугольник считается от дополнений
+    _cf = {'LRBT': (f[0], f[2], f[1], f[3]),
+           'LBRT': (f[0], f[1], f[2], f[3])}
+    _hit = None
+    for _nm, (_fx0, _fy0, _fx1, _fy1) in _cf.items():
+        if (abs(_fx0 - x0) <= 128.5 and abs(_fy0 - y0) <= 128.5
+                and abs(_fx1 - x1) <= 128.5 and abs(_fy1 - y1) <= 128.5):
+            _hit = _nm
+            break
+    if _hit:
+        print('w3i: игровая область X [%.0f..%.0f], Y [%.0f..%.0f] '
+              '(дополнения камеры, сверено: %s)' % (x0, x1, y0, y1, _hit))
+    else:
+        print('w3i: игровая область X [%.0f..%.0f], Y [%.0f..%.0f] '
+              '(дополнения камеры; float не сверились: %s)'
+              % (x0, x1, y0, y1, ', '.join('%g' % v for v in f[:4])))
+    return (x0, y0, x1, y1)
+
+
 def main():
     cfgp = sys.argv[1]
     dry = '--dry-run' in sys.argv
@@ -748,6 +807,30 @@ def main():
         WX0, WX1, WY0, WY1 = -16384.0, 16384.0, -12288.0, 12288.0
         _tgt_cx, _tgt_cy = None, None
         print('geometry: w3e приёмника недоступен — границы LoW по умолчанию')
+    # 07.11: игровая (playable) область для отсева вставок — «чтобы объекты
+    # не выходили за игровую область». Приоритет: geometry.playable =
+    # [x0, y0, x1, y1] в конфиге > w3i приёмника (дополнения камеры) >
+    # всё поле w3e (старое поведение).
+    PB = geo.get('playable')
+    if PB:
+        if (isinstance(PB, (list, tuple)) and len(PB) == 4
+                and all(isinstance(v, (int, float)) for v in PB)
+                and PB[2] > PB[0] and PB[3] > PB[1]):
+            PX0, PY0, PX1, PY1 = map(float, PB)
+            print('geometry: игровая область из конфига: X [%.0f..%.0f], Y [%.0f..%.0f]'
+                  % (PX0, PX1, PY0, PY1))
+        else:
+            PB = None
+            print('geometry ВНИМАНИЕ: playable задан неверно '
+                  '(нужно [x0, y0, x1, y1]) — игнорирую')
+    if not PB:
+        _pb = parse_w3i_playable(tgt_map, WX0, WY0, WX1, WY1)
+        if _pb:
+            PX0, PY0, PX1, PY1 = _pb
+        else:
+            PX0, PY0, PX1, PY1 = WX0, WY0, WX1, WY1
+            print('geometry: игровая область не определена — отсев по всему полю w3e '
+                  '(можно задать geometry.playable = [x0, y0, x1, y1])')
     # 22.10: разделение декора и юнитов. Секция отсутствует/частичная = True:
     # старые конфиги работают по-прежнему (переносятся оба типа)
     # 03.11: третья категория — области (w3r), по умолчанию тоже включена;
@@ -829,7 +912,8 @@ def main():
                     skipped += 1
                     continue
                 nx, ny = r['x'] + dx, r['y'] + dy
-                if not (WX0 <= nx <= WX1) or not (WY0 <= ny <= WY1):
+                # 07.11: отсев по ИГРОВОЙ области, а не по всему полю w3e
+                if not (PX0 <= nx <= PX1) or not (PY0 <= ny <= PY1):
                     skipped += 1
                     continue
                 key = (nid, round(nx, 1), round(ny, 1))
@@ -850,7 +934,7 @@ def main():
                 new_recs.append({'raw': bytes(raw), 'new_id': nid, 'x': nx, 'y': ny, 'num': max_num})
                 t_keys.add(key)   # две одинаковые записи в доноре = одна вставка
                 added += 1
-            print('doo: было %d, добавится %d, пропущено (вне карты) %d, дублей %d'
+            print('doo: было %d, добавится %d, пропущено (вне игровой области) %d, дублей %d'
                   % (len(t_recs), added, skipped, dup)
                   + (' (повторный прогон — вставки уже стоят)' if dup else ''))
             if dry:
@@ -874,7 +958,9 @@ def main():
             print('w3r: префикс областей — "%s" (geometry.regions.prefix не задан)'
                   % rprefix)
         merge_w3r(src_map, tgt_map, dx, dy, rprefix, dry,
-                  bounds=(WX0, WY0, WX1, WY1))
+                  bounds=(PX0, PY0, PX1, PY1))
+    else:
+        print('w3r: перенос областей отключён (geometry.types.regions = false)')
 
     # ===== units (юниты, war3mapUnits.doo) =====
     if do_units:
@@ -910,7 +996,8 @@ def main():
                 continue
             x, y, z = struct.unpack('<3f', bytes(rec[8:20]))
             nx, ny = x + dx, y + dy
-            if not (WX0 <= nx <= WX1) or not (WY0 <= ny <= WY1):
+            # 07.11: отсев по ИГРОВОЙ области, а не по всему полю w3e
+            if not (PX0 <= nx <= PX1) or not (PY0 <= ny <= PY1):
                 skipped_u += 1
                 continue
             nid = mp.get('unit:' + uid) or uid
@@ -929,7 +1016,7 @@ def main():
             u_keys.add(key)   # повтор в доноре = одна вставка
             added_u += 1
         struct.pack_into('<I', new_units, 12, t_cnt + added_u)
-        print('units: было %d, добавится %d, пропущено %d, дублей %d'
+        print('units: было %d, добавится %d, пропущено (вне игровой области) %d, дублей %d'
               % (t_cnt, added_u, skipped_u, dup_u)
               + (' (повторный прогон — вставки уже стоят)' if dup_u else ''))
         if dry:
