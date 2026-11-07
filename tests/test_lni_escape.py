@@ -3,10 +3,14 @@
 # починки) — 07.11.
 # Проблема (прогон LOWWWW222 07.11): сборка карты w3x2lni падает
 #   ability:93973: invalid escape sequence near '\В'
-# LNI w3x2lni компилирует как Lua-код: в кавычках `\В` — ошибка
-# компиляции, сборка не начинается. Санитайзер удваивает одиночный `\`
-# перед невалидным символом; валидные escape (\n \t \\ \" \ddd \xHH
-# \u{} \z) и блоки [=[ ]=] не трогаются.
+# Парсер lni (C++ модуль actboy168/lni, см. lni_parser.h parse_string):
+# внутри кавычек `\` начинает escape; принимаются только
+# \" \' \\ \a\b\f\n\r\t\v и \ddd(<=255); \x\u\z закомментированы
+# С САМОГО НАЧАЛА (никогда не работали — это не Lua 5.3).
+# Санитайзер трогает только то, что сам w3x2lni пишет через %q:
+#   \\ \" \r \ddd(<=255) — НЕ трогаются; всё иное после `\` —
+#   удваивается (и падения сборки, и молчаливая порча путей).
+# Блоки [=[ ]=] не трогаются.
 # Контракт:
 #   - невалидные escape -> двойной слеш (починка сборки);
 #   - валидные escape НЕ трогаются (авторские \n и \ddd живут);
@@ -38,24 +42,42 @@ def unit_part():
     assert st['problems'][0]['seq'] == r'\В', st
     assert st['problems'][0]['kind'] == 'escape', st
 
-    # 2) уже экранированные пути не трогаются
+    # 2) что пишет сам w3x2lni (%q): \\ \" \r \ddd(<=255) — не трогается
     for raw in (r'Art="war3mapImported\\Взрыв.blp"',
-                r'Tip="строка \"цитата\" и \n перевод"',
-                r'Art="tab\there and \\back"',
-                r'Num="\64\065\x41\u{41}\z"'):
+                r'Tip="строка \"цитата\" и \r возврат"',
+                r'Num="\64\065\255\000"'):
         line, st = lni_escape.fix_escapes_lines([raw])
         assert line == [raw] and st['fixed'] == 0, (raw, line, st)
+
+    # 2б) краш-векторы, вскрытые сверкой с исходниками парсера:
+    # \x \u \z отвергаются (закомментированы в lni_parser.h),
+    # \ddd > 255 — «decimal escape too large»;
+    # \a \b \f \n \t \v и \' — молчаливая порча донорского пути.
+    for src, dst, cnt in (
+            (r'Art="a\units\b.blp"', r'Art="a\\units\\b.blp"', 2),
+            (r'Art="a\textures\b.blp"', r'Art="a\\textures\\b.blp"', 2),
+            (r'Num="\999\256"', r'Num="\\999\\256"', 2),
+            (r'N="\255\256"', r'N="\255\\256"', 1),
+            (r'Num="\64\065\x41\u{41}\z"',
+             r'Num="\64\065\\x41\\u{41}\\z"', 3),
+            (r'Tip="строка \"ц\" и \n перевод"',
+             r'Tip="строка \"ц\" и \\n перевод"', 1)):
+        line, st = lni_escape.fix_escapes_lines([src])
+        assert line == [dst] and st['fixed'] == cnt, (src, line, st)
+        # повторный проход чист (идемпотентность)
+        line2, st2 = lni_escape.fix_escapes_lines(line)
+        assert line2 == line and st2['fixed'] == 0, (line, line2, st2)
 
     # 3) экранированная кавычка в конце — строка закрыта, ничего не трогаем
     line, st = lni_escape.fix_escapes_lines([r'Tip="abc\""'])
     assert line == [r'Tip="abc\""'] and st['fixed'] == 0, (line, st)
 
-    # 4) смешанное: валидные живут, невалидный чинится
+    # 4) смешанное: путь донора — КАЖДЫЙ слеш удваивается
     line, st = lni_escape.fix_escapes_lines(
         [r'file="Огонь\nПламя\Вихрь.mdx"'])
-    # \n остаётся (валидный escape), \В удваивается
-    assert line == [r'file="Огонь\nПламя\\Вихрь.mdx"'], line
-    assert st['fixed'] == 1, st
+    # \n в донорском пути — литерал (не перевод строки), удваивается
+    assert line == [r'file="Огонь\\nПламя\\Вихрь.mdx"'], line
+    assert st['fixed'] == 2, st
 
     # 5) незакрытая строка — не трогаем, сигнализируем
     line, st = lni_escape.fix_escapes_lines([u'Tip="полуоткрытая'])
@@ -114,7 +136,8 @@ def read(p):
 
 def make_donor_text():
     """Донор с ОДИНОЧНЫМИ слешами в путях (как в lni после правок
-    автора): `\В` — невалидный Lua-escape, `\\В` и `\n` — валидные."""
+    автора): `\В` и `\n` в пути — санитайзер удвоит, `\\` и `\r`
+    (пишет сам w3x2lni через %q) — не тронет."""
     bs = chr(92)  # одиночный backslash
     return (u'[A3J0]\n'
             u'_parent="AHtc"\n'
@@ -164,15 +187,15 @@ def run_tables(tmp, fix_escapes, engine='legacy'):
 def integration_part():
     tmp = tempfile.mkdtemp(prefix='escfix_')
     try:
-        # 1) legacy: невалидные escape починены, валидные и блок целы
+        # 1) legacy: невалидные escape починены, данные w3x2lni целы
         out, log = run_tables(tmp, fix_escapes=True)
         assert r'Art="war3mapImported\\Взрыв.blp"' in out, out
         assert r'file="Огонь\\Пламя.mdx"' in out, out
-        assert r'Tip="Строка с \\валидным и \n переносом"' in out, out
+        assert r'Tip="Строка с \\валидным и \\n переносом"' in out, out
         assert 'Текст \\В блока не трогается' in out, out
         assert '_parent="AHtc"' in out, out
         assert 'escape исправлено' in log, log
-        assert '| escape исправлено: 2' in log, log[-400:]
+        assert '| escape исправлено: 3' in log, log[-400:]
         # 2) выключенный санитайзер — прежнее поведение
         out2, log2 = run_tables(tmp, fix_escapes=False)
         assert 'Art="war3mapImported' + '\\' + 'Взрыв.blp"' in out2, out2

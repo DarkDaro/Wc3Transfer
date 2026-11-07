@@ -741,10 +741,12 @@ def main():
         print('декор таблицы: проверено (doodad/destructable: escape, дубли, BOM, U+FFFD)')
 
     # ===== 07.11: валидация Lua-escape во ВСЕХ таблицах приёмника =====
-    # LNI w3x2lni компилирует как Lua-код (frontend_lni): невалидная
-    # escape-последовательность в кавычках ('\В') роняет СБОРКУ карты —
-    # «ability:93973: invalid escape sequence near '\В'», прогон
-    # LOWWWW222 07.11. Раньше проверялись только file-поля декора.
+    # LNI w3x2lni читает через парсер actboy168/lni (frontend_lni.lua:26 ->
+    # модуль lni, C++): невалидная escape-последовательность в кавычках
+    # ('\В', также '\x' '\u' '\z' — закомментированы в lni_parser.h с
+    # начального коммита) роняет СБОРКУ карты — «ability:93973: invalid
+    # escape sequence near '\В'», прогон LOWWWW222 07.11. Раньше
+    # проверялись только file-поля декора.
     if isinstance(cfg.get('tables'), list):
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         import lni_escape as _lesc

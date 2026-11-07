@@ -10,7 +10,7 @@ import io, os, sys, json, re
 
 import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work
 import table_quotes  # 05.11: прямые кавычки в значениях -> «ёлочки»
-import lni_escape  # 07.11: невалидные Lua-escape в значениях (\В) -> \\В
+import lni_escape  # 07.11: одиночные \ в значениях -> \\ (см. lni_escape.py)
 
 def parse_sections_raw(path):
     """Секции с сырыми строками (сохранение форматирования)."""
@@ -320,10 +320,11 @@ def main():
               '(отчёт w3x2lni TEXT_CANT_ESCAPE_IN_TXT)')
     _q_total = {'quotes': 0, 'fields': 0, 'odd': []}
     # 07.11: санитайзер escape (tables_fix_escapes, по умолчанию ВКЛ):
-    # одиночный \ перед невалидным Lua-escape-символом удваивается
+    # одиночный \ перед символом вне \" \\ \r \ddd(<=255) удваивается
     # ("...\Взрыв.blp" -> "...\\Взрыв.blp"), иначе сборка карты падает
-    # «invalid escape sequence near '\В'» (frontend_lni компилирует
-    # lni как Lua-код). Прогон LOWWWW222 07.11: ability:93973.
+    # «invalid escape sequence near '\В'» (парсер lni: actboy168/lni,
+    # lni_parser.h; правила сверены с исходниками w3x2lni 07.11 веч.).
+    # Прогон LOWWWW222 07.11: ability:93973.
     _fix_e = bool(cfg.get('tables_fix_escapes', True))
     if not _fix_e:
         print('санитайзер escape выключен (tables_fix_escapes=false): '

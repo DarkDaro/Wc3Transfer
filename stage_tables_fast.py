@@ -17,7 +17,7 @@ import io, os, sys, json, re
 
 import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work
 import table_quotes  # 05.11: прямые кавычки в значениях -> «ёлочки»
-import lni_escape  # 07.11: невалидные Lua-escape в значениях (\В) -> \\В
+import lni_escape  # 07.11: одиночные \ в значениях -> \\ (см. lni_escape.py)
 
 
 def write_bytes_atomic(path, data):
@@ -432,9 +432,10 @@ def main():
               '(отчёт w3x2lni TEXT_CANT_ESCAPE_IN_TXT)')
     _q_total = {'quotes': 0, 'fields': 0, 'odd': []}
     # 07.11: санитайзер escape (tables_fix_escapes, по умолчанию ВКЛ) —
-    # паритет с эталоном stage_tables: одиночный \ перед невалидным
-    # Lua-escape удваивается, иначе сборка падает «invalid escape
-    # sequence near '\В'» (прогон LOWWWW222 07.11: ability:93973)
+    # паритет с эталоном stage_tables: одиночный \ перед символом
+    # вне \" \\ \r \ddd(<=255) удваивается, иначе сборка падает
+    # «invalid escape sequence near '\В'» (прогон LOWWWW222 07.11;
+    # правила сверены с исходниками парсера actboy168/lni)
     _fix_e = bool(cfg.get('tables_fix_escapes', True))
     if not _fix_e:
         print('санитайзер escape выключен (tables_fix_escapes=false): '
