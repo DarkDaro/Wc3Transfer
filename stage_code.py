@@ -54,7 +54,7 @@ NUM_LIT = r'(-?\d+(?:\.\d*)?|\.\d+)'
 # кириллическим образцом против UTF-8 файла молча не находит из-за
 # кодировки консоли — на этом погорели дважды):
 #   findstr /n "SG-PAREN-FIX" stage_code.py
-SHIFT_FIX_TAG = 'SG-PAREN-FIX-0711B'
+SHIFT_FIX_TAG = 'SG-PAREN-FIX-0711C'
 
 
 def _paren_bal(line):
@@ -68,6 +68,32 @@ def _paren_bal(line):
         line = line[:i2]
     line = re.sub(r'"[^"]*"', '""', line)
     return line.count('(') - line.count(')')
+
+
+def _repair_corrupt_line(line):
+    """07.11c: починка УНАСЛЕДОВАННОЙ порчи «).)» в одной строке.
+    Донор LG сам в прошлом был приёмником и несёт хвосты «).)»
+    (лишняя ')' перед хвостовым '.' реала — инцидент LOWSG, b0fe254).
+    Правило то же, что tool_paren_repair.repair_text: снимается ПЕРВАЯ
+    ')' тройки «).)» на хвосте (иначе остаётся невалидное «).»),
+    приём только если баланс строки стал ровно 0. Легальные
+    «минусовые» строки (продолжение выражения на следующей строке)
+    сигнатуры не имеют и НЕ трогаются. Возвращает (строка, снято)."""
+    if _paren_bal(line) >= 0:
+        return line, 0
+    out = line
+    for _ in range(16):
+        if _paren_bal(out) >= 0:
+            break
+        c2 = out.find('//')
+        probe = (out if c2 < 0 else out[:c2]).rstrip()
+        if not probe.endswith(').)'):
+            return line, 0          # порча не той формы — не трогаем
+        k = len(probe) - 3          # индекс первой ')' тройки «).)»
+        out = out[:k] + out[k + 1:]
+        if _paren_bal(out) == 0:
+            return out, 1
+    return line, 0                  # не сумели — оставили как было
 
 
 def _shift_num(tok, d):
@@ -118,7 +144,7 @@ def _shift_line(line, dx, dy, stats):
     return line
 
 
-def shift_coords_in_code(s, dx, dy, stats):
+def shift_coords_in_code(s, dx, dy, stats, fname=''):
     """02.11: сдвиг внутриигровых координат донора в JASS-литералах.
     Только явные числа в сигнатурных позициях нативов:
     Rect(minx, miny, maxx, maxy) — x-ы (1,3) += dx, y-и (2,4) += dy;
@@ -148,20 +174,41 @@ def shift_coords_in_code(s, dx, dy, stats):
     предупреждением в логе этапа, а не падением verify;
     (3) версия логики помечена ASCII-меткой SHIFT_FIX_TAG — она
     печатается в лог при активном сдвиге, по ней видно, какой код
-    реально исполняется."""
+    реально исполняется.
+
+    07.11c: УНАСЛЕДОВАННАЯ ПОРЧА «).)». Донор LG сам в прошлом был
+    приёмником и несёт хвосты «Rect(..., 3904).)» (лишняя ')' перед
+    хвостовым '.' реала). Такие строки чинятся на лету ДО сдвига
+    (_repair_corrupt_line, правило tool_paren_repair) — перенос больше
+    не зависит от состояния донора, донор на диске не меняется.
+    fname — имя файла для строк починки в логе."""
     if dx == 0 and dy == 0:
         return s
     out = []
     reverted = []
-    for line in s.split('\n'):
+    repaired = []   # 07.11c: (номер строки, было, стало)
+    for ln_no, line in enumerate(s.split('\n'), 1):
+        fixed, nfix = _repair_corrupt_line(line)
+        if nfix:
+            repaired.append((ln_no, line, fixed))
+            stats['repaired'] = stats.get('repaired', 0) + nfix
+            line = fixed
         new = _shift_line(line, dx, dy, stats)
         if new != line and _paren_bal(new) != _paren_bal(line):
             # предохранитель: сдвиг изменил баланс скобок строки —
-            # откат строки к исходной, координаты в ней не тронуты
+            # откат сдвига (починка порчи при этом сохраняется)
             reverted.append(line)
             out.append(line)
         else:
             out.append(new)
+    if repaired:
+        print('сдвиг координат: починок «).)» (порча унаследована от донора): %d%s'
+              % (len(repaired), (' в %s' % fname) if fname else ''))
+        for ln_no, was, now in repaired[:10]:
+            print('    | строка %d: %s' % (ln_no, was.strip()[:84]))
+            print('    |      стало: %s' % now.strip()[:84])
+        if len(repaired) > 10:
+            print('    | ... и ещё %d' % (len(repaired) - 10))
     if reverted:
         print('сдвиг координат: ВНИМАНИЕ: %d строк откачено '
               '(сдвиг менял баланс скобок, координаты в них НЕ сдвинуты):'
@@ -1065,7 +1112,7 @@ def main():
     # нули -> автоподстройка от geometry.offset, если тот не ноль.
     sc = cfg['code'].get('shift_coords', {}) or {}
     shift_xy = None
-    shift_stats = {'rect': 0, 'loc': 0, 'unit': 0}
+    shift_stats = {'rect': 0, 'loc': 0, 'unit': 0, 'repaired': 0}
     if sc.get('enabled'):
         dx = float(sc.get('dx') or 0.0)
         dy = float(sc.get('dy') or 0.0)
@@ -1137,7 +1184,8 @@ def main():
         # 02.11: сдвиг внутриигровых координат донора (Rect/Location/
         # CreateUnit-литералы) по коду.shift_coords или геометрии.оффсет
         if shift_xy is not None:
-            s2 = shift_coords_in_code(s2, shift_xy[0], shift_xy[1], shift_stats)
+            s2 = shift_coords_in_code(s2, shift_xy[0], shift_xy[1], shift_stats,
+                                      os.path.basename(p))
         # 18.09 (v5): префикс функций — объявления и вызовы.
         # Только имена функций донора, не нативы/константы.
         # 22.10: один предкомпилированный проход вместо 4 замены
@@ -1188,12 +1236,15 @@ def main():
             n += 1
     print('файлов с заменами записано:', n,
           ('-> ' + deploy_to) if folders_mode == 'flat' else '(раскладка по папкам донора)')
-    # 02.11: статистика сдвига координат
-    if shift_xy is not None and any(shift_stats.values()):
+    # 02.11: статистика сдвига координат (+ 07.11c: починки «).)»)
+    if shift_xy is not None and (shift_stats['rect'] or shift_stats['loc']
+                                 or shift_stats['unit']):
         print('сдвиг координат: Rect %d, SetRect + Location %d, CreateUnit %d'
               % (shift_stats['rect'], shift_stats['loc'], shift_stats['unit']))
-        if all(v == 0 for v in shift_stats.values()):
-            print('сдвиг координат: литералов не найдено (в этом переносе чисто)')
+    if shift_stats.get('repaired'):
+        print('сдвиг координат: снято лишних скобок «).)»: %d '
+              '(порча унаследована от донора; донор на диске не менялся)'
+              % shift_stats['repaired'])
     # 21.09: отчёт null-конверта
     if null_hits:
         print('битых gg_unit -> null: %d переменных (%d типов)' % (len(null_hits), len({h[8:12] for h in null_hits})))
@@ -1307,7 +1358,8 @@ def main():
             hs2 = trig_sub(hs2)
         # 02.11: сдвиг координат и в шапке
         if shift_xy is not None:
-            hs2 = shift_coords_in_code(hs2, shift_xy[0], shift_xy[1], shift_stats)
+            hs2 = shift_coords_in_code(hs2, shift_xy[0], shift_xy[1], shift_stats,
+                                       'code.j')
         # 21.09: null-конверт и в шапке (code.j донора тоже ссылается на юнитов)
         if cfg['code'].get('null_broken_gguits', True) and map_units is not None:
             def _gg_null_h(m):

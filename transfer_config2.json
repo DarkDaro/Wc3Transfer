@@ -1,7 +1,7 @@
 {
   "_comment": "Конфиг переноса объектов между lni-картами. Заполнить под пару карт, затем: python transfer_run.py --plan",
   "source": "C:/AgentLetta/LG_v_0.9112dev",
-  "target": "C:/AgentLetta/LOWWWWDEMO",
+  "target": "C:/AgentLetta/LOWWWW222",
   "name": "LOWSG",
   "tables": [
     "unit",
@@ -154,6 +154,7 @@
         ""
       ],
       "map": [
+        "C:/AgentLetta/LOWWWW222",
         "C:/AgentLetta/LOWWWWDEMO",
         "C:/AgentLetta/LOWWWWNEW",
         "C:/AgentLetta/LOWWWW",

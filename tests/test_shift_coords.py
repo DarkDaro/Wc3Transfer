@@ -174,6 +174,44 @@ check('сломанная строка откачена к исходной (н�
       'set a = Rect(1., 2., 3., 4.)' in out, repr(out))
 check('чистая строка не тронута', 'set b = 5' in out, repr(out))
 
+# 07.11c: донор LG сам в прошлом был приёмником и несёт хвосты «).)»
+# (лишняя ')' перед хвостовым '.' реала). Такие строки чинятся на лету
+# ДО сдвига, донор на диске не меняется. Контракт: баланс после починки
+# ровно 0; починенная строка затем сдвигается как нормальная.
+print('11) Унаследованная порча «).)»: починка + сдвиг')
+corrupt_cases = [
+    # 1-Init.j:557 в битом доноре (сигнатура b0fe254: «...3904).)»)
+    ('set udg_rct_Miners_Arena=Rect(-4128.,1952.,-2496.,3904).)',
+     'set udg_rct_Miners_Arena=Rect(-23072., 9376., -21440., 11328.)'),
+    # 5-HandleCounter.j:11 — Location, целые
+    ('    set P[i]=Location(0, 0).)',
+     '    set P[i]=Location(-18944, 7424.)'),
+    # порча вне координатных нативов — тоже снимается (то же правило,
+    # что tool_paren_repair), сдвигать тут нечего
+    ('set x=Foo(1).)',
+     'set x=Foo(1.)'),
+    # хвостовой комментарий не мешает
+    ('set y=Rect(1.,2.,3.,4).) // arena',
+     'set y=Rect(-18943., 7426., -18941., 7428.) // arena'),
+]
+st3 = {'rect': 0, 'loc': 0, 'unit': 0}
+for src, expect in corrupt_cases:
+    out = stage_code.shift_coords_in_code(src, DX, DY, st3)
+    check('баланс 0: %s' % src.strip()[:48],
+          out.count('(') == out.count(')'), repr(out))
+    check('починено и сдвинуто: %s' % expect.strip()[:48],
+          out == expect, repr(out))
+check('счётчик repaired >= 4', st3.get('repaired', 0) >= 4, str(st3))
+
+# 07.11c: легальный «минус» строки — продолжение выражения на следующей
+# строке (закрывающая скобка на другой строке). Чинить такое НЕЛЬЗЯ.
+print('12) Продолжение выражения (скобка на следующей строке) не трогается')
+src = 'call Foo(a,\n         b)\nset c = 1'
+st4 = {'rect': 0, 'loc': 0, 'unit': 0, 'repaired': 0}
+out = stage_code.shift_coords_in_code(src, DX, DY, st4)
+check('текст не изменился', out == src, repr(out))
+check('repaired == 0', st4['repaired'] == 0, str(st4))
+
 print()
 if fails:
     print('ПРОВАЛЕНО: %d — %s' % (len(fails), ', '.join(fails)))
