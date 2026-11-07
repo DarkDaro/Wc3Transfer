@@ -49,6 +49,26 @@ def _read_lines(path):
 
 NUM_LIT = r'(-?\d+(?:\.\d*)?|\.\d+)'
 
+# 07.11b: ASCII-метка версии логики сдвига. Печатается в лог этапа code
+# при активном сдвиге и ищется findstr'ом БЕЗ кириллицы (findstr с
+# кириллическим образцом против UTF-8 файла молча не находит из-за
+# кодировки консоли — на этом погорели дважды):
+#   findstr /n "SG-PAREN-FIX" stage_code.py
+SHIFT_FIX_TAG = 'SG-PAREN-FIX-0711B'
+
+
+def _paren_bal(line):
+    """Баланс скобок ОДНОЙ строки теми же правилами, что
+    stage_verify.paren_depth: без //комментариев и содержимого
+    строковых литералов. Используется предохранителем сдвига."""
+    if line.strip().startswith('//'):
+        return 0
+    i2 = line.find('//')
+    if i2 >= 0:
+        line = line[:i2]
+    line = re.sub(r'"[^"]*"', '""', line)
+    return line.count('(') - line.count(')')
+
 
 def _shift_num(tok, d):
     if d == 0 or tok is None:
@@ -62,6 +82,40 @@ def _shift_num(tok, d):
     if '.' in tok:
         return '%.0f.' % round(v)
     return str(int(round(v)))
+
+
+def _shift_line(line, dx, dy, stats):
+    """Сдвиг числовых литералов в ОДНОЙ строке (те же 4 паттерна).
+    Выделено из shift_coords_in_code для построчного предохранителя."""
+    def _4args():
+        return (NUM_LIT, NUM_LIT, NUM_LIT, NUM_LIT)
+    line = re.sub(r'\bRect\(\s*%s\s*,\s*%s\s*,\s*%s\s*,\s*%s\s*\)' % _4args(),
+                  lambda m: (stats.__setitem__('rect', stats['rect'] + 1) or
+                             'Rect(%s, %s, %s, %s)' % (
+                                 _shift_num(m.group(1), dx),
+                                 _shift_num(m.group(2), dy),
+                                 _shift_num(m.group(3), dx),
+                                 _shift_num(m.group(4), dy))), line)
+    line = re.sub(r'\bSetRect\(\s*([^,\)\r\n]+),\s*%s\s*,\s*%s\s*,\s*%s\s*,\s*%s\s*\)'
+                  % _4args(),
+                  lambda m: (stats.__setitem__('rect', stats['rect'] + 1) or
+                             'SetRect(%s, %s, %s, %s, %s)' % (m.group(1),
+                                 _shift_num(m.group(2), dx),
+                                 _shift_num(m.group(3), dy),
+                                 _shift_num(m.group(4), dx),
+                                 _shift_num(m.group(5), dy))), line)
+    line = re.sub(r'\bLocation\(\s*%s\s*,\s*%s\s*\)' % (NUM_LIT, NUM_LIT),
+                  lambda m: (stats.__setitem__('loc', stats['loc'] + 1) or
+                             'Location(%s, %s)' % (_shift_num(m.group(1), dx),
+                                                   _shift_num(m.group(2), dy))), line)
+    line = re.sub(r'\bCreateUnit\(\s*([^,]+?),\s*([^,]+?),\s*%s\s*,\s*%s\s*,'
+                  % (NUM_LIT, NUM_LIT),
+                  lambda m: (stats.__setitem__('unit', stats['unit'] + 1) or
+                             'CreateUnit(%s, %s, %s, %s,' % (
+                                 m.group(1), m.group(2),
+                                 _shift_num(m.group(3), dx),
+                                 _shift_num(m.group(4), dy))), line)
+    return line
 
 
 def shift_coords_in_code(s, dx, dy, stats):
@@ -81,39 +135,40 @@ def shift_coords_in_code(s, dx, dy, stats):
     скобку (backslash-s-звёздочка перед скобкой) и
     переиздаёт ровно одну скобку; заодно последний литерал больше
     не откатывается с '2688.' на '2688' (word-boundary ломался на
-    точке) — точечный стиль сохраняется во ВСЕХ аргументах."""
+    точке) — точечный стиль сохраняется во ВСЕХ аргументах.
+
+    07.11b (повтор того же инцидента в 05:03 с ТЕМИ ЖЕ цифрами —
+    на машине исполнялся прежний stage_code.py): (1) работа
+    ПОСТРОЧНО — сдвиг применяется к каждой строке отдельно, поэтому
+    Regex ничего не может выхватить через перенос строки;
+    (2) ПРЕДОХРАНИТЕЛЬ: если результат строки меняет баланс скобок
+    относительно исходной строки, строка откатывается к исходной
+    (сдвиг заменяет только числа внутри скобок и не имеет права
+    менять баланс) — любой будущий затык стиля литералов станет
+    предупреждением в логе этапа, а не падением verify;
+    (3) версия логики помечена ASCII-меткой SHIFT_FIX_TAG — она
+    печатается в лог при активном сдвиге, по ней видно, какой код
+    реально исполняется."""
     if dx == 0 and dy == 0:
         return s
-
-    def _4args():
-        return (NUM_LIT, NUM_LIT, NUM_LIT, NUM_LIT)
-    s = re.sub(r'\bRect\(\s*%s\s*,\s*%s\s*,\s*%s\s*,\s*%s\s*\)' % _4args(),
-               lambda m: (stats.__setitem__('rect', stats['rect'] + 1) or
-                          'Rect(%s, %s, %s, %s)' % (
-                              _shift_num(m.group(1), dx),
-                              _shift_num(m.group(2), dy),
-                              _shift_num(m.group(3), dx),
-                              _shift_num(m.group(4), dy))), s)
-    s = re.sub(r'\bSetRect\(\s*([^,\)\r\n]+),\s*%s\s*,\s*%s\s*,\s*%s\s*,\s*%s\s*\)'
-               % _4args(),
-               lambda m: (stats.__setitem__('rect', stats['rect'] + 1) or
-                          'SetRect(%s, %s, %s, %s, %s)' % (m.group(1),
-                              _shift_num(m.group(2), dx),
-                              _shift_num(m.group(3), dy),
-                              _shift_num(m.group(4), dx),
-                              _shift_num(m.group(5), dy))), s)
-    s = re.sub(r'\bLocation\(\s*%s\s*,\s*%s\s*\)' % (NUM_LIT, NUM_LIT),
-               lambda m: (stats.__setitem__('loc', stats['loc'] + 1) or
-                          'Location(%s, %s)' % (_shift_num(m.group(1), dx),
-                                               _shift_num(m.group(2), dy))), s)
-    s = re.sub(r'\bCreateUnit\(\s*([^,]+?),\s*([^,]+?),\s*%s\s*,\s*%s\s*,'
-               % (NUM_LIT, NUM_LIT),
-               lambda m: (stats.__setitem__('unit', stats['unit'] + 1) or
-                          'CreateUnit(%s, %s, %s, %s,' % (
-                              m.group(1), m.group(2),
-                              _shift_num(m.group(3), dx),
-                              _shift_num(m.group(4), dy))), s)
-    return s
+    out = []
+    reverted = []
+    for line in s.split('\n'):
+        new = _shift_line(line, dx, dy, stats)
+        if new != line and _paren_bal(new) != _paren_bal(line):
+            # предохранитель: сдвиг изменил баланс скобок строки —
+            # откат строки к исходной, координаты в ней не тронуты
+            reverted.append(line)
+            out.append(line)
+        else:
+            out.append(new)
+    if reverted:
+        print('сдвиг координат: ВНИМАНИЕ: %d строк откачено '
+              '(сдвиг менял баланс скобок, координаты в них НЕ сдвинуты):'
+              % len(reverted))
+        for l in reverted[:5]:
+            print('    | %s' % l.strip()[:110])
+    return '\n'.join(out)
 
 
 def _parse_funcs(lines):
@@ -1019,7 +1074,10 @@ def main():
             dx, dy = float(go[0]), float(go[1])
         if dx or dy:
             shift_xy = (dx, dy)
-            print('сдвиг координат кода: dx=%s dy=%s' % (dx, dy))
+            # 07.11b: ASCII-метка версии логики сдвига в лог — по ней
+            # видно, что исполняется именно исправленный stage_code.py
+            print('сдвиг координат кода: dx=%s dy=%s [%s]'
+                  % (dx, dy, SHIFT_FIX_TAG))
     # 05.11 (урок FW-прогона): донорский монолит — исходник диалекта?
     # В LOWWWWNEW уехал `library cjLib...` (CJass/vJass) — w3x2lni (slk)
     # и редактор компилируют только чистый JASS2, препроцессора у них

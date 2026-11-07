@@ -119,6 +119,61 @@ out = stage_code.shift_coords_in_code(src, DX, DY, st)
 bad = line_bal(out)
 check('баланс 0 при вложении и хвосте', not bad, str(bad) + ' | ' + out)
 
+# 07.11b: повтор инцидента 05:03 — те же -31/-1/-1/-1 при зелёных тестах:
+# в логе прогон давал '...11328).)' — почерк СТАРОГО кода. Причина:
+# донор пишет КОМПАКТНО, без пробелов после запятой
+# (findstr: 'set udg_rct_Miners_Arena=Rect(-4128.,1952.,-2496.,3904.)'),
+# а тесты гоняли только стиль с пробелами. Реальные строки донора —
+# в регрессию. Строка 557 подтверждена findstr на машине владельца;
+# порталы/HandleCounter восстановлены обратным сдвигом из лога verify.
+print('9) Реальные строки донора LOWSG: компактный стиль, без пробелов')
+real_cases = [
+    # 1-Init.j:557 — точная строка донора (findstr владельца)
+    ('  set udg_rct_Miners_Arena=Rect(-4128.,1952.,-2496.,3904.)',
+     '  set udg_rct_Miners_Arena=Rect(-23072., 9376., -21440., 11328.)'),
+    # 4-PortalCheckTop.j / 5-PortalCheckBot.j — восстановлены из вывода
+    # verify (выход минус оффсет), компактный точечный стиль
+    ('    set udg_rct_Oblast_Teleporta_Arena_Top=Rect(4224.,1408.,4416.,1600.)',
+     '    set udg_rct_Oblast_Teleporta_Arena_Top=Rect(-14720., 8832., -14528., 9024.)'),
+    ('    set udg_rct_Oblast_Teleporta_Arena_Bot=Rect(4224.,-32.,4416.,160.)',
+     '    set udg_rct_Oblast_Teleporta_Arena_Bot=Rect(-14720., 7392., -14528., 7584.)'),
+    # 5-HandleCounter.j — Location без точек
+    ('    set P[i]=Location(0, 0)',
+     '    set P[i]=Location(-18944, 7424)'),
+    ('    set P[i]=Location(0,0)',
+     '    set P[i]=Location(-18944, 7424)'),
+]
+for src, expect in real_cases:
+    st2 = {'rect': 0, 'loc': 0, 'unit': 0}
+    out = stage_code.shift_coords_in_code(src, DX, DY, st2)
+    check('баланс 0: %s' % src.strip()[:52],
+          out.count('(') == out.count(')'), repr(out))
+    check('совпадает: %s' % expect.strip()[:52], out == expect, repr(out))
+
+# 07.11b: предохранитель — если сдвиг меняет баланс скобок строки,
+# строка откатывается к исходной (класс ошибки «лишняя скобка»
+# становится невозможным). Тест: подменяем _shift_line на сломанный.
+print('10) Предохранитель: сломанный сдвиг откатывается построчно')
+_orig_shift_line = stage_code._shift_line
+
+
+def _broken_shift_line(line, dx, dy, st3):
+    r = _orig_shift_line(line, dx, dy, st3)
+    # симуляция старого бага: каждая заменённая строка получает лишний ')'
+    return r.replace(')', '))') if r != line else r
+
+
+stage_code._shift_line = _broken_shift_line
+src = 'set a = Rect(1., 2., 3., 4.)\nset b = 5'
+out = stage_code.shift_coords_in_code(src, DX, DY, st)
+stage_code._shift_line = _orig_shift_line
+bad = line_bal(out)
+check('баланс сохранён при сломанном сдвиге', not bad,
+      str(bad) + ' | ' + repr(out))
+check('сломанная строка откачена к исходной (не сдвинута)',
+      'set a = Rect(1., 2., 3., 4.)' in out, repr(out))
+check('чистая строка не тронута', 'set b = 5' in out, repr(out))
+
 print()
 if fails:
     print('ПРОВАЛЕНО: %d — %s' % (len(fails), ', '.join(fails)))
