@@ -72,6 +72,8 @@
     "recount_z": true,
     "playable": null,
     "types": {
+      "decor": true,
+      "units": true,
       "regions": false
     },
     "w3e": {
