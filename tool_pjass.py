@@ -34,6 +34,15 @@ Read-only: карта НЕ изменяется. Только чтение map/w
 причина падения парсера редактора». Правь ИСТОЧНИК в trigger/**/*.j
 (монолит пересобирается из дерева при каждом сохранении), пересобирай
 карту в редакторе, прогоняй ещё раз."""
+# 07.11 (вечер): АВТОПРОБА ФЛАГОВ. Боевой прогон LOWWWW222 показал:
+#   Error: Cannot open +nomodulooperator
+#   Error: Cannot open +checkstringlength
+# т.е. установленный Parser/pjass.exe НЕ признаёт +флаги (lep/pjass их
+# поддерживает — см. его README; значит лежит другой/старый билд).
+# Теперь обвязка гоняет pjass с флагами, и если он ответил «Cannot open
+# +...» — молча перезапускает БЕЗ флагов с пометкой в отчёте (вердикт
+# синтаксиса остаётся честным; проверки modulo/длины строк в этом
+# режиме пропущены — обнови билд через get_pjass.bat, если нужны).
 import io
 import os
 import subprocess
@@ -55,6 +64,26 @@ FLAGS_FULL = ['+nomodulooperator', '+checkstringlength']
 FLAGS_SYNTAX = FLAGS_FULL + ['+nosemanticerror', '+noruntimeerror']
 
 
+def _exec(args):
+    """Один прогон pjass без эха. Возвращает (список строк, код)."""
+    flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+    try:
+        p = subprocess.Popen(
+            args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            stdin=subprocess.DEVNULL, creationflags=flags,
+            text=True, encoding='utf-8', errors='replace')
+    except Exception as e:
+        return ['ОШИБКА запуска pjass.exe: %s' % e], 2
+    lines = []
+    for ln in p.stdout:
+        ln = ln.rstrip()
+        if not ln:
+            continue
+        lines.append(ln)
+    rc = p.wait()
+    return lines, rc
+
+
 def run(root, out_path=None):
     """Прогон pjass по <root>/map/war3map.j. Возвращает (текст, код)."""
     if not os.path.isdir(root):
@@ -69,10 +98,8 @@ def run(root, out_path=None):
                 'Положи Parser/ рядом со скриптом (коммит «загрузил '
                 'парсер»).' % PJASS, 2)
     has_common = os.path.exists(COMMON) and os.path.exists(BLIZZ)
-    args = [PJASS] + (FLAGS_FULL if has_common else FLAGS_SYNTAX)
-    if has_common:
-        args += [COMMON, BLIZZ]
-    args += [mono]
+    file_args = ([COMMON, BLIZZ] if has_common else []) + [mono]
+    flag_args = FLAGS_FULL if has_common else FLAGS_SYNTAX
 
     out = []
     out.append('=== pjass: эталонный JASS2-парсер ===')
@@ -82,33 +109,32 @@ def run(root, out_path=None):
     out.append('Режим:   %s' % ('полный (с common.j + Blizzard.j)'
                                 if has_common
                                 else 'syntax-only (без нативов)'))
-    out.append('Флаги:   %s' % ' '.join(args[1:-1] if has_common
-                                        else args[1:]))
     out.append('')
 
-    flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
-    try:
-        p = subprocess.Popen(
-            args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            stdin=subprocess.DEVNULL, creationflags=flags,
-            text=True, encoding='utf-8', errors='replace')
-    except Exception as e:
-        out.append('ОШИБКА запуска pjass.exe: %s' % e)
-        return '\n'.join(out), 2
+    # попытка 1 — с флагами; «Cannot open +...» значит билд флагов не знает
+    lines, rc = _exec([PJASS] + flag_args + file_args)
+    fallback = any('Cannot open +' in ln for ln in lines)
+    if fallback:
+        used_flags = []
+        lines, rc = _exec([PJASS] + file_args)
+    else:
+        used_flags = flag_args
 
-    pjass_lines = []
-    for ln in p.stdout:
-        ln = ln.rstrip()
-        if not ln:
-            continue
-        pjass_lines.append(ln)
+    out.append('Флаги:   %s' % (' '.join(used_flags) if used_flags
+                                else '(без флагов — билд их не знает)'))
+    if fallback:
+        out.append('[INFO] этот pjass.exe не распознал флаги %s — '
+                   'прогон без них' % ' '.join(flag_args))
+        out.append('       проверки modulo/длины строк пропущены; '
+                   'свежий билд с флагами: get_pjass.bat -> Parser\\')
+    out.append('')
+    for ln in lines:
         print(ln, flush=True)
-    rc = p.wait()
-    out += pjass_lines
+    out += lines
 
     # Сохраняем отчёт рядом с картой (только при находках) или в out_path
     report = out_path
-    if not report and (rc != 0 or pjass_lines):
+    if not report and (rc != 0 or lines):
         report = os.path.join(root, REPORT_NAME)
     if report:
         try:

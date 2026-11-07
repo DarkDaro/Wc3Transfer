@@ -308,24 +308,38 @@ def is_dialect(marks):
 
 
 def collect(root):
-    """[(rel, путь)] всех .j: map/war3map.j + trigger/**/*.j (или *.j в корне)."""
+    """[(rel, путь)] всех .j: map/war3map.j + trigger/**/*.j (или *.j в корне).
+    07.11 вечер: отключённые (Disab в catalog.lml) .j пропускаются — их
+    код редактор на сейве НЕ компилирует (ложные находки диалекта).
+    Возвращает (список, сколько отключённых пропущено)."""
     files = []
     mj = os.path.join(root, 'map', 'war3map.j')
     if os.path.exists(mj):
         files.append((os.path.join('map', 'war3map.j'), mj))
     trig = os.path.join(root, 'trigger')
+    disabled = set()
+    try:
+        import stage_triggers as _st
+        disabled = set(_st.disabled_j_paths(root) or ())
+    except Exception:
+        disabled = set()
+    n_dis = 0
     if os.path.isdir(trig):
         for rp, _d, fs in os.walk(trig):
             for f in fs:
                 if f.lower().endswith('.j'):
                     p = os.path.join(rp, f)
+                    if (os.path.relpath(p, root).replace(os.sep, '/')
+                            in disabled):
+                        n_dis += 1
+                        continue
                     files.append((os.path.relpath(p, root), p))
     if not files:
         for f in sorted(os.listdir(root)):
             p = os.path.join(root, f)
             if f.lower().endswith('.j') and os.path.isfile(p):
                 files.append((f, p))
-    return sorted((rel.replace(os.sep, '/'), p) for rel, p in files)
+    return sorted((rel.replace(os.sep, '/'), p) for rel, p in files), n_dis
 
 
 def cap(items, n=15):
@@ -335,11 +349,14 @@ def cap(items, n=15):
 
 
 def run_root(root):
-    files = collect(root)
+    files, n_dis = collect(root)
     if not files:
         print('.j файлов не найдено (жду <каталог>/map/war3map.j,'
               ' trigger/**/*.j или *.j в корне)')
         return 1
+    if n_dis:
+        print('отключено (Disab в catalog.lml): %d файлов .j пропущено — '
+              'их код редактор НЕ компилирует' % n_dis)
     res = []
     n_lines = 0
     for rel, p in files:

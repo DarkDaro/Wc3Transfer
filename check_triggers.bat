@@ -65,9 +65,18 @@ if exist "%~dp0common.j" if exist "%~dp0Blizzard.j" goto pjass_full
 echo [INFO] common.j/Blizzard.j not found next to pjass.exe - syntax-only mode
 echo [INFO] put common.j and Blizzard.j from JNGP here for a full check
 pjass +nosemanticerror +noruntimeerror +nomodulooperator +checkstringlength "%MAP%\map\war3map.j" > "%TEMP%\pjass_out.txt" 2>&1
-goto pjass_show
+goto pjass_probe
 :pjass_full
 pjass +nomodulooperator +checkstringlength "%~dp0common.j" "%~dp0Blizzard.j" "%MAP%\map\war3map.j" > "%TEMP%\pjass_out.txt" 2>&1
+:pjass_probe
+findstr /c:"Cannot open +" "%TEMP%\pjass_out.txt" >nul 2>&1
+if errorlevel 1 goto pjass_show
+echo [INFO] this pjass.exe does not recognize +flags - rerun without them
+if exist "%~dp0common.j" if exist "%~dp0Blizzard.j" goto pjass_rerun_full
+pjass "%MAP%\map\war3map.j" > "%TEMP%\pjass_out.txt" 2>&1
+goto pjass_show
+:pjass_rerun_full
+pjass "%~dp0common.j" "%~dp0Blizzard.j" "%MAP%\map\war3map.j" > "%TEMP%\pjass_out.txt" 2>&1
 :pjass_show
 type "%TEMP%\pjass_out.txt"
 if exist "%~dp0check_report_last.txt" type "%TEMP%\pjass_out.txt" >> "%~dp0check_report_last.txt"

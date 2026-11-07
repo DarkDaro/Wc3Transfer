@@ -1,5 +1,13 @@
 # -*- coding: utf-8 -*-
 # tool_mono_diff.py — сверка «монолит vs дерево» (05.11, TODO 04.11).
+# 07.11 (вечер): фильтр ОТКЛЮЧЁННЫХ триггеров (Disab в catalog.lml) —
+#   заявка владельца: «опять срабатывания на отключённые в GUI — ну
+#   сколько можно, уже фиксили же». Три чекера (trigger_check/
+#   trig_scan/j_check) фильтр получили 05.11 (ночь 2), mono_diff — нет.
+#   Теперь дерево сверяется ТОЛЬКО по включённым .j — их код
+#   компилируется редактором на сейве; отключённые — нет.
+#   + починен KeyError «... и ещё N»: cap_list кладёт маркер в
+#   перебираемый список, а цикл дубликов лез по нему в tree_funcs.
 #
 # Урок 04.11: правки war3map.j напрямую бесполезны — редактор/w3x2lni
 # переписывает монолит из триггер-состояния карты, и правки теряются.
@@ -11,8 +19,8 @@
 #   - функции (парсер split_mono.parse_segments): только в монолите /
 #     только в дереве / в обоих с РАЗНЫМ телом (нормализация: пустые
 #     строки и полные комментарии выбрасываются, пробелы по краям
-#     срезаются);
-#   - дубли имени функции внутри дерева;
+#     срезаются) — файлы с Disab исключены;
+#   - дубли имени функции внутри дерева (тоже только включённые);
 #   - globals: имена монолита vs дерева, пересечения (multiply defined
 #     при сборке) и уникальные.
 #
@@ -84,18 +92,26 @@ def collect_globals(lines):
     return out
 
 
-def scan_tree(root):
-    """trigger/**/*.j -> {функция: [(файл, тело)]}, {глобал: [файлы]}."""
+def scan_tree(root, disabled=frozenset()):
+    """trigger/**/*.j -> {функция: [(файл, тело)]}, {глобал: [файлы]},
+    сколько отключённых файлов пропущено. Файлы из disabled (Disab в
+    catalog.lml) НЕ компилируются редактором — из сверки исключены
+    (07.11 вечер: ложные дубли/разницы по мусорным и выключенным
+    триггерам больше не репортятся)."""
     funcs, globs = {}, {}
+    skipped = 0
     trig = os.path.join(root, 'trigger')
     if not os.path.isdir(trig):
-        return funcs, globs
+        return funcs, globs, skipped
     for rp, _d, fs in os.walk(trig):
         for f in fs:
             if not f.lower().endswith('.j'):
                 continue
             p = os.path.join(rp, f)
-            rel = os.path.relpath(p, root)
+            rel = os.path.relpath(p, root).replace(os.sep, '/')
+            if rel in disabled:
+                skipped += 1
+                continue
             segs = parse_segments(read_lines(p))
             for sg in segs:
                 if sg['kind'] == 'func':
@@ -103,7 +119,17 @@ def scan_tree(root):
                         (rel, norm_body(sg['lines'])))
             for g in collect_globals(read_lines(p)):
                 globs.setdefault(g, []).append(rel)
-    return funcs, globs
+    return funcs, globs, skipped
+
+
+def load_disabled(root):
+    """Отключённые (Disab) .j карты — stage_triggers.disabled_j_paths;
+    нет catalog.lml/импорт не вышел — пустое множество."""
+    try:
+        import stage_triggers as _st
+        return set(_st.disabled_j_paths(root) or ())
+    except Exception:
+        return set()
 
 
 def cap_list(items, n=CAP):
@@ -115,7 +141,7 @@ def cap_list(items, n=CAP):
     return shown
 
 
-def run(root):
+def run(root, disabled=None):
     mono_p = os.path.join(root, 'map', 'war3map.j')
     if not os.path.isfile(mono_p):
         print('ОШИБКА: нет монолита %s' % mono_p)
@@ -123,6 +149,9 @@ def run(root):
     if not os.path.isdir(os.path.join(root, 'trigger')):
         print('ОШИБКА: нет папки trigger\\ в %s (lni-раскладка?)' % root)
         return 2
+    if disabled is None:
+        disabled = load_disabled(root)
+    disabled = set(disabled or ())
 
     mono_lines = read_lines(mono_p)
     # подсказка о диалекте (парсер здесь читает только чистый JASS)
@@ -144,7 +173,7 @@ def run(root):
                 mono_dups.append(sg['name'])
             mono_funcs[sg['name']] = norm_body(sg['lines'])
     mono_g = collect_globals(mono_lines)
-    tree_funcs, tree_g = scan_tree(root)
+    tree_funcs, tree_g, n_dis = scan_tree(root, disabled)
 
     only_mono = [n for n in mono_funcs if n not in tree_funcs]
     only_tree = [n for n in tree_funcs if n not in mono_funcs]
@@ -163,6 +192,10 @@ def run(root):
         len(mono_funcs), len(mono_dups), len(tree_funcs)))
     print('глобалов: монолит %d, дерево %d, пересечений %d' % (
         len(mono_g), len(tree_g), len(set(mono_g) & set(tree_g))))
+    if disabled:
+        print('отключено (Disab в catalog.lml): %d файлов .j пропущено — '
+              'их код редактор НЕ компилирует, в сверке не участвует'
+              % n_dis)
 
     if only_mono:
         print('\n-- ТОЛЬКО в монолите (%d) — потеряются при пересохранении '
@@ -180,6 +213,8 @@ def run(root):
     if tree_dup:
         print('\n-- Дубли имени в дереве (%d):' % len(tree_dup))
         for s in cap_list(tree_dup):
+            if s not in tree_funcs:
+                continue  # маркер «... и ещё N» из cap_list — не имя
             files = ', '.join(f for f, _ in tree_funcs[s][:3])
             print('   %s -> %s' % (s, files))
     if only_tree:
@@ -211,6 +246,7 @@ def selftest():
     import shutil
     import tempfile
     tmp = tempfile.mkdtemp(prefix='mono_diff_')
+    tmp2 = None
     try:
         os.makedirs(os.path.join(tmp, 'map'))
         os.makedirs(os.path.join(tmp, 'trigger'))
@@ -256,10 +292,55 @@ def selftest():
         assert 'ТЕЛА РАЗЛИЧАЮТСЯ' in out and 'B ' in out, out
         assert 'udg_b' in out, out
         assert 'ИТОГ: монолит и дерево РАСХОДЯТСЯ' in out, out
-        print('САМОТЕСТ tool_mono_diff: OK (расхождения/дубли/глобалы)')
+
+        # 07.11 вечер: дубли > CAP (маркер «... и ещё N» не должен ронять
+        # KeyError) + отключённые (Disab) файлы исключаются из сверки
+        tmp2 = tempfile.mkdtemp(prefix='mono_diff_dis_')
+        os.makedirs(os.path.join(tmp2, 'map'))
+        os.makedirs(os.path.join(tmp2, 'trigger'))
+        with open(os.path.join(tmp2, 'map', 'war3map.j'), 'w',
+                  encoding='utf-8') as f:
+            f.write('\n'.join(B1) + '\n')
+        with open(os.path.join(tmp2, 'trigger', 't1.j'), 'w',
+                  encoding='utf-8') as f:
+            f.write('\n'.join(B2 + ['function D takes nothing returns nothing',
+                                    'endfunction']) + '\n')
+        with open(os.path.join(tmp2, 'trigger', 't2.j'), 'w',
+                  encoding='utf-8') as f:
+            f.write('\n'.join(B2) + '\n')
+        # 22 дублирующихся имени в двух включённых файлах -> маркер хвоста
+        for k in range(22):
+            nm = 'X%02d' % k
+            body = ['function %s takes nothing returns nothing' % nm,
+                    'endfunction']
+            for fn in ('d1.j', 'd2.j'):
+                with open(os.path.join(tmp2, 'trigger', fn), 'a',
+                          encoding='utf-8') as f:
+                    f.write('\n'.join(body) + '\n')
+        import io as _io
+        from contextlib import redirect_stdout as _rso
+        buf = _io.StringIO()
+        with _rso(buf):
+            rc2 = run(tmp2)                       # без фильтра: 23 дубля
+        out2 = buf.getvalue()
+        buf = _io.StringIO()
+        with _rso(buf):
+            rc3 = run(tmp2, disabled={'trigger/t2.j'})  # t2.j выключен
+        out3 = buf.getvalue()
+        assert rc2 == 1 and rc3 == 1, (rc2, rc3)
+        assert '... и ещё' in out2, out2[-400:]   # маркер дошёл до цикла
+        assert 'KeyError' not in out2, out2       # и не уронил прогон
+        assert 'Дубли имени в дереве (23)' in out2, out2[:300]
+        # с фильтром: t2.j исключён, дубль B остался только в t1 -> 22
+        assert 'Дубли имени в дереве (22)' in out3, out3[:300]
+        assert 'файлов .j пропущено' in out3, out3[:300]
+        print('САМОТЕСТ tool_mono_diff: OK (расхождения/дубли/глобалы/')
+        print('                       фильтр Disab/маркер хвоста без KeyError)')
         return 0
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+        if tmp2:
+            shutil.rmtree(tmp2, ignore_errors=True)
 
 
 def main():

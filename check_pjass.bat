@@ -75,12 +75,22 @@ if "%FULL%"=="1" (
     echo Mode: full (with common.j + Blizzard.j)
     echo.
     "%PJASS%" %FLAGS% "%COMMON%" "%BLIZZ%" "%MONO%" > "%TEMP%\pjass_out.txt" 2>&1
+    findstr /c:"Cannot open +" "%TEMP%\pjass_out.txt" >nul 2>&1
+    if !errorlevel! equ 0 (
+        echo [INFO] this pjass.exe does not recognize +flags - rerun without them
+        "%PJASS%" "%COMMON%" "%BLIZZ%" "%MONO%" > "%TEMP%\pjass_out.txt" 2>&1
+    )
 ) else (
     echo [INFO] common.j or Blizzard.j missing - syntax-only mode
     echo        (natives not resolved, but block/decl errors are accurate)
     echo.
     set FLAGS=%FLAGS% +nosemanticerror +noruntimeerror
     "%PJASS%" !FLAGS! "%MONO%" > "%TEMP%\pjass_out.txt" 2>&1
+    findstr /c:"Cannot open +" "%TEMP%\pjass_out.txt" >nul 2>&1
+    if !errorlevel! equ 0 (
+        echo [INFO] this pjass.exe does not recognize +flags - rerun without them
+        "%PJASS%" "%MONO%" > "%TEMP%\pjass_out.txt" 2>&1
+    )
 )
 
 set RC=!errorlevel!

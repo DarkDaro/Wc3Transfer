@@ -213,17 +213,34 @@ def hashlib_stub(body):
 
 
 def collect(root):
-    """Скан дерева приёмника/донора: map/war3map.j + trigger/**/*.j."""
+    """Скан дерева приёмника/донора: map/war3map.j + trigger/**/*.j.
+    07.11 вечер: отключённые (Disab в catalog.lml) .j пропускаются — их
+    код редактор на сейве НЕ компилирует (ложные дубли/блоки)."""
     files = []
     mj = os.path.join(root, 'map', 'war3map.j')
     if os.path.exists(mj):
         files.append(mj)
     trig = os.path.join(root, 'trigger')
+    disabled = set()
+    try:
+        import stage_triggers as _st
+        disabled = set(_st.disabled_j_paths(root) or ())
+    except Exception:
+        disabled = set()
+    n_dis = 0
     if os.path.isdir(trig):
         for rp, _d, fs in os.walk(trig):
             for f in fs:
                 if f.lower().endswith('.j'):
-                    files.append(os.path.join(rp, f))
+                    p = os.path.join(rp, f)
+                    if (os.path.relpath(p, root).replace(os.sep, '/')
+                            in disabled):
+                        n_dis += 1
+                        continue
+                    files.append(p)
+    if n_dis:
+        print('отключено (Disab в catalog.lml): %d файлов .j пропущено — '
+              'их код редактор НЕ компилирует' % n_dis)
     out = []
     for p in sorted(files):
         rel = os.path.relpath(p, root).replace(os.sep, '/')
