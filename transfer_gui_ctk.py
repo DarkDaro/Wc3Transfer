@@ -1207,8 +1207,19 @@ class App(ctk.CTk):
         # --- вкладка «Геометрия» (22.10): перенос ландшафта одним местом ---
         # stage geometry пишет декор и юниты в doo приёмника; ландшафт w3e
         # не редактируется. Опции, запуск и предостережения в одной вкладке.
-        gf1, gi1 = self._card(tab_g, "1. Опции вставки")
-        gf1.pack(fill="x", padx=10, pady=(8, 4))
+        # 07.11 (v6.3, редизайн): две колонки вместо одной простыни —
+        # слева «что переносим» (декор/юниты, рельеф), справа «как»
+        # (тайлсеты, сдвиг, запуск). Все переменные и виджеты те же.
+        gcols = ctk.CTkFrame(tab_g, fg_color="transparent")
+        gcols.pack(fill="both", expand=True, padx=10, pady=(8, 4))
+        gL = ctk.CTkFrame(gcols, fg_color="transparent")
+        gL.pack(side="left", fill="both", expand=True)
+        gR = ctk.CTkFrame(gcols, fg_color="transparent")
+        gR.pack(side="left", fill="both", expand=True, padx=(8, 0))
+
+        gf1, gi1 = self._card(gL, "1. Декор, юниты и области",
+                              subtitle="Основная вставка этапа geometry")
+        gf1.pack(fill="x")
         self.v_geom = tk.BooleanVar(value=False)
         c4 = ctk.CTkCheckBox(gi1, text="Переносить декор и юнитов (этап geometry)",
                              variable=self.v_geom, font=FONT_SMALL,
@@ -1228,44 +1239,43 @@ class App(ctk.CTk):
         # 26.10: галочка «Рельеф (w3e)» продублирована из карточки ландшафта:
         # раньше ландшафт жил внутри v_w3e ниже, без собственного заголовка.
         # 22.10: разделение категорий — настраивается независимо
-        tr_cat = ctk.CTkFrame(gi1, fg_color="transparent")
-        tr_cat.pack(fill="x", pady=(6, 0))
-        ctk.CTkLabel(tr_cat, text="Что переносить:", font=FONT_SMALL).pack(side="left")
+        ctk.CTkLabel(gi1, text="Что переносить:", font=FONT_SMALL,
+                     anchor="w").pack(fill="x", pady=(6, 0))
         self.v_decor = tk.BooleanVar(value=True)
-        c4d = ctk.CTkCheckBox(tr_cat, text="Декорации (war3map.doo)",
+        c4d = ctk.CTkCheckBox(gi1, text="Декорации (war3map.doo)",
                               variable=self.v_decor, font=FONT_SMALL,
                               checkbox_width=18, checkbox_height=18)
-        c4d.pack(side="left", padx=(8, 12))
+        c4d.pack(anchor="w", pady=(2, 0))
         Tooltip(c4d, "Деревья, камни и прочие doodad/destructable\n"
                      "из war3map.doo донора.")
         self.v_units = tk.BooleanVar(value=True)
-        c4u = ctk.CTkCheckBox(tr_cat, text="Юниты (war3mapUnits.doo)",
+        c4u = ctk.CTkCheckBox(gi1, text="Юниты (war3mapUnits.doo)",
                               variable=self.v_units, font=FONT_SMALL,
                               checkbox_width=18, checkbox_height=18)
-        c4u.pack(side="left", padx=4)
+        c4u.pack(anchor="w", pady=(2, 0))
         Tooltip(c4u, "Юниты донора из war3mapUnits.doo\n"
                      "(стартовые локации sloc пропускаются).")
         # 03.11: области донора (w3r) — третья категория этапа геометрии
         self.v_regions = tk.BooleanVar(value=True)
-        c4r = ctk.CTkCheckBox(tr_cat, text="Области (war3map.w3r)",
+        c4r = ctk.CTkCheckBox(gi1, text="Области (war3map.w3r)",
                               variable=self.v_regions, font=FONT_SMALL,
                               checkbox_width=18, checkbox_height=18)
-        c4r.pack(side="left", padx=(12, 4))
+        c4r.pack(anchor="w", pady=(2, 0))
         Tooltip(c4r, "Области донора из war3map.w3r со сдвигом offset:\n"
                      "имя с префиксом (geometry.regions.prefix, по умолчанию\n"
                      "имя папки донора), id уникальный, повторный прогон\n"
                      "и смена offset без задвоения.")
+
         # 26.10: разделитель секции «Рельеф» — визуально отделяет w3e-настройки
-        # 26.10: CTkSeparator в CTk 6.0 нет — тонкий CTkFrame
-        ctk.CTkFrame(gi1, height=1, fg_color=("gray80", "gray35")).pack(fill="x", pady=(8, 4))
-        ctk.CTkLabel(gi1, text="Рельеф (war3map.w3e):", font=("Segoe UI", 12, "bold"),
-                     anchor="w").pack(anchor="w", pady=(0, 2))
+        gf1b, gi1b = self._card(gL, "2. Рельеф (war3map.w3e)",
+                                subtitle="Замена клеток перекрытия; по умолчанию выкл")
+        gf1b.pack(fill="x", pady=(8, 0))
         # 22.10/26.10: ландшафт (w3e); тултип обновлён под tile_mode
         self.v_w3e = tk.BooleanVar(value=False)
-        c4w = ctk.CTkCheckBox(gi1, text="Переносить рельеф: клетки перекрытия заменяются донором",
+        c4w = ctk.CTkCheckBox(gi1b, text="Переносить рельеф: клетки перекрытия заменяются донором",
                               variable=self.v_w3e, font=FONT_SMALL,
                               checkbox_width=18, checkbox_height=18)
-        c4w.pack(anchor="w", pady=(4, 0))
+        c4w.pack(anchor="w", pady=(0, 2))
         Tooltip(c4w, "Клетки рельефа приёмника, попадающие в перекрытие "
                      "с донором (со сдвигом offset), заменяются клетками донора.\n"
                      "За границей донора рельеф приёмника остаётся.\n"
@@ -1280,7 +1290,7 @@ class App(ctk.CTk):
         self.v_w3e_cliffs = tk.BooleanVar(value=True)
         self.v_w3e_tex = tk.BooleanVar(value=True)
         self.v_w3e_cliff_perim = tk.BooleanVar(value=False)
-        w3fr = ctk.CTkFrame(gi1, fg_color="transparent")
+        w3fr = ctk.CTkFrame(gi1b, fg_color="transparent")
         w3fr.pack(anchor="w", padx=(24, 0), pady=(2, 0))
         c4ww = ctk.CTkCheckBox(w3fr, text="Вода", variable=self.v_w3e_water,
                                font=FONT_SMALL, checkbox_width=18, checkbox_height=18,
@@ -1315,7 +1325,7 @@ class App(ctk.CTk):
         # ВКЛ по умолчанию: галочка Текстуры уже даёт «переносить»; а вот КАК —
         # этот селект. Варианты согласованы со stage_geometry (shifted_tiles).
         self.v_w3e_tmode = tk.StringVar(value='keep')
-        tmfr = ctk.CTkFrame(gi1, fg_color="transparent")
+        tmfr = ctk.CTkFrame(gi1b, fg_color="transparent")
         tmfr.pack(anchor="w", padx=(24, 0), pady=(2, 0))
         ctk.CTkLabel(tmfr, text="Режим текстур при разных тайлсетах:",
                      font=FONT_SMALL).pack(side="left")
@@ -1331,7 +1341,7 @@ class App(ctk.CTk):
                       "off — текстуры приёмниковые, высоты/вода/клифы донора.")
 
         # 26.10: неименованные текстуры донора (idx вне списка): skip или дефолт
-        tmfr2 = ctk.CTkFrame(gi1, fg_color="transparent")
+        tmfr2 = ctk.CTkFrame(gi1b, fg_color="transparent")
         tmfr2.pack(anchor="w", padx=(24, 0), pady=(2, 0))
         self.v_w3e_unnamed_skip = tk.BooleanVar(value=True)
         c4us = ctk.CTkCheckBox(tmfr2, text="Неименованные: skip",
@@ -1350,23 +1360,22 @@ class App(ctk.CTk):
                                         "Активна, когда галочка «skip» снята.")
         # 26.10: extend_tiles — дописка недостающих СТАНДАРТНЫХ тайлсетов
         # в конец списка приёмника (лимит 16, патч 1.26a). Имена через запятую.
-        self.e_w3e_extend = ctk.CTkEntry(gi1, width=320, height=28, font=FONT_MONO)
-        self.e_w3e_extend.pack(anchor="w", padx=(24, 0), pady=(2, 0))
+        self.e_w3e_extend = ctk.CTkEntry(gi1b, height=28, font=FONT_MONO)
+        self.e_w3e_extend.pack(fill="x", padx=(24, 0), pady=(2, 0))
         self.e_w3e_extend.insert(0, '')
         Tooltip(self.e_w3e_extend, "Дописать тайлсеты донора в список приёмника\n"
                     "(стандартные имена патча, разделитель — запятая).\n"
                     "Лимит WC3: 16 тайлсетов. Дописка в КОНЕЦ списка:\n"
                     "конфликтов индексов нет. Пример: Yhdg, Ywmb.\n"
                     "Пусто = без расширения (непарные текстуры пропускаются).")
+
         # ===== 26.10 ПОДСТАНОВКА ТАЙЛСЕТОВ (аналоги) — секция =====
-        tms_l = ctk.CTkLabel(gi1, text="Подстановка тайлсетов (аналоги)",
-                             font=("Segoe UI", 12, "bold"), anchor="w")
-        tms_l.pack(fill="x", padx=(12, 0), pady=(10, 0))
-        ttk_sep = ctk.CTkFrame(gi1, height=2, fg_color="#3a3a4a")
-        ttk_sep.pack(fill="x", padx=12, pady=(0, 6))
+        gf3, gi3 = self._card(gR, "3. Подстановка тайлсетов (аналоги)",
+                              subtitle="Работает с режимом текстур «keep»")
+        gf3.pack(fill="x")
         # таблица аналог: донорское имя = приёмниковое (через запятую, в порядке донора)
-        tmrow = ctk.CTkFrame(gi1, fg_color="transparent")
-        tmrow.pack(fill="x", padx=(24, 0), pady=(0, 2))
+        tmrow = ctk.CTkFrame(gi3, fg_color="transparent")
+        tmrow.pack(fill="x", padx=(0, 0), pady=(0, 2))
         ctk.CTkLabel(tmrow, text="Словарь (донор=приёмник, запятая):",
                      font=FONT_SMALL).pack(side="left")
         self.e_w3e_tilemap = ctk.CTkEntry(tmrow, width=460, height=28, font=FONT_MONO)
@@ -1387,22 +1396,27 @@ class App(ctk.CTk):
                 "  ДОНОР=ПРИЁМНИК, ДОНОР2=ПРИЁМНИК2\n"
                 "Пример: Cgrs=Ygsb (трава), Cdrt=Ydrt (дорога).\n"
                 "Специальный ключ _default=ИМЯ — текстура для неименованных\n"
-                "индексов донора (работает при снятой галочке «skip» ниже).\n"
+                "индексов донора (работает при снятой галочке «skip» выше).\n"
                 "Пусто = обычная переадресация по именам (1:1, если имена есть).")
-        gfr = ctk.CTkFrame(gi1, fg_color="transparent")
-        gfr.pack(fill="x", pady=(6, 0))
+
+        gf4, gi4 = self._card(gR, "4. Сдвиг координат и запуск",
+                              subtitle="Offset в пикселях WC3; запуск — после Dry-run",
+                              accent=DANGER)
+        gf4.pack(fill="x", pady=(8, 0))
+        gfr = ctk.CTkFrame(gi4, fg_color="transparent")
+        gfr.pack(fill="x", pady=(0, 0))
         ctk.CTkLabel(gfr, text="Сдвиг координат offset:", font=FONT_SMALL).pack(side="left")
         ctk.CTkLabel(gfr, text="dx:", font=FONT_SMALL, width=24).pack(side="left", padx=(8, 0))
-        self.e_dx = ctk.CTkEntry(gfr, width=90, height=28, font=FONT_MONO)
+        self.e_dx = ctk.CTkEntry(gfr, width=110, height=28, font=FONT_MONO)
         self.e_dx.pack(side="left", padx=2)
         ctk.CTkLabel(gfr, text="dy:", font=FONT_SMALL, width=24).pack(side="left")
-        self.e_dy = ctk.CTkEntry(gfr, width=90, height=28, font=FONT_MONO)
+        self.e_dy = ctk.CTkEntry(gfr, width=110, height=28, font=FONT_MONO)
         self.e_dy.pack(side="left", padx=2)
         Tooltip(gfr, "Сдвиг декора (dx, dy) при вставке в приёмник.\n"
                      "Обычно это разница координат карт (пример: донор у\n"
                      "другого угла приёмника). Пусто = [0, 0].")
         # 03.11: авто-offset и префикс имён областей — раньше только в JSON
-        pfr2 = ctk.CTkFrame(gi1, fg_color="transparent")
+        pfr2 = ctk.CTkFrame(gi4, fg_color="transparent")
         pfr2.pack(fill="x", pady=(6, 0))
         self.v_autooff = tk.BooleanVar(value=False)
         c4ao = ctk.CTkCheckBox(pfr2, text="Авто-offset (по углам карт)",
@@ -1422,10 +1436,8 @@ class App(ctk.CTk):
                                 "имени — повторный прогон и смена offset\n"
                                 "без задвоения.")
 
-        gf2, gi2g = self._card(tab_g, "2. Запуск")
-        gf2.pack(fill="x", padx=10, pady=4)
-        gbtns = ctk.CTkFrame(gi2g, fg_color="transparent")
-        gbtns.pack(fill="x")
+        gbtns = ctk.CTkFrame(gi4, fg_color="transparent")
+        gbtns.pack(fill="x", pady=(8, 0))
         self.b_geom_dry = ctk.CTkButton(gbtns, text="Dry-run геометрии", width=160,
                                         height=32, font=FONT_SMALL,
                                         command=lambda: self._run(['--stage', 'geometry', '--dry-run']))
@@ -1443,7 +1455,7 @@ class App(ctk.CTk):
                              "Повтор безопасен: дедупликация декора/юнитов\n"
                              "(22.10), замена клеток идемпотентна (26.10),\n"
                              "журнал geometry_applied.json предупредит о наслоении.")
-        ctk.CTkLabel(gi2g, text="Приёмник берётся из поля «Приёмник» на вкладке\n"
+        ctk.CTkLabel(gi4, text="Приёмник берётся из поля «Приёмник» на вкладке\n"
                                 "Перенос, состояние этапа видно в Журнале и в\n"
                                 "прогрессе этапов.", font=FONT_SMALL,
                      justify="left", anchor="w").pack(fill="x", pady=(6, 0))
