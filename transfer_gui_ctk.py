@@ -474,6 +474,115 @@ def _opens_window(cmd):
     return False
 
 
+# 07.11 (v6.3, редизайн): контекстное меню буфера обмена на ВСЕХ полях
+# ввода и вывода — правая кнопка мыши: Копировать / Вставить / Вырезать /
+# Выделить всё. Ctrl+C/V/X в Tk работают нативно, но многие привыкли к ПКМ;
+# в полях журнала и отчётов без меню вставку вообще не достать.
+def _clip_menu_for(inner):
+    """Повесить меню буфера обмена на внутренний tk.Entry/tk.Text."""
+    try:
+        if not isinstance(inner, (tk.Entry, tk.Text)):
+            return None
+        menu = tk.Menu(inner, tearoff=0,
+                       font=("Segoe UI", 10))
+
+        def _can():
+            try:
+                return bool(inner.selection_get())
+            except Exception:
+                return False
+
+        def _copy():
+            try:
+                inner.event_generate('<<Copy>>')
+            except Exception:
+                pass
+
+        def _paste():
+            try:
+                inner.event_generate('<<Paste>>')
+            except Exception:
+                pass
+
+        def _cut():
+            try:
+                inner.event_generate('<<Cut>>')
+            except Exception:
+                pass
+
+        def _sel_all():
+            try:
+                if isinstance(inner, tk.Text):
+                    inner.tag_add('sel', '1.0', 'end-1c')
+                else:
+                    inner.selection_range(0, 'end')
+            except Exception:
+                pass
+
+        menu.add_command(label='Копировать', command=_copy)
+        menu.add_command(label='Вставить', command=_paste)
+        menu.add_command(label='Вырезать', command=_cut)
+        menu.add_separator()
+        menu.add_command(label='Выделить всё', command=_sel_all)
+
+        def _popup(e=None):
+            try:
+                # пункты серые, когда неактуальны
+                try:
+                    menu.entryconfig('Копировать',
+                                     state='normal' if _can() else 'disabled')
+                    menu.entryconfig('Вырезать',
+                                     state='normal' if _can() and
+                                     str(inner.cget('state')) != 'disabled'
+                                     else 'disabled')
+                except Exception:
+                    pass
+                menu.tk_popup(e.x_root, e.y_root)
+            finally:
+                try:
+                    menu.grab_release()
+                except Exception:
+                    pass
+            return 'break'
+
+        inner.bind('<Button-3>', _popup, add='+')
+        # Ctrl+A в tk.Entry не работает нативно — добавляем на все поля
+        try:
+            inner.bind('<Control-a>', lambda e: (_sel_all(), 'break')[1],
+                       add='+')
+        except Exception:
+            pass
+        return menu
+    except Exception:
+        return None
+
+
+def _clip_inner(w):
+    """Внутренний tk-виджет для CTkEntry/CTkTextbox (для буфера обмена)."""
+    try:
+        if isinstance(w, ctk.CTkEntry):
+            return w._entry
+        if isinstance(w, ctk.CTkTextbox):
+            return w._textbox
+    except Exception:
+        pass
+    return w
+
+
+def _walk_clip_menus(root):
+    """Рекурсивно повесить меню буфера обмена на все поля поддерева."""
+    try:
+        _clip_menu_for(_clip_inner(root))
+    except Exception:
+        pass
+    try:
+        kids = root.winfo_children()
+    except Exception:
+        return
+    for k in kids:
+        _walk_clip_menus(k)
+
+
 class App(ctk.CTk):
     # 29.09: авто-подгонка Toplevel-окон под контент (правило: нижние
     # кнопки не должны обрезаться). Окно растёт под содержимое, но не
@@ -2641,6 +2750,11 @@ class App(ctk.CTk):
         # 20.09: старые статусбар и прогресс-лента отсюда УДАЛЕНЫ —
         # переехали выше (до журнала), см. «статусбар» и «прогресс-лента».
 
+        # 07.11 (v6.3): меню буфера обмена (ПКМ) на всех полях главного
+        # окна — поля вкладок, журнал, поиск. Подокна подключаются в
+        # _win_reg. after_idle: внутренние _entry/_textbox уже созданы.
+        self.after_idle(lambda: _walk_clip_menus(self))
+
     # --- строки ввода с кнопкой выбора папки ---
 
     def _hist(self, key):
@@ -4368,6 +4482,12 @@ class App(ctk.CTk):
         и в совместимом поле self._<key>_state, которое чистится при
         закрытии."""
         self._subwins[key] = win
+        # 07.11 (v6.3): все подокна получают меню буфера обмена на своих
+        # полях — единая точка регистрации, ничего не пропустит
+        try:
+            win.after_idle(lambda: _walk_clip_menus(win))
+        except Exception:
+            pass
         attr = '_%s_state' % key
         if state is not None:
             try:
