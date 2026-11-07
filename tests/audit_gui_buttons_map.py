@@ -108,7 +108,9 @@ def main():
     # Создаются через ab(parent, "текст", cmd, ...) или напрямую
     # self.b_X = ctk.CTkButton(parent, text="...", command=...).
     # Проверяем существование + селектор; pos не применим (pack).
-    # Группа по parent: btns/btns2=Перенос, gbtns=Геометрия.
+    # Группа по parent: 07.11 (v6.3) панель «Запуск и управление» —
+    # row1=Подготовка (Перенос-1), row2=Прогон (Перенос-2),
+    # row3=Донор и диагностика (Перенос-2, как и раньше), gbtns=Геометрия.
     for pat in [
         r'self\.(b_\w+)\s*=\s*ab\(\s*(\w+)\s*,\s*[\'"]([^\'"]+)[\'"]',
         r'self\.(b_\w+)\s*=\s*ctk\.CTkButton\(\s*(\w+)\s*,\s*text\s*=\s*[\'"]([^\'"]+)[\'"]',
@@ -126,8 +128,10 @@ def main():
             sel = sm.group(1) if sm else None
             if not sel and sm2:
                 sel = sm2.group(1).replace('self.', '')
-            if parent in ('btns', 'btns2'):
-                group = 'Перенос-1' if parent == 'btns' else 'Перенос-2'
+            if parent in ('btns', 'row1'):
+                group = 'Перенос-1'
+            elif parent in ('btns2', 'row2', 'row3'):
+                group = 'Перенос-2'
             elif parent == 'gbtns':
                 group = 'Геометрия'
             elif parent == 'st_row_prog':
