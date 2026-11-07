@@ -1021,10 +1021,9 @@ class App(ctk.CTk):
         # баффы/улучшения/...) и пишет текстовый отчёт в <конфиг>_work/.
         # Пустое поле карты = донор/приёмник из вкладки Перенос.
         self._cmp_report = ''
-        cmpf1, cmpi1 = self._card(tab_c, "Карты для сравнения")
+        cmpf1, cmpi1 = self._card(tab_c, "Карты для сравнения",
+                                  subtitle="Пустое поле = карта из вкладки Перенос (донор / приёмник)")
         cmpf1.pack(fill="x", padx=10, pady=(8, 4))
-        ctk.CTkLabel(cmpi1, text="Пустое поле = карта из вкладки Перенос (донор / приёмник).",
-                     font=FONT_SMALL, justify="left", anchor="w").pack(fill="x", pady=(0, 4))
 
         def _cmp_row(label, tip):
             row = ctk.CTkFrame(cmpi1, fg_color="transparent")
@@ -1050,7 +1049,8 @@ class App(ctk.CTk):
             "lni-папка второй карты (с подпапкой table/).\n"
             "Пусто = приёмник из вкладки Перенос.")
 
-        cmpf2, cmpi2 = self._card(tab_c, "Что сравнивать")
+        cmpf2, cmpi2 = self._card(tab_c, "Что сравнивать",
+                                  subtitle="Категории данных и опции отчёта")
         cmpf2.pack(fill="x", padx=10, pady=(4, 4))
         cmp_row2 = ctk.CTkFrame(cmpi2, fg_color="transparent")
         cmp_row2.pack(fill="x")
@@ -1081,7 +1081,8 @@ class App(ctk.CTk):
         Tooltip(cb_files, "Дополнительный блок: какие файлы map/ и trigger/ есть\n"
                           "только в одной карте (имена и размеры, без содержимого).")
 
-        cmpf3, cmpi3 = self._card(tab_c, "Отчёт")
+        cmpf3, cmpi3 = self._card(tab_c, "Отчёт",
+                                  subtitle="Результат — текстом, копируется целиком (ПКМ или «Копировать всё»)")
         cmpf3.pack(fill="both", expand=True, padx=10, pady=(4, 8))
         cmp_btns = ctk.CTkFrame(cmpi3, fg_color="transparent")
         cmp_btns.pack(fill="x")
@@ -1105,7 +1106,8 @@ class App(ctk.CTk):
         # Оркестратор сам снимает снапшот перед боевым прогоном и печатает
         # дифф после; здесь — то же вручную в любой момент: запомнил
         # приёмник до эксперимента -> что изменилось после.
-        cmpf4, cmpi4 = self._card(tab_c, "Приёмник: до/после (снапшот файлов)")
+        cmpf4, cmpi4 = self._card(tab_c, "Приёмник: до/после (снапшот файлов)",
+                                  subtitle="Что изменилось в приёмнике между прогонами")
         cmpf4.pack(fill="x", padx=10, pady=(4, 8))
         cmp_row4 = ctk.CTkFrame(cmpi4, fg_color="transparent")
         cmp_row4.pack(fill="x")
@@ -1138,26 +1140,40 @@ class App(ctk.CTk):
                      font=FONT_SMALL, justify="left").pack(anchor="w", padx=6, pady=(4, 6))
         svc_rows = {}
 
-        def svc_group(title):
+        def svc_group(title, subtitle=None):
+            # 07.11 (v6.3, редизайн): единый стиль карточек — акцентный
+            # маркер у заголовка + подзаголовок
             f = ctk.CTkFrame(svc_scroll, fg_color=("gray96", "gray13"),
-                             corner_radius=10, border_width=1,
+                             corner_radius=12, border_width=1,
                              border_color=("gray86", "gray24"))
             f.pack(fill="x", pady=4)
-            ctk.CTkLabel(f, text=title, font=("Segoe UI", 12, "bold"),
-                         anchor="w").pack(fill="x", padx=12, pady=(6, 2))
+            gh = ctk.CTkFrame(f, fg_color="transparent")
+            gh.pack(fill="x", padx=12, pady=(6, 2))
+            ctk.CTkFrame(gh, width=4, height=18, corner_radius=2,
+                         fg_color=ACCENT).pack(side="left", padx=(0, 8))
+            ctk.CTkLabel(gh, text=title, font=("Segoe UI", 12, "bold"),
+                         anchor="w").pack(side="left")
+            if subtitle:
+                ctk.CTkLabel(f, text=subtitle, font=FONT_MICRO,
+                             text_color=("gray45", "gray55"),
+                             anchor="w").pack(fill="x", padx=14, pady=(0, 2))
             inner = ctk.CTkFrame(f, fg_color="transparent")
             inner.pack(fill="x", padx=8, pady=(0, 4))
             svc_rows[title] = inner
             return inner
 
-        svc_chk = svc_group("Проверка и чистка")
-        svc_code = svc_group("Триггеры и код")
+        svc_chk = svc_group("Проверка и чистка",
+                            "Зелёные — безопасные проверки; оранжевые — пишут (сначала скан)")
+        svc_code = svc_group("Триггеры и код",
+                             "Конвертация, деобфускация, импорт и распил кода")
         # 05.11 (вечер): ремкомплект приёмника в GUI — дубль консольного
         # receiver_repair.bat: бэкап карты, восстановление из бэкапа
         # (с планом и подтверждением), откат монолита (--only),
         # починка битых gg_unit (tool_gg_null)
-        svc_bak = svc_group("Бэкап и восстановление")
-        svc_misc = svc_group("Отчёты и прочее")
+        svc_bak = svc_group("Бэкап и восстановление",
+                            "Полный снимок карты, восстановление с планом и undo-точкой")
+        svc_misc = svc_group("Отчёты и прочее",
+                             "Манифест переноса и папка приёмника")
         self._svc_pos = {}
 
         # 05.11 (ночь 6): «кнопка открывает окно» определяет модульная
@@ -2615,7 +2631,8 @@ class App(ctk.CTk):
                      font=FONT_SMALL, justify="left").pack(anchor="w", padx=12, pady=(8, 2))
 
         # Программа: версия + валидатор + папка программы
-        stf1, sti1 = self._card(tab_st, "Программа")
+        stf1, sti1 = self._card(tab_st, "Программа",
+                                subtitle="Версия сборки, целостность файлов и папка программы")
         stf1.pack(fill="x", padx=10, pady=(4, 4))
         st_row_ver = ctk.CTkFrame(sti1, fg_color="transparent")
         st_row_ver.pack(fill="x")
@@ -2641,7 +2658,8 @@ class App(ctk.CTk):
            "Открыть папку программы (transfer_gui_ctk.py, конфиги,\nинструменты) в проводнике.", w=200)
 
         # Вид: тема (дубль шапочного переключателя) + шрифт журнала
-        stf2, sti2 = self._card(tab_st, "Вид")
+        stf2, sti2 = self._card(tab_st, "Вид",
+                                subtitle="Тема и размер шрифта журнала")
         stf2.pack(fill="x", padx=10, pady=(4, 4))
         st_row_theme = ctk.CTkFrame(sti2, fg_color="transparent")
         st_row_theme.pack(fill="x")
@@ -2675,7 +2693,8 @@ class App(ctk.CTk):
                                     "Сохраняется в конфиг сразу (gui.log_font).")
 
         # Уведомления и прогон: переехало из «Опций» вкладки Перенос
-        stf3, sti3 = self._card(tab_st, "Уведомления и прогон")
+        stf3, sti3 = self._card(tab_st, "Уведомления и прогон",
+                                subtitle="Всплывающие тосты, звуки, авто-лог и лимит времени этапа")
         stf3.pack(fill="x", padx=10, pady=(4, 8))
         self.v_toast = tk.BooleanVar(value=True)
         c8 = ctk.CTkCheckBox(sti3, text="Всплывающие уведомления (toast)", variable=self.v_toast,
@@ -2712,7 +2731,8 @@ class App(ctk.CTk):
 
         # --- прогресс-лента + журнал: вкладка «Журнал» ---
         # 20.09: до журнала — не выдавливается
-        pf, pi = self._card(tab_j, "Прогресс (state)")
+        pf, pi = self._card(tab_j, "Прогресс (state)",
+                            subtitle="Зелёный чип = этап пройден; обновляется по ходу прогона")
         pf.pack(fill="x", padx=10, pady=(4, 4))
         row = ctk.CTkFrame(pi, fg_color="transparent")
         row.pack(fill="x")
@@ -2737,7 +2757,8 @@ class App(ctk.CTk):
         Tooltip(pf, "Прогресс привязан к паре карт: смена источника/приёмника\nавтоматически сбрасывает список пройденных этапов.\nНесколько конфигов = независимые прогоны (свой state у каждого).")
 
         # --- журнал (22.10 (UI): вкладка «Журнал» — во всю высоту) ---
-        lf, li = self._card(tab_j, "Журнал")
+        lf, li = self._card(tab_j, "Журнал",
+                            subtitle="Полный вывод этапов; поиск по Enter, ПКМ — копировать/вставить")
         lf.pack(fill="both", expand=True, padx=10, pady=4)
         lbar = ctk.CTkFrame(li, fg_color="transparent")
         lbar.pack(fill="x")
