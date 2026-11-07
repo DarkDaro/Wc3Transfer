@@ -70,6 +70,10 @@
       7424.0
     ],
     "recount_z": true,
+    "playable": null,
+    "types": {
+      "regions": false
+    },
     "w3e": {
       "enabled": true,
       "cliff_perimeter": false,
