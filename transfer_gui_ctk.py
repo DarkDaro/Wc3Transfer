@@ -1449,7 +1449,8 @@ class App(ctk.CTk):
                      justify="left", anchor="w").pack(fill="x", pady=(6, 0))
 
         # --- 1. Карты ---
-        cf, ci = self._card(tab_t, "1. Карты")
+        cf, ci = self._card(tab_t, "1. Карты",
+                            subtitle="Конфиг переноса, карта-донор, приёмник и подпись для отчётов")
         cf.pack(fill="x", padx=10, pady=(8, 4))
         # 30.10: селектор конфига — GUI был жёстко привязан к
         # transfer_config.json, а UFS-перенос живёт в ufs_config.json
@@ -1507,11 +1508,17 @@ class App(ctk.CTk):
         # левая колонка: этапы (22.10 (UI): прокручиваемая — при малой
         # высоте окна все этапы и опции доступны, а не обрезаны)
         left = ctk.CTkScrollableFrame(mid, fg_color=("gray96", "gray13"),
-                                      corner_radius=10, width=250,
+                                      corner_radius=12, width=250,
                                       border_width=1, border_color=("gray86", "gray24"))
         left.pack(side="left", fill="y", padx=(0, 6), pady=4)
-        ctk.CTkLabel(left, text="2. Этапы", font=("Segoe UI", 12, "bold"),
-                     anchor="w").pack(fill="x", padx=12, pady=(8, 2))
+        # 07.11 (v6.3, редизайн): заголовок с акцент-маркером — единый
+        # стиль с карточками
+        lh = ctk.CTkFrame(left, fg_color="transparent")
+        lh.pack(fill="x", padx=12, pady=(8, 2))
+        ctk.CTkFrame(lh, width=4, height=18, corner_radius=2,
+                     fg_color=ACCENT).pack(side="left", padx=(0, 8))
+        ctk.CTkLabel(lh, text="2. Этапы", font=("Segoe UI", 12, "bold"),
+                     anchor="w").pack(side="left")
         self.stage_vars = {}
         self._stage_cbs = {}
         # 25.10 (T4): TestSpawn-переменная создаётся ДО списка этапов —
@@ -1669,7 +1676,8 @@ class App(ctk.CTk):
         right.pack(side="left", fill="both", expand=True, pady=4)
 
         # 3. Объекты
-        rf, ri = self._card(right, "3. Объекты")
+        rf, ri = self._card(right, "3. Объекты",
+                            subtitle="Что переносим из донора: юниты, способности, предметы")
         rf.pack(fill="x", pady=4)
         ctk.CTkLabel(ri, text="Режим переноса объектов:", font=FONT_SMALL,
                      anchor="w").pack(fill="x")
@@ -1748,7 +1756,8 @@ class App(ctk.CTk):
                                 "с префиксом типа берётся как есть.")
 
         # 4. Таблицы
-        cf2, ci2 = self._card(right, "4. Таблицы")
+        cf2, ci2 = self._card(right, "4. Таблицы",
+                              subtitle="Списки table/*.ini: какие группы секций переносятся")
         cf2.pack(fill="x", pady=4)
         ctk.CTkLabel(ci2, text="Переносить таблицы:",
                      font=FONT_SMALL, anchor="w").pack(fill="x")
@@ -1833,7 +1842,8 @@ class App(ctk.CTk):
             pass
 
         # 5. Импорт ассетов
-        imf, imi = self._card(right, "5. Импорт ассетов")
+        imf, imi = self._card(right, "5. Импорт ассетов",
+                              subtitle="Исключения из импорта (иконки, модели, звуки)")
         imf.pack(fill="x", pady=4)
         ctk.CTkLabel(imi, text="НЕ импортировать (по одному в строке, подстрока в пути):",
                      font=FONT_SMALL, anchor="w").pack(fill="x")
@@ -1864,7 +1874,8 @@ class App(ctk.CTk):
                         "Выключи, если .mdl приёмника правится вручную.")
 
         # 6. Код и геометрия
-        gf2, gi2 = self._card(right, "6. Код и геометрия")
+        gf2, gi2 = self._card(right, "6. Код и геометрия",
+                              subtitle="Шапка донора, точка спавна и перенос ландшафта")
         gf2.pack(fill="x", pady=(4, 6))
         # 18.09 (v5): шапка донора — режим переноса
         ctk.CTkLabel(gi2, text="Шапка донора (code.j):", font=FONT_SMALL,
@@ -2183,8 +2194,17 @@ class App(ctk.CTk):
         # 22.10: обе группы кнопок прогона — две ровные строки на вкладке
         # Перенос; донорные под-операции («Триггеры...», TestSpawn) здесь же,
         # они зависят от донора и логически относятся к переносу
-        btns = ctk.CTkFrame(tab_t, fg_color="transparent")
-        btns.pack(fill="x", padx=10, pady=4)
+        # 07.11 (v6.3, редизайн): кнопки собраны в ОДНУ карточку «Запуск»
+        # с подписанными строками (Подготовка / Прогон / Донор) — раньше
+        # это были два безымянных ряда кнопок без контекста
+        runf, runi = self._card(tab_t, "Запуск и управление",
+                                accent=DANGER)
+        runf.pack(fill="x", padx=10, pady=4)
+
+        def _row_label(parent, text):
+            ctk.CTkLabel(parent, text=text, font=FONT_MICRO,
+                         text_color=("gray45", "gray55"),
+                         anchor="w").pack(fill="x", pady=(6, 1))
 
         def ab(parent, text, cmd, hint_text=None, color=None, w=None):
             kw = {}
@@ -2214,45 +2234,53 @@ class App(ctk.CTk):
                 Tooltip(b, hint_text)
             return b
 
-        ab(btns, "Сохранить конфиг", self._save_cfg_user,
+        # строка 1 карточки «Запуск»: подготовка (всё безопасно)
+        _row_label(runi, "Подготовка — ничего не пишут в приёмник:")
+        row1 = ctk.CTkFrame(runi, fg_color="transparent")
+        row1.pack(fill="x")
+        ab(row1, "Сохранить конфиг", self._save_cfg_user,
            "Записать все настройки в transfer_config.json")
-        self.b_plan = ab(btns, "План", lambda: self._run(['--plan']),
+        self.b_plan = ab(row1, "План", lambda: self._run(['--plan']),
            "Показать что будет делать прогон (без изменений).")
         # 04.11 (аудит): валидация конфига до прогона — кнопка рядом с «План»
-        self.b_check = ab(btns, "Конфиг: проверить", lambda: self._run(['--check']),
+        self.b_check = ab(row1, "Конфиг: проверить", lambda: self._run(['--check']),
            "Валидация конфига до прогона: пути, lni-раскладка, таблицы\n"
            "донора, набор выбора, offset в границах карты. Ничего не меняет.\n"
            "Целый прогон (Запуск/Полный цикл/Dry-run) проверяет это сам ДО этапов.")
-        self.b_dry = ab(btns, "Dry-run всего", lambda: self._run(['--dry-run']),
+        self.b_dry = ab(row1, "Dry-run всего", lambda: self._run(['--dry-run']),
            "Прогнать ВСЕ этапы без записи. Смотри журнал — что перенесётся.")
         # 19.09: пересчёт маппинга под текущую пару карт
-        self.b_remap = ab(btns, "Переписать маппинг", lambda: self._run(['--remap']),
+        self.b_remap = ab(row1, "Переписать маппинг", lambda: self._run(['--remap']),
            "Пересчитать реестр занятых ID приёмника и маппинг\nпод ТЕКУЩУЮ пару карт. Запускай после смены\nисточника/приёмника — иначе маппинг останется\nот старой карты (риск коллизий ID).")
 
-        # 22.10 (рефактор A): вторая строка — боевые команды и донорные
-        # под-операции («Перенос триггеров», TestSpawn): они берут донора
-        # из поля «Карта-донор», потому живут на вкладке Перенос
-        btns2 = ctk.CTkFrame(tab_t, fg_color="transparent")
-        btns2.pack(fill="x", padx=10, pady=(0, 4))
-        self.b_run = ab(btns2, "ЗАПУСК (запись!)", self._run_all,
+        # строка 2: боевые команды (пишут) + управление прогрессом
+        _row_label(runi, "Прогон — пишут в приёмник (снапшоты автоматически):")
+        row2 = ctk.CTkFrame(runi, fg_color="transparent")
+        row2.pack(fill="x")
+        self.b_run = ab(row2, "ЗАПУСК (запись!)", self._run_all,
            "Боевой прогон с записью в приёмник. Снапшоты делаются автоматически,\nоткат — кнопка «Откат».", color='danger', w=170)
-        self.b_loop = ab(btns2, "Полный цикл (повторы)", self._run_loop,
+        self.b_loop = ab(row2, "Полный цикл (повторы)", self._run_loop,
            "deps->mapping->tables->import->code_cut повторами, пока код находит\nновые дамми (макс 5 итераций). Для переноса героев из монолита.", color='ok', w=150)
-        self.b_status = ab(btns2, "Статус", lambda: self._run(['--status']),
+        self.b_status = ab(row2, "Статус", lambda: self._run(['--status']),
            "Какие этапы уже пройдены (state).")
-        self.b_rollback = ab(btns2, "Откат", lambda: self._run(['--rollback']),
+        self.b_rollback = ab(row2, "Откат", lambda: self._run(['--rollback']),
            "Восстановить файлы из снапшота последнего этапа.")
-        self.b_reset = ab(btns2, "Сброс прогресса", lambda: self._run(['--reset']),
+        self.b_reset = ab(row2, "Сброс прогресса", lambda: self._run(['--reset']),
            "Сбросить список пройденных этапов (state).\nНужен после смены пары карт или для повторного прогона.\nState также сбрасывается АВТОМАТИЧЕСКИ при смене source/target.")
+
+        # строка 3: донорные операции и диагностика (открывают окна)
+        _row_label(runi, "Донор и диагностика — открывают свои окна:")
+        row3 = ctk.CTkFrame(runi, fg_color="transparent")
+        row3.pack(fill="x")
         # 22.10 (рефактор A): перенос триггеров и TestSpawn — донорные
         # операции, переехали с вкладки Обслуживание в строку переноса
-        self.b_triggers = ab(btns2, "Триггеры...", self._triggers_window,
+        self.b_triggers = ab(row3, "Триггеры...", self._triggers_window,
            "Отдельный перенос триггеров: выбрать подпапки\n(героев/системы) и перенести только их.\nЗапись по правилу v4: папки в корень trigger/.")
-        self.b_tspawn = ab(btns2, "TestSpawn .j", lambda: self._run(['--stage', 'testspawn']),
+        self.b_tspawn = ab(row3, "TestSpawn .j", lambda: self._run(['--stage', 'testspawn']),
            "Генерирует 90-TestSpawn.j: спавн перенесённых героев\n(точка из поля «Точка спавна», по умолчанию центр карты 0,0).\nВызов в игре: call ExecuteFunc(\"TestSpawn__I\").")
         # 03.11: тест-карта (--make-test-map) — диагностика крашей без
         # риска для приёмника; раньше только CLI
-        self.b_testmap = ab(btns2, "Тест-карта...", self._testmap_window,
+        self.b_testmap = ab(row3, "Тест-карта...", self._testmap_window,
            "Диагностическая копия приёмника: _test_<имя> рядом с ним.\n"
            "Опции убирают слои (doo/units/родной рельеф) — чтобы\n"
            "изоляцией найти причину краша в редакторе. Приёмник не трогается.")
