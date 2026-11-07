@@ -143,7 +143,7 @@
   "gui": {
     "autolog": true,
     "log_font": 9,
-    "geometry": "1851x1057+15+24",
+    "geometry": "1400x900+15+15",
     "theme": "dark",
     "path_history": {
       "j": [
@@ -198,5 +198,7 @@
     "last_path": ""
   },
   "tables_update_existing": false,
-  "repair": {}
+  "repair": {},
+  "tables_skip_std": false,
+  "tables_fix_quotes": true
 }

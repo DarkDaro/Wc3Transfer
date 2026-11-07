@@ -570,14 +570,28 @@ class App(ctk.CTk):
 
     # ---------- построение UI ----------
 
-    def _card(self, parent, title):
+    def _card(self, parent, title, subtitle=None, accent=None):
         """Карточка-секция с заголовком, возвращает inner.
-        20.10: мягкий радиус + тонкая рамка — карточки отделяются от фона."""
+        20.10: мягкий радиус + тонкая рамка — карточки отделяются от фона.
+        07.11 (v6.3, редизайн): цветной маркер у заголовка (визуальная
+        навигация по секциям) и опциональный подзаголовок-подсказка
+        серым мелким шрифтом под названием."""
         f = ctk.CTkFrame(parent, fg_color=("gray96", "gray13"),
-                         corner_radius=10, border_width=1,
+                         corner_radius=12, border_width=1,
                          border_color=("gray86", "gray24"))
-        ctk.CTkLabel(f, text=title, font=("Segoe UI", 12, "bold"),
-                     anchor="w").pack(fill="x", padx=12, pady=(10, 2))
+        head = ctk.CTkFrame(f, fg_color="transparent")
+        head.pack(fill="x", padx=12, pady=(10, 2))
+        # 07.11 (v6.3): маркер секции — вертикальная акцентная полоска
+        # слева от заголовка; цвет = accent или фирменный ACCENT
+        ctk.CTkFrame(head, width=4, height=18, corner_radius=2,
+                     fg_color=accent or ACCENT,
+                     ).pack(side="left", padx=(0, 8))
+        ctk.CTkLabel(head, text=title, font=("Segoe UI", 12, "bold"),
+                     anchor="w").pack(side="left")
+        if subtitle:
+            ctk.CTkLabel(f, text=subtitle, font=FONT_MICRO,
+                         text_color=("gray45", "gray55"), anchor="w",
+                         justify="left").pack(fill="x", padx=14, pady=(0, 2))
         inner = ctk.CTkFrame(f, fg_color="transparent")
         inner.pack(fill="both", expand=True, padx=12, pady=(0, 12))
         return f, inner
@@ -1064,10 +1078,19 @@ class App(ctk.CTk):
             # пользователь сразу видит «там ещё окно/список», а не прямой
             # запуск. Цвета не трогаем (warn/ok/danger остаются как были).
             shown = text + (' ▸' if _opens_window(cmd) else '')
-            b = ctk.CTkButton(parent, text=shown, height=34, width=215,
+            # 07.11 (v6.3, редизайн): кнопки-окна дополнительно выделены
+            # акцентной рамкой — «вложенное окно» видно до наведения
+            if _opens_window(cmd) and color is None:
+                kw['border_width'] = 1
+                kw['border_color'] = ACCENT
+            b = ctk.CTkButton(parent, text=shown, height=34,
                               font=FONT_SMALL, command=cmd, **kw)
+            # 07.11 (v6.3, редизайн): 3 колонки растягиваются равномерно
+            # на всю ширину карточки (uniform) — правая половина больше
+            # не пустует, текст длинных названий не обрезается
+            parent.columnconfigure((0, 1, 2), weight=1, uniform='svcg')
             r, c = divmod(i, 3)
-            b.grid(row=r, column=c, padx=6, pady=6, sticky="w")
+            b.grid(row=r, column=c, padx=6, pady=6, sticky="ew")
             if hint_text:
                 Tooltip(b, hint_text)
             return b
@@ -2070,6 +2093,11 @@ class App(ctk.CTk):
             # 05.11 (ночь 6): маркер ▸ для кнопок-окон (то же правило,
             # что у ab_svc)
             shown = text + (' ▸' if _opens_window(cmd) else '')
+            # 07.11 (v6.3, редизайн): кнопки-окна выделены акцентной
+            # рамкой (как на вкладке Обслуживание)
+            if _opens_window(cmd) and color is None:
+                kw['border_width'] = 1
+                kw['border_color'] = ACCENT
             b = ctk.CTkButton(parent, text=shown, height=32, font=FONT_SMALL,
                               command=cmd, **kw)
             b.pack(side="left", padx=3)
