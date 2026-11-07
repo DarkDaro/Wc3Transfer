@@ -6037,57 +6037,63 @@ class App(ctk.CTk):
         v_casc = tk.BooleanVar(value=tc.get('cascade', True))
         v_codej = tk.BooleanVar(value=tc.get('include_codej', False))
         v_com = tk.BooleanVar(value=tc.get('comments', False))
-        r2b = ctk.CTkFrame(opts, fg_color="transparent"); r2b.pack(fill='x', pady=1)
-        cb10 = ctk.CTkCheckBox(r2b, text='Comment-заглушки (разделители, заметки без кода)', variable=v_com,
+        # 07.11 (v6.3, редизайн): сетка 2 колонки вместо хаотичных pack-рядов —
+        # связанные опции в строке, пустых дыр нет. Сетка — во внутреннем
+        # поле карточки (oi), не в самой карточке (там head/inner на pack)
+        oi.columnconfigure((0, 1), weight=1)
+
+        def _tc_grid(cb, row, col):
+            cb.grid(row=row, column=col, sticky='w', padx=2, pady=2)
+
+        cb = ctk.CTkCheckBox(oi, text='Пустые папки', variable=v_dirs, font=FONT_SMALL,
+                             checkbox_width=18, checkbox_height=18)
+        _tc_grid(cb, 0, 0)
+        Tooltip(cb, 'Папки без файлов и с только пустыми подпапками (рекурсивно).\nЗаписи о них убираются из catalog.lml.')
+        cb2 = ctk.CTkCheckBox(oi, text='удалять пустые .txt-заметки (0 байт)', variable=v_txt,
+                              font=FONT_SMALL, checkbox_width=18, checkbox_height=18)
+        _tc_grid(cb2, 0, 1)
+        Tooltip(cb2, 'Только ПОЛНОСТЬЮ пустые .txt. Заметки с текстом не трогаются.')
+        cb3 = ctk.CTkCheckBox(oi, text='Отключённые триггеры (Disab)', variable=v_dis, font=FONT_SMALL,
+                              checkbox_width=18, checkbox_height=18)
+        _tc_grid(cb3, 1, 0)
+        Tooltip(cb3, 'Триггеры с флагом Disab в catalog.lml.\nТриггер, чьи функции вызываются из живого кода, НЕ удаляется (защита).')
+        cb5 = ctk.CTkCheckBox(oi, text='удалять их заметки (.txt с текстом)', variable=v_notes,
+                              font=FONT_SMALL, checkbox_width=18, checkbox_height=18)
+        _tc_grid(cb5, 1, 1)
+        Tooltip(cb5, 'По умолчанию заметки отключённых триггеров остаются.')
+        cb4 = ctk.CTkCheckBox(oi, text='Закрытые (Closed) — ОСТОРОЖНО!', variable=v_clo, font=FONT_SMALL,
+                              checkbox_width=18, checkbox_height=18)
+        _tc_grid(cb4, 2, 0)
+        Tooltip(cb4, 'ОПАСНО: Closed = «закрыт» в редакторе, НЕ «мёртвый»!\nВ этой карте Closed помечены ЖИВЫЕ триггеры\n(MoveRight, CodeBot и др.). Включай только если\nточно знаешь, что закрытые триггеры не нужны.')
+        cb10 = ctk.CTkCheckBox(oi, text='Comment-заглушки (разделители, заметки без кода)', variable=v_com,
                                font=FONT_SMALL, checkbox_width=18, checkbox_height=18)
-        cb10.pack(side='left')
+        _tc_grid(cb10, 2, 1)
         Tooltip(cb10, 'Триггеры с флагом Comment БЕЗ .j-кода: разделители\n«--------», заметки-файлы. Триггеры с .j-кодом НЕ трогаются.\nПапки, освободившиеся после удаления, сносятся тем же прогоном.')
+        cb6 = ctk.CTkCheckBox(oi, text='Неиспользуемые глобалки (variable.lml)', variable=v_glob,
+                              font=FONT_SMALL, checkbox_width=18, checkbox_height=18)
+        _tc_grid(cb6, 3, 0)
+        Tooltip(cb6, 'Переменные редактора без упоминаний udg_Имя в коде.\nvJass-глобалы внутри библиотек не трогаются.')
+        cb7 = ctk.CTkCheckBox(oi, text='Мёртвые функции (trigger/ + корневые .j)', variable=v_func,
+                              font=FONT_SMALL, checkbox_width=18, checkbox_height=18)
+        _tc_grid(cb7, 4, 0)
+        Tooltip(cb7, 'Функции без вызовов (включая ExecuteFunc-строки).\nmap/war3map.j (скомпилированный) не трогается.')
+        cb8 = ctk.CTkCheckBox(oi, text='каскад', variable=v_casc, font=FONT_SMALL,
+                              checkbox_width=18, checkbox_height=18)
+        _tc_grid(cb8, 5, 0)
+        Tooltip(cb8, 'Функция, вызываемая только из мёртвых, тоже мёртвая.')
+        cb9 = ctk.CTkCheckBox(oi, text='включая code.j (кастом-код)', variable=v_codej,
+                              font=FONT_SMALL, checkbox_width=18, checkbox_height=18)
+        _tc_grid(cb9, 5, 1)
+        Tooltip(cb9, 'По умолчанию code.j только как источник вызовов,\nсам не чистится.')
         # 19.09 (вечер): исключения — папки, которые не трогать
-        er = ctk.CTkFrame(opts, fg_color="transparent"); er.pack(fill='x', pady=1)
+        er = ctk.CTkFrame(oi, fg_color="transparent"); er.grid(row=6, column=0,
+                                                               columnspan=2, sticky='ew', pady=(4, 0))
         ctk.CTkLabel(er, text='Исключения (папки через запятую):', font=FONT_SMALL).pack(side='left')
         e_excl = ctk.CTkEntry(er, font=FONT_MONO, height=28)
         e_excl.pack(side='left', fill='x', expand=True, padx=(6, 0))
         excl_cfg = self.cfg.get('cleanup', {}).get('exclude_dirs', [])
         e_excl.insert(0, ', '.join(excl_cfg))
         Tooltip(e_excl, 'Имена папок (на любом уровне trigger/), которые\nНЕ трогать: ни папки, ни триггеры, ни функции.\nСохраняется в конфиг (cleanup.exclude_dirs).')
-        r1 = ctk.CTkFrame(opts, fg_color="transparent"); r1.pack(fill='x', pady=1)
-        cb = ctk.CTkCheckBox(r1, text='Пустые папки', variable=v_dirs, font=FONT_SMALL,
-                             checkbox_width=18, checkbox_height=18); cb.pack(side='left')
-        Tooltip(cb, 'Папки без файлов и с только пустыми подпапками (рекурсивно).\nЗаписи о них убираются из catalog.lml.')
-        cb2 = ctk.CTkCheckBox(r1, text='удалять пустые .txt-заметки (0 байт)', variable=v_txt,
-                              font=FONT_SMALL, checkbox_width=18, checkbox_height=18)
-        cb2.pack(side='left', padx=(16, 0))
-        Tooltip(cb2, 'Только ПОЛНОСТЬЮ пустые .txt. Заметки с текстом не трогаются.')
-        r2 = ctk.CTkFrame(opts, fg_color="transparent"); r2.pack(fill='x', pady=1)
-        cb3 = ctk.CTkCheckBox(r2, text='Отключённые триггеры (Disab)', variable=v_dis, font=FONT_SMALL,
-                              checkbox_width=18, checkbox_height=18); cb3.pack(side='left')
-        Tooltip(cb3, 'Триггеры с флагом Disab в catalog.lml.\nТриггер, чьи функции вызываются из живого кода, НЕ удаляется (защита).')
-        cb4 = ctk.CTkCheckBox(r2, text='Закрытые (Closed) — ОСТОРОЖНО!', variable=v_clo, font=FONT_SMALL,
-                              checkbox_width=18, checkbox_height=18)
-        cb4.pack(side='left', padx=(16, 0))
-        Tooltip(cb4, 'ОПАСНО: Closed = «закрыт» в редакторе, НЕ «мёртвый»!\nВ этой карте Closed помечены ЖИВЫЕ триггеры\n(MoveRight, CodeBot и др.). Включай только если\nточно знаешь, что закрытые триггеры не нужны.')
-        cb5 = ctk.CTkCheckBox(r2, text='удалять их заметки (.txt с текстом)', variable=v_notes,
-                              font=FONT_SMALL, checkbox_width=18, checkbox_height=18)
-        cb5.pack(side='left', padx=(16, 0))
-        Tooltip(cb5, 'По умолчанию заметки отключённых триггеров остаются.')
-        r3 = ctk.CTkFrame(opts, fg_color="transparent"); r3.pack(fill='x', pady=1)
-        cb6 = ctk.CTkCheckBox(r3, text='Неиспользуемые глобалки (variable.lml)', variable=v_glob,
-                              font=FONT_SMALL, checkbox_width=18, checkbox_height=18)
-        cb6.pack(side='left')
-        Tooltip(cb6, 'Переменные редактора без упоминаний udg_Имя в коде.\nvJass-глобалы внутри библиотек не трогаются.')
-        r4 = ctk.CTkFrame(opts, fg_color="transparent"); r4.pack(fill='x', pady=1)
-        cb7 = ctk.CTkCheckBox(r4, text='Мёртвые функции (trigger/ + корневые .j)', variable=v_func,
-                              font=FONT_SMALL, checkbox_width=18, checkbox_height=18)
-        cb7.pack(side='left')
-        Tooltip(cb7, 'Функции без вызовов (включая ExecuteFunc-строки).\nmap/war3map.j (скомпилированный) не трогается.')
-        cb8 = ctk.CTkCheckBox(r4, text='каскад', variable=v_casc, font=FONT_SMALL,
-                              checkbox_width=18, checkbox_height=18)
-        cb8.pack(side='left', padx=(16, 0))
-        Tooltip(cb8, 'Функция, вызываемая только из мёртвых, тоже мёртвая.')
-        cb9 = ctk.CTkCheckBox(r4, text='включая code.j (кастом-код)', variable=v_codej,
-                              font=FONT_SMALL, checkbox_width=18, checkbox_height=18)
-        cb9.pack(side='left', padx=(16, 0))
-        Tooltip(cb9, 'По умолчанию code.j только как источник вызовов,\nсам не чистится.')
 
         lst, li = self._card(win, 'Скан (выдели строки и подтверди удаление)')
         lst.pack(fill='both', expand=True, padx=8, pady=4)
