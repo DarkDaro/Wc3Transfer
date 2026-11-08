@@ -37,7 +37,7 @@ import tileset_ref  # 09.11 (v6.4.3): словарь тайлсетов/плит
 # 07.11: версия приложения — в заголовке окна, шапке и на вкладке
 # «Настройки». Правило: любое изменение transfer_gui_ctk.py повышает
 # версию (фича — второй разряд, фикс/правка — третий) в том же коммите.
-APP_VERSION = '6.4.3'
+APP_VERSION = '6.4.4'
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(HERE, 'transfer_config.json')
@@ -2989,6 +2989,24 @@ class App(ctk.CTk):
            self._umodels_window,
            "Очистка приёмника от моделей (.mdl/.mdx) без ссылок и\nсвязанных .blp. Скан учитывает таблицы, код, w3i/skin/misc/imp,\nтекстуры ВНУТРИ mdl/mdx (Image/TEXS), вариации декора.\nСкан -> список с галочками -> подтверждение -> перенос в\n<конфиг>_work/transfer_backup/unused_models/<штамп>/\n(манифест внутри); записи файлов убираются из imp-списков.\nТекстуры забираются только вместе со своими моделями.\nГалочка «Каскадный поиск текстур»: imp-списки НЕ считаются\nссылкой — ловятся файлы «упакован, но не используется».\n«Откатить очистку...» возвращает файлы и imp-записи;\n«Лог» — журнал операций (unused_models_log.txt).",
            color='warn', pos=15)
+        # 09.11 (v6.4.4): чистка мусорных/невидимых символов — 2 режима:
+        # папки триггеров (приёмник или любая папка) и монолит war3map.j
+        # (селектор файла). Комментарии не трогаются, лог: строка+символ.
+        # Скан (отчёт) / Чистить (запись с бэкапом) — пишущая WARN.
+        self.b_charclean = ab_svc('Проверка и чистка', "Символы: чистка...",
+           self._charclean_window,
+           "Чистка мусорных/невидимых символов в .j (tool_char_clean):\n"
+           "режим 1 — папки триггеров приёмника (или любая папка .j);\n"
+           "режим 2 — монолит war3map.j (селектор файла).\n"
+           "Удаляются: управляющие и невидимые символы (NBSP, zero-width,\n"
+           "BOM, битые байты), не-ASCII в коде (гомоглифы, «ёлочки»);\n"
+           "юникод-пробелы -> обычный пробел. Опция «Лишние пробелы»\n"
+           "(концевые и сдвоенные, вне строк/комментариев) — по галочке,\n"
+           "по умолчанию ВЫКЛ: меняет форматирование, сначала скан.\n"
+           "Комментарии (// и /* */) не трогаются никогда. Русский текст\n"
+           "в строках не трогается. Файл не в UTF-8 пропускается целиком.\n"
+           "Лог: каждая правка — строка, символ (код+имя) и контекст.",
+           color='warn', pos=16)
         # 06.11: валидатор целостности приложения (tool_integrity.py,
         # по образцу doctor из TextTools) — 07.11 переехал на вкладку
         # «Настройки» (карточка «Программа»)
@@ -8325,6 +8343,238 @@ class App(ctk.CTk):
         ctk.CTkButton(rowb, text='Открыть папку', width=120, height=30,
                       command=_open_dir).pack(side='left', padx=3)
         self._win_reg('split_mono', win)
+        return win
+
+    # 09.11 (v6.4.4): чистка символов — режим Обслуживания (tool_char_clean)
+
+    def _charclean_window(self):
+        """09.11 (v6.4.4): чистка мусорных/невидимых символов в .j.
+        Режим 1 — папки триггеров (приёмник из «Переноса» по умолчанию
+        или любая папка), режим 2 — монолит war3map.j (селектор файла).
+        Комментарии (// и /* */) не трогаются; русский текст в строках
+        не трогается; файл не в UTF-8 пропускается. Скан = отчёт без
+        записи, «Чистить» = запись с бэкапом. Лог: строка + символ."""
+        w0 = self._win_existing('charclean')
+        if w0 is not None:
+            return w0
+        win = ctk.CTkToplevel(self)
+        win.title('Чистка символов')
+
+        def _front():
+            try:
+                win.lift()
+                win.focus_force()
+            except Exception:
+                pass
+        win.after(200, _front)
+
+        top, ti = self._card(win, 'Режим и цель')
+        top.pack(fill='x', padx=8, pady=6)
+        v_mode = tk.IntVar(value=1)
+        rb1 = ctk.CTkRadioButton(ti, text='1. Папки триггеров (карта или папка .j)',
+                                 variable=v_mode, value=1, font=FONT_SMALL,
+                                 command=lambda: _switch())
+        rb1.pack(anchor='w', pady=(2, 0))
+        row1 = ctk.CTkFrame(ti, fg_color="transparent")
+        row1.pack(fill="x", pady=(2, 0))
+        ctk.CTkLabel(row1, text='Папка:', font=FONT_SMALL).pack(side='left')
+        e_dir = ctk.CTkEntry(row1, font=FONT_MONO, height=30)
+        e_dir.pack(side='left', fill='x', expand=True, padx=6)
+        pre = self.cfg.get('charclean', {}).get('last_dir', '')
+        e_dir.insert(0, pre if pre else self.e_tgt.get().strip())
+        Tooltip(e_dir, 'Папка карты (lni: ищет trigger\\ внутри, map\\\n'
+                       'не заходит) или сама папка триггеров/любая папка\n'
+                       'с .j. По умолчанию — приёмник из «Переноса».')
+        self._add_hist(e_dir, 'map')
+        self._bind_cfg_path(e_dir, 'charclean', 'last_dir')
+
+        def _pick_dir():
+            import tkinter.filedialog as fd
+            d = fd.askdirectory(initialdir=e_dir.get().strip() or HERE)
+            if d:
+                e_dir.delete(0, 'end')
+                e_dir.insert(0, d.replace('/', '\\'))
+        ctk.CTkButton(row1, text='...', width=36, height=30,
+                      command=_pick_dir).pack(side='left')
+
+        rb2 = ctk.CTkRadioButton(ti, text='2. Файл: монолит war3map.j (или любой .j)',
+                                 variable=v_mode, value=2, font=FONT_SMALL,
+                                 command=lambda: _switch())
+        rb2.pack(anchor='w', pady=(8, 0))
+        row2 = ctk.CTkFrame(ti, fg_color="transparent")
+        row2.pack(fill="x", pady=(2, 0))
+        ctk.CTkLabel(row2, text='Файл .j:', font=FONT_SMALL).pack(side='left')
+        e_file = ctk.CTkEntry(row2, font=FONT_MONO, height=30)
+        e_file.pack(side='left', fill='x', expand=True, padx=6)
+        pref = self.cfg.get('charclean', {}).get('last_file', '')
+        if not pref:
+            cand = os.path.join(self.e_tgt.get().strip().strip('"'),
+                                'map', 'war3map.j')
+            if os.path.exists(cand):
+                pref = cand
+        if pref:
+            e_file.insert(0, pref)
+        Tooltip(e_file, 'Монолит war3map.j приёмника (map\\war3map.j)\n'
+                        'или любой другой .j — селектор «...» открывает\n'
+                        'папку с файлом.')
+        self._bind_cfg_path(e_file, 'charclean', 'last_file')
+
+        def _pick_file():
+            import tkinter.filedialog as fd
+            p = fd.askopenfilename(
+                initialdir=os.path.dirname(e_file.get()) or HERE,
+                filetypes=[('JASS', '*.j'), ('Все файлы', '*.*')])
+            if p:
+                e_file.delete(0, 'end')
+                e_file.insert(0, p)
+        ctk.CTkButton(row2, text='...', width=36, height=30,
+                      command=_pick_file).pack(side='left')
+
+        def _switch():
+            act = v_mode.get() == 1
+            # state= принимают только entry/кнопки; лейблы не трогаем
+            for row, on in ((row1, act), (row2, not act)):
+                for w in row.winfo_children():
+                    if isinstance(w, (ctk.CTkEntry, ctk.CTkButton)):
+                        w.configure(state='normal' if on else 'disabled')
+        _switch()
+
+        opts, oi = self._card(win, 'Опции')
+        opts.pack(fill='x', padx=8, pady=4)
+        v_spaces = tk.BooleanVar(value=False)
+        cb_sp = ctk.CTkCheckBox(oi, text='Лишние пробелы: концевые и сдвоенные '
+                                         '(вне строк и комментариев)',
+                                variable=v_spaces, font=FONT_SMALL,
+                                checkbox_width=18, checkbox_height=18)
+        cb_sp.pack(anchor='w')
+        Tooltip(cb_sp, 'ОСТОРОЖНО (заявка: «опасно и критично может быть»).\n'
+                       'В коде убираются концевые пробелы строки и сдвоенные\n'
+                       'пробелы между токенами. Отступы, табы, пробелы в\n'
+                       'строках-литералах и комментариях НЕ трогаются.\n'
+                       'По умолчанию ВЫКЛ. Сначала «Скан», потом решение.')
+        ctk.CTkLabel(oi, text='Комментарии (// и /* */) не трогаются никогда. '
+                              'Русский текст в строках не трогается. '
+                              'Файл не в UTF-8 пропускается целиком. '
+                              'Каждая правка — в логе: строка, символ, контекст.',
+                     font=FONT_MICRO, text_color=T('muted'),
+                     justify='left', wraplength=560).pack(fill='x', pady=(6, 0))
+
+        out = ctk.CTkTextbox(win, font=FONT_MONO, height=300)
+        out.pack(fill='both', expand=True, padx=8, pady=6)
+        out.insert('1.0',
+            'Чистка мусорных/невидимых символов в .j (tool_char_clean.py)\n\n'
+            '  Режим 1 — папки триггеров: trigger/**/*.j + корневые *.j карты\n'
+            '  (map/war3map.j не заходит — он для режима 2).\n'
+            '  Режим 2 — один файл: монолит war3map.j или любой другой .j.\n\n'
+            '  Скан    — отчёт без записи (по умолчанию).\n'
+            '  Чистить — запись изменённых файлов с бэкапом\n'
+            '            (<рядом с картой>_char_clean_backup/<штамп>/).\n'
+            '  Лог     — полная правка построчно: номер строки, номер\n'
+            '            символа, какой символ (код + имя), контекст.')
+        out.configure(state='disabled')
+
+        state = {'log': None}
+
+        def _log_line(msg):
+            out.configure(state='normal')
+            out.insert('end', msg + '\n')
+            out.see('end')
+            out.configure(state='disabled')
+
+        rowb = ctk.CTkFrame(win, fg_color="transparent")
+        rowb.pack(fill="x", padx=8, pady=(4, 6))
+        b_scan = ctk.CTkButton(rowb, text='Скан (без записи)', width=150,
+                               height=32, command=lambda: _run(False))
+        b_scan.pack(side='left', padx=3)
+        Tooltip(b_scan, 'Отчёт: что и где будет удалено — без записи.\n'
+                        'Лог в <конфиг>_work/char_clean_<штамп>.log.')
+        b_apply = ctk.CTkButton(rowb, text='Чистить (запись!)', width=150,
+                                height=32, fg_color=WARN, hover_color=WARN_H,
+                                command=lambda: _run(True))
+        b_apply.pack(side='left', padx=3)
+        Tooltip(b_apply, 'Записать изменения (сначала сделай Скан).\n'
+                         'Изменённые файлы копируются в бэкап рядом\n'
+                         'с картой: <имя>_char_clean_backup/<штамп>/.')
+        b_log = ctk.CTkButton(rowb, text='Открыть лог', width=120, height=32,
+                              state='disabled', command=lambda: _open_log())
+        b_log.pack(side='left', padx=3)
+        Tooltip(b_log, 'Открыть лог последнего прогона (строка + символ).')
+
+        def _open_log():
+            p = state.get('log')
+            if not p or not os.path.isfile(p):
+                self._toast('Лог ещё не создан — сначала Скан или Чистить',
+                            kind='err')
+                return
+            try:
+                os.startfile(p)
+            except Exception as e:
+                self._toast('Не открыть лог: %s (%s)' % (e, p), kind='err')
+
+        def _run(apply_):
+            tgt = (e_dir if v_mode.get() == 1 else e_file).get().strip().strip('"')
+            if not tgt:
+                self._toast('Укажи цель (папку или файл .j)', kind='err')
+                return
+            if v_mode.get() == 1 and not os.path.isdir(tgt):
+                self._toast('Папка не найдена: %s' % tgt, kind='err')
+                return
+            if v_mode.get() == 2 and not os.path.isfile(tgt):
+                self._toast('Файл не найден: %s' % tgt, kind='err')
+                return
+            for b in (b_scan, b_apply):
+                b.configure(state='disabled')
+            out.configure(state='normal')
+            out.delete('1.0', 'end')
+            out.configure(state='disabled')
+            stamp = time.strftime('%Y%m%d_%H%M%S')
+            logp = cfgwork.file(self._cfg_path(),
+                                'char_clean_%s.log' % stamp)
+            state['log'] = logp
+            cmd = [sys.executable, '-u', os.path.join(HERE,
+                   'tool_char_clean.py'), tgt]
+            if v_spaces.get():
+                cmd.append('--spaces')
+            if apply_:
+                cmd.append('--apply')
+            cmd += ['--log', logp]
+            _log_line('=== Чистка символов (%s) ==='
+                      % ('ЗАПИСЬ' if apply_ else 'отчёт'))
+            _log_line('цель: %s' % tgt)
+            _log_line('')
+
+            def work():
+                err = None
+
+                def _on_line(ln):
+                    # стримим вывод в текстбокс окна (False = строка
+                    # также уходит в общий журнал)
+                    self._safe_after(win, lambda m=ln: _log_line(m))
+                    return False
+                try:
+                    rc, _ = self._run_streamed(cmd, on_line=_on_line)
+                except Exception as e:
+                    rc, err = 2, str(e)
+
+                def fin():
+                    for b in (b_scan, b_apply):
+                        try:
+                            b.configure(state='normal')
+                        except Exception:
+                            pass
+                    if err:
+                        _log_line('ОШИБКА: %s' % err)
+                    if state.get('log') and os.path.isfile(state['log']):
+                        b_log.configure(state='normal')
+                    _log_line('')
+                    _log_line('>>> %s' % (
+                        'Готово: чисто или записано' if rc == 0 else
+                        ('Найден мусор — отчёт без записи' if rc == 1 else
+                         'Ошибка входа (путь/файлы) — смотреть вывод выше')))
+                self._safe_after(win, fin)
+            threading.Thread(target=work, daemon=True).start()
+
+        self._win_reg('charclean', win)
         return win
 
     # 03.11: тест-карта (--make-test-map) — диагностика крашей
