@@ -36,7 +36,7 @@ import cfgwork  # 03.11: рабочие файлы — в <имя конфига
 # 07.11: версия приложения — в заголовке окна, шапке и на вкладке
 # «Настройки». Правило: любое изменение transfer_gui_ctk.py повышает
 # версию (фича — второй разряд, фикс/правка — третий) в том же коммите.
-APP_VERSION = '6.4.1'
+APP_VERSION = '6.4.2'
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(HERE, 'transfer_config.json')
@@ -1391,7 +1391,15 @@ class App(ctk.CTk):
         # баффы/улучшения/...) и пишет текстовый отчёт в <конфиг>_work/.
         # Пустое поле карты = донор/приёмник из вкладки Перенос.
         self._cmp_report = ''
-        cmpf1, cmpi1 = self._card(tab_c, "Карты для сравнения",
+        # 09.11 (v6.4.2): вкладка — в скролле. Раньше карточка «Отчёт»
+        # расширялась (fill=both, expand) и на малой высоте окна съедала
+        # место: сначала выдавливалась карточка «До/после» с кнопками
+        # снапшота, при ещё меньшей высоте срезались и кнопки «Сравнить»
+        # /«Открыть отчёт». В скролле все карточки и кнопки доступны
+        # всегда; текстбоксу отчёта задана фиксированная высота 320.
+        c_scroll = ctk.CTkScrollableFrame(tab_c, fg_color="transparent")
+        c_scroll.pack(fill="both", expand=True)
+        cmpf1, cmpi1 = self._card(c_scroll, "Карты для сравнения",
                                   subtitle="Пустое поле = карта из вкладки Перенос (донор / приёмник)")
         cmpf1.pack(fill="x", padx=10, pady=(8, 4))
 
@@ -1419,7 +1427,7 @@ class App(ctk.CTk):
             "lni-папка второй карты (с подпапкой table/).\n"
             "Пусто = приёмник из вкладки Перенос.")
 
-        cmpf2, cmpi2 = self._card(tab_c, "Что сравнивать",
+        cmpf2, cmpi2 = self._card(c_scroll, "Что сравнивать",
                                   subtitle="Категории данных и опции отчёта")
         cmpf2.pack(fill="x", padx=10, pady=(4, 4))
         cmp_row2 = ctk.CTkFrame(cmpi2, fg_color="transparent")
@@ -1451,9 +1459,10 @@ class App(ctk.CTk):
         Tooltip(cb_files, "Дополнительный блок: какие файлы map/ и trigger/ есть\n"
                           "только в одной карте (имена и размеры, без содержимого).")
 
-        cmpf3, cmpi3 = self._card(tab_c, "Отчёт",
+        cmpf3, cmpi3 = self._card(c_scroll, "Отчёт",
                                   subtitle="Результат — текстом, копируется целиком (ПКМ или «Копировать всё»)")
-        cmpf3.pack(fill="both", expand=True, padx=10, pady=(4, 8))
+        # 09.11 (v6.4.2): pack самой карточки — ниже, ПОСЛЕ карточки
+        # «До/после» (порядок паковки = приоритет места при малой высоте).
         cmp_btns = ctk.CTkFrame(cmpi3, fg_color="transparent")
         cmp_btns.pack(fill="x")
         self.b_cmp_run = ctk.CTkButton(cmp_btns, text="Сравнить", width=130, height=30,
@@ -1469,16 +1478,20 @@ class App(ctk.CTk):
         Tooltip(self.b_cmp_open, "Открыть последний отчёт сравнения в системном редакторе.")
         self.lbl_cmp = ctk.CTkLabel(cmp_btns, text="", font=FONT_SMALL, anchor="w")
         self.lbl_cmp.pack(side="left", fill="x", expand=True, padx=(10, 0))
-        self.txt_cmp = ctk.CTkTextbox(cmpi3, font=FONT_MONO)
-        self.txt_cmp.pack(fill="both", expand=True, pady=(6, 0))
+        self.txt_cmp = ctk.CTkTextbox(cmpi3, font=FONT_MONO, height=320)
+        self.txt_cmp.pack(fill="x", pady=(6, 0))
 
         # --- 04.11 (идея 2): приёмник до/после прогона — снапшот вручную ---
         # Оркестратор сам снимает снапшот перед боевым прогоном и печатает
         # дифф после; здесь — то же вручную в любой момент: запомнил
         # приёмник до эксперимента -> что изменилось после.
-        cmpf4, cmpi4 = self._card(tab_c, "Приёмник: до/после (снапшот файлов)",
+        cmpf4, cmpi4 = self._card(c_scroll, "Приёмник: до/после (снапшот файлов)",
                                   subtitle="Что изменилось в приёмнике между прогонами")
-        cmpf4.pack(fill="x", padx=10, pady=(4, 8))
+        # 09.11 (v6.4.2): pack «Отчёта» — после карточки «До/после», чтобы
+        # сохранить экранный порядок карточек (Карты -> Что сравнивать ->
+        # Отчёт -> До/после); вкладка в скролле — все кнопки видимы всегда.
+        cmpf4.pack(side="bottom", fill="x", padx=10, pady=(4, 8))
+        cmpf3.pack(fill="x", padx=10, pady=(4, 8))
         cmp_row4 = ctk.CTkFrame(cmpi4, fg_color="transparent")
         cmp_row4.pack(fill="x")
         self.b_snap = ctk.CTkButton(cmp_row4, text="Снапшот приёмника", width=150,
@@ -1599,8 +1612,15 @@ class App(ctk.CTk):
         # 07.11 (v6.3, редизайн): две колонки вместо одной простыни —
         # слева «что переносим» (декор/юниты, рельеф), справа «как»
         # (тайлсеты, сдвиг, запуск). Все переменные и виджеты те же.
-        gcols = ctk.CTkFrame(tab_g, fg_color="transparent")
-        gcols.pack(fill="both", expand=True, padx=10, pady=(8, 4))
+        # 09.11 (v6.4.2): колонки выше окна на малых экранах (карточка
+        # «2. Рельеф» с её опциями высокая) — нижняя карточка «4. Сдвиг
+        # координат и запуск» с кнопками прогона обрезалась пополам и
+        # скролла не было. Вся вкладка — в скролле (как «Перенос» и
+        # «Обслуживание»): кнопки запуска доступны на любой высоте окна.
+        g_scroll = ctk.CTkScrollableFrame(tab_g, fg_color="transparent")
+        g_scroll.pack(fill="both", expand=True)
+        gcols = ctk.CTkFrame(g_scroll, fg_color="transparent")
+        gcols.pack(fill="x", padx=10, pady=(8, 4))
         gL = ctk.CTkFrame(gcols, fg_color="transparent")
         gL.pack(side="left", fill="both", expand=True)
         gR = ctk.CTkFrame(gcols, fg_color="transparent")
@@ -3074,12 +3094,18 @@ class App(ctk.CTk):
         # таблицы, пресеты) остаются на вкладке «Перенос».
         # 08.11 (v6.4, Obsidian): в «Вид» добавлен выбор акцента
         # (7 пресетов, живое применение) и кнопка возврата подсказки.
-        ctk.CTkLabel(tab_st, text="Настройки программы: вид (тема, акцент, шрифт), уведомления,\n"
+        # 09.11 (v6.4.2): карточки настроек не влезали по высоте на малых
+        # окнах — низ «Уведомлений и прогона» (галочки, лимит этапа)
+        # обрезался, скролла не было. Вся вкладка — в скролле, как
+        # «Перенос», «Обслуживание» и «Геометрия».
+        st_scroll = ctk.CTkScrollableFrame(tab_st, fg_color="transparent")
+        st_scroll.pack(fill="both", expand=True)
+        ctk.CTkLabel(st_scroll, text="Настройки программы: вид (тема, акцент, шрифт), уведомления,\n"
                      "валидатор, документация. Настройки переноса (этапы, таблицы, пресеты) — на вкладке «Перенос».",
                      font=FONT_SMALL, justify="left").pack(anchor="w", padx=12, pady=(8, 2))
 
         # Программа: версия + валидатор + папка программы
-        stf1, sti1 = self._card(tab_st, "Программа",
+        stf1, sti1 = self._card(st_scroll, "Программа",
                                 subtitle="Версия сборки, целостность файлов и папка программы")
         stf1.pack(fill="x", padx=10, pady=(4, 4))
         st_row_ver = ctk.CTkFrame(sti1, fg_color="transparent")
@@ -3114,7 +3140,7 @@ class App(ctk.CTk):
            "Открыть CHANGELOG.md: что и когда менялось, с версиями.", w=170)
 
         # Вид: тема (дубль шапочного переключателя) + акцент + шрифт журнала
-        stf2, sti2 = self._card(tab_st, "Вид",
+        stf2, sti2 = self._card(st_scroll, "Вид",
                                 subtitle="Тема, акцентный цвет и размер шрифта журнала — применяются сразу")
         stf2.pack(fill="x", padx=10, pady=(4, 4))
         st_row_theme = ctk.CTkFrame(sti2, fg_color="transparent")
@@ -3186,7 +3212,7 @@ class App(ctk.CTk):
                                     "Сохраняется в конфиг сразу (gui.log_font).")
 
         # Уведомления и прогон: переехало из «Опций» вкладки Перенос
-        stf3, sti3 = self._card(tab_st, "Уведомления и прогон",
+        stf3, sti3 = self._card(st_scroll, "Уведомления и прогон",
                                 subtitle="Всплывающие тосты, звуки, авто-лог и лимит времени этапа")
         stf3.pack(fill="x", padx=10, pady=(4, 8))
         self.v_toast = tk.BooleanVar(value=True)
@@ -3239,13 +3265,20 @@ class App(ctk.CTk):
                       command=self._open_log).pack(side="left", padx=1)
         ctk.CTkButton(btns2, text="Манифест", width=80, height=26,
                       command=self._open_manifest).pack(side="left", padx=1)
+        # 09.11 (v6.4.2): чипы этапов — в _FlowRow. На узком окне чипы
+        # паковались в один ряд с правыми кнопками и наезжали на них
+        # («Верификация» обрезалась за «Обновить»). Теперь чипы занимают
+        # место СЛЕВА от кнопок и переносятся на новую строку (_FlowRow),
+        # кнопки «Обновить/Сброс/Журнал/Манифест» видны при любой ширине.
+        chips_flow = _FlowRow(row, padx=2)
+        chips_flow.pack(side="left", fill="x", expand=True)
         self.prog_labels = {}
         for s in STAGES:
-            lbl = ctk.CTkLabel(row, text=" " + SHORT.get(s, STAGE_LABELS[s]) + " ",
+            lbl = ctk.CTkLabel(chips_flow, text=" " + SHORT.get(s, STAGE_LABELS[s]) + " ",
                                font=(_FONT_UI[0], 10), corner_radius=10,
                                fg_color=("gray88", "gray18"),
                                text_color=("gray35", "gray62"))
-            lbl.pack(side="left", padx=1)
+            chips_flow.add(lbl)
             self.prog_labels[s] = lbl
         Tooltip(pf, "Прогресс привязан к паре карт: смена источника/приёмника\nавтоматически сбрасывает список пройденных этапов.\nНесколько конфигов = независимые прогоны (свой state у каждого).")
 
