@@ -15,6 +15,22 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cfgwork  # 04.11: default_deploy — имя записи от имени донора
 import deploy_manifest
 
+
+def _read_cat_strict(path):
+    """09.11 (v6.4.7): чтение catalog.lml для ПЕРЕЗАПИСИ: строго utf-8,
+    BOM отслеживается. Возвращает (текст_без_BOM, был_BOM) или None.
+    (Логика в stage_code.read_lml_strict — дубль здесь, чтобы не тянуть
+    весь stage_code; поведение синхронно.)"""
+    b = io.open(path, 'rb').read()
+    bom = b.startswith(b'\xef\xbb\xbf')
+    try:
+        t = b.decode('utf-8')
+    except UnicodeDecodeError as e:
+        print('ВНИМАНИЕ: %s НЕ в UTF-8 (%s) — перезапись ПРОПУЩЕНА '
+              '(errors=replace запёк бы U+FFFD в имена).' % (path, e))
+        return None
+    return (t[1:] if bom else t), bom
+
 def parse_globals_block(text):
     """ВСЕ блоки globals/endglobals в файле -> список строк-объявлений.
     18.09 фикс: раньше брался только первый блок — в .j приёмника
@@ -128,7 +144,9 @@ def main():
     entry_name = deploy_to
     cat_p = os.path.join(trig_tgt, 'catalog.lml')
     if os.path.exists(cat_p):
-        cat0 = io.open(cat_p, 'rb').read().decode('utf-8', errors='replace')
+        # 09.11 (v6.4.7): utf-8-sig — BOM не должен рвать поиск секции
+        # (с BOM entry не находился -> дубли секций при перезаписи)
+        cat0 = io.open(cat_p, 'rb').read().decode('utf-8-sig', errors='replace')
         m0 = re.search(r"^'?(\d{3}-" + re.escape(deploy_to) + r")'?:", cat0, re.M)
         if m0:
             entry_name = m0.group(1)
@@ -160,7 +178,7 @@ def main():
     vl_sync = os.path.exists(vl_p) and os.path.exists(vl_src_p)
     udg_vl = set()
     if vl_sync:
-        udg_vl = set(vl_parse(io.open(vl_src_p, 'rb').read().decode('utf-8', errors='replace')))
+        udg_vl = set(vl_parse(io.open(vl_src_p, 'rb').read().decode('utf-8-sig', errors='replace')))
     udg_dropped = 0
 
     keep, skip_same, blocked = [], [], []
@@ -221,8 +239,8 @@ def main():
     # 20.09: стоит ДО ранних return-ов (keep=0 не должен мешать).
     # 21.09: vl_p/vl_src_p/vl_sync определены выше (фикс B).
     if vl_sync:
-        vl_dst = vl_parse(io.open(vl_p, 'rb').read().decode('utf-8', errors='replace'))
-        vl_src = vl_parse(io.open(vl_src_p, 'rb').read().decode('utf-8', errors='replace'))
+        vl_dst = vl_parse(io.open(vl_p, 'rb').read().decode('utf-8-sig', errors='replace'))
+        vl_src = vl_parse(io.open(vl_src_p, 'rb').read().decode('utf-8-sig', errors='replace'))
         # 22.10: одно имя с другим типом или array флагом донора
         # молча пропускалось (n in vl_dst) и редактор тихо использовал
         # чужой тип. Теперь такой конфликт виден в отчёте.
@@ -255,7 +273,13 @@ def main():
             block = '\n'.join('%s: %s\n%s' % (n, t, ('    Array : %d' % a) if a else '')
                               for n, t, a in vl_add)
             block = block.replace('\n\n', '\n')
-            io.open(vl_p, 'ab').write(('\n' + block + '\n').encode('utf-8'))
+            # 09.11: EOL дописки — в стиле существующего variable.lml
+            # (CRLF-файл не должен превратиться в смесь CRLF+LF)
+            _vb = io.open(vl_p, 'rb').read()
+            _vc, _vl = _vb.count(b'\r\n'), _vb.count(b'\n')
+            _vnl = '\r\n' if _vc * 2 >= _vl and _vl else '\n'
+            io.open(vl_p, 'ab').write(
+                (_vnl + block.replace('\n', _vnl) + _vnl).encode('utf-8'))
             print('variable.lml: добавлено %d переменных' % len(vl_add))
             for n, t, a in vl_add:
                 print('   %s%s : %s' % (t, (' array(%d)' % a) if a else '', n))
@@ -287,24 +311,35 @@ def main():
 
     # дописка каталога (верхний уровень, в конец)
     if os.path.exists(cat_p):
-        cat = io.open(cat_p, 'rb').read().decode('utf-8', errors='replace')
-        # 18.09: чистка старой записи каталога без номера
-        # (указывает на удалённый файл '<deploy_to>-Globals')
-        old_entry = deploy_to + '-Globals'
-        if entry_name != deploy_to and re.search(r"^'?" + re.escape(old_entry) + r"'?:", cat, re.M):
-            cat = re.sub(r"^'?" + re.escape(old_entry) + r"'?:.*\n?", '', cat, flags=re.M)
-            print('удалена старая запись каталога:', old_entry)
-        # 18.09 фикс: проверка дубля по ТОЧНОМУ имени записи
-        # (раньше только \d{3}-префикс — запись без номера
-        # дописывалась повторно, получались дубли)
-        if re.search(r"^'?" + re.escape(fname[:-2]) + r"'?:", cat, re.M):
-            print('catalog.lml: запись уже есть — не дублирую')
+        # 09.11: строгое чтение для перезаписи (не печь U+FFFD), BOM снимается
+        _gr = _read_cat_strict(cat_p)
+        if _gr is None:
+            print('catalog.lml: дописка записи Глобалов ПРОПУЩЕНА '
+                  '(кодировка файла не utf-8 — запись запекла бы U+FFFD)')
         else:
-            esc = lambda x: x.replace(chr(39), chr(39) * 2)
-            disp = fname[:-2].split('-', 1)[-1] if '-' in fname[:-2] else fname[:-2]
-            entry = "'" + esc(fname[:-2]) + "': '" + esc(disp) + "'"
-            io.open(cat_p, 'wb').write((cat.rstrip() + '\n' + entry + '\n').encode('utf-8'))
-            print('catalog.lml: запись добавлена')
+            cat, _gbom = _gr
+            # 18.09: чистка старой записи каталога без номера
+            # (указывает на удалённый файл '<deploy_to>-Globals')
+            old_entry = deploy_to + '-Globals'
+            if entry_name != deploy_to and re.search(r"^'?" + re.escape(old_entry) + r"'?:", cat, re.M):
+                cat = re.sub(r"^'?" + re.escape(old_entry) + r"'?:.*\n?", '', cat, flags=re.M)
+                print('удалена старая запись каталога:', old_entry)
+            # 18.09 фикс: проверка дубля по ТОЧНОМУ имени записи
+            # (раньше только \d{3}-префикс — запись без номера
+            # дописывалась повторно, получались дубли)
+            if re.search(r"^'?" + re.escape(fname[:-2]) + r"'?:", cat, re.M):
+                print('catalog.lml: запись уже есть — не дублирую')
+            else:
+                esc = lambda x: x.replace(chr(39), chr(39) * 2)
+                disp = fname[:-2].split('-', 1)[-1] if '-' in fname[:-2] else fname[:-2]
+                entry = "'" + esc(fname[:-2]) + "': '" + esc(disp) + "'"
+                # 09.11: EOL дописки — в стиле файла
+                _crlf = cat.count('\r\n')
+                _lf = cat.count('\n')
+                _nl = '\r\n' if _crlf * 2 >= _lf and _lf else '\n'
+                io.open(cat_p, 'wb').write(
+                    (cat.rstrip() + _nl + entry + _nl).encode('utf-8'))
+                print('catalog.lml: запись добавлена')
 
     # 20.09: своя секция манифеста (merge — чужие секции не трогаю)
     deploy_manifest.merge_section(cfgp, 'globals', {

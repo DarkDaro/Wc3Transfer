@@ -9,6 +9,68 @@ import io, os, sys, json, re
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work
 import deploy_manifest
+from tool_char_clean import INVIS_ALL, UNI_SPACE, char_desc  # 09.11 v6.4.7
+
+
+# 09.11 (v6.4.7): защита каталога при записи. Заявка DarkDaro: «в той
+# конструкции, где записывается имена и названия триггеров, мог попасть
+# лишний или невидимый символ — что-то, что роняет парсеры».
+# Эталон грамматики lml: actboy168/lml (LmlParse.h) — C++-парсер w3x2lni,
+# читающий catalog.lml/variable.lml/GUI-.lml при lni->w3x.
+# 1) имена триггеров перед записью санитизируются: перевод строки/таб ->
+#    пробел (иначе ломается СТРОКА каталога), NBSP/юникод-пробел ->
+#    обычный пробел, невидимки/U+FFFD удаляются; каждая правка печатается;
+# 2) catalog.lml перечитывается СТРОГО (utf-8): битая кодировка приёмника
+#    больше НЕ перезаписывается с запеканием U+FFFD — секция каталога
+#    пропускается с громким сообщением (безопаснее порчи имён);
+# 3) BOM: с BOM наши purge/поиск секций не работали -> дубли секций при
+#    перезаписи; теперь BOM снимается до регулярок и НЕ пишется обратно;
+# 4) EOL: новые секции каталога пишутся в стиле файла (CRLF-файл не
+#    превращается в смесь CRLF+LF).
+
+def lml_clean_name(x):
+    """Санитайзинг имени триггера/флага перед записью в catalog.lml.
+    Возвращает (чистое, [описания правок]) — правки печатает вызывающий."""
+    fixes = []
+    out = []
+    for ch in x:
+        code = ord(ch)
+        if code in (0x09, 0x0A, 0x0D):
+            out.append(' ')
+            fixes.append('перевод строки/таб -> пробел')
+        elif code in UNI_SPACE:
+            out.append(' ')
+            fixes.append('%s -> обычный пробел' % char_desc(code))
+        elif code in INVIS_ALL:
+            fixes.append('%s удалён' % char_desc(code))
+        else:
+            out.append(ch)
+    return ''.join(out), fixes
+
+
+def read_lml_strict(path):
+    """Чтение .lml для ПЕРЕЗАПИСИ: строго utf-8, BOM отслеживается.
+    Возвращает (текст_без_BOM, был_BOM) или None при битой кодировке
+    (перезаписывать нельзя — запечём U+FFFD)."""
+    b = io.open(path, 'rb').read()
+    bom = b.startswith(b'\xef\xbb\xbf')
+    try:
+        t = b.decode('utf-8')
+    except UnicodeDecodeError as e:
+        print('ВНИМАНИЕ: %s НЕ в UTF-8 (%s) — перезапись каталога '
+              'ПРОПУЩЕНА (запись с errors=replace запекла бы U+FFFD в '
+              'имена). Разберись с кодировкой файла (см. «Каталог .lml: '
+              'проверить...»), потом повтори прогон.' % (path, e))
+        return None
+    return (t[1:] if bom else t), bom
+
+
+def lml_newline(text):
+    """EOL-стиль существующего файла: CRLF, если хотя бы половина
+    переводов строк — CRLF."""
+    crlf = text.count('\r\n')
+    lf = text.count('\n')
+    return '\r\n' if crlf * 2 >= lf and lf else '\n'
 
 # 01.11: дедуп монолита (map/war3map.j донора, перенесённого в trigger).
 # Монолит содержит ВЕСЬ код донора: его функции и globals уже есть
@@ -833,7 +895,9 @@ def main():
     cat_p0 = os.path.join(tgt, 'trigger', 'catalog.lml')
     entry_name = deploy_to
     if os.path.exists(cat_p0):
-        cat0 = io.open(cat_p0, 'rb').read().decode('utf-8', errors='replace')
+        # 09.11: utf-8-sig — BOM в начале (правка в Блокноте) раньше ломал
+        # поиск секции -> дубли секций и переезд файлов при перезаписи
+        cat0 = io.open(cat_p0, 'rb').read().decode('utf-8-sig', errors='replace')
         # 20.10 (фикс дым-теста): кавычки опциональны. Наш kv() пишет
         # ключи вида 213-LIA БЕЗ кавычек (need_q=False) — прежний regex
         # с обязательными кавычками на повторном прогоне entry не видел,
@@ -956,7 +1020,8 @@ def main():
     if os.path.exists(cat_p1):
         cur_sec = None
         rec_vals = {}     # секция -> [значения детей]
-        for ln in io.open(cat_p1, 'rb').read().decode('utf-8', 'replace').splitlines():
+        # 09.11: utf-8-sig — как выше, BOM не должен рвать разбор
+        for ln in io.open(cat_p1, 'rb').read().decode('utf-8-sig', 'replace').splitlines():
             if not ln.strip():
                 continue
             ind = len(ln) - len(ln.lstrip(' '))
@@ -1303,9 +1368,33 @@ def main():
         # и в журнале это выглядело как «триггеры частично перенеслись».
         os.makedirs(os.path.dirname(d), exist_ok=True)
         # 23.10: подмена донорских равкодов в теле GUI-триггера
-        body = io.open(lml_p, 'rb').read().decode('utf-8', errors='replace')
-        body = lml_sub(body)
-        io.open(d, 'wb').write(body.encode('utf-8'))
+        # 09.11 (v6.4.7): файл донора НЕ в UTF-8 больше не «печёт»
+        # U+FFFD в тело GUI-триггера (порча доезжала до приёмника):
+        # utf-8 -> cp1251 -> сырые байты как есть (громкое сообщение)
+        _raw = io.open(lml_p, 'rb').read()
+        try:
+            body = _raw.decode('utf-8')
+            _enc = 'utf-8'
+        except UnicodeDecodeError:
+            try:
+                body = _raw.decode('cp1251')
+                _enc = 'cp1251->utf-8 (перекодировано)'
+            except UnicodeDecodeError:
+                body = None
+                _enc = None
+        if body is not None:
+            body = lml_sub(body)
+            io.open(d, 'wb').write(body.encode('utf-8'))
+            if _enc != 'utf-8':
+                print('ВНИМАНИЕ: GUI-.lml донора %s был не в UTF-8 — '
+                      'перекодирован (%s). Проверь тело в редакторе.'
+                      % (os.path.basename(lml_p), _enc))
+        else:
+            io.open(d, 'wb').write(_raw)
+            print('ВНИМАНИЕ: GUI-.lml донора %s не декодируется '
+                  '(utf-8/cp1251) — скопирован КАК ЕСТЬ, без подмены '
+                  'равкодов. Прогони «Каталог .lml: проверить...».'
+                  % os.path.basename(lml_p))
         written.append(os.path.relpath(d, tgt).replace(os.sep, '/'))
         n_gui += 1
         if txt_p:
@@ -1464,26 +1553,42 @@ def main():
             print('шапка донора: записана в', hf)
             cat_p2 = os.path.join(trig_tgt, 'catalog.lml')
             if os.path.exists(cat_p2):
-                cat2 = io.open(cat_p2, 'rb').read().decode('utf-8', errors='replace')
-                hname = entry_name + '-header'
-                have_h = re.search(r"^'?" + re.escape(hname) + r"'?:", cat2, re.M)
-                if have_h:
-                    print('catalog.lml: запись', hname, 'уже есть')
-                else:
-                    cat_added.append(hname)    # 20.09: манифест
-                    # вставить ПЕРЕД разделителем <entry_name>
-                    # 20.09 fix №4: esc() — апостроф в имени ломал каталог
-                    esc_h = lambda x: x.replace(chr(39), chr(39) * 2)
-                    m_ins = re.search(r"^'?" + re.escape(entry_name) + r"'?:", cat2, re.M)
-                    hline = "'" + esc_h(hname) + "': '" + esc_h(deploy_to) + " header'\n"
-                    if m_ins:
-                        cat2 = cat2[:m_ins.start()] + hline + cat2[m_ins.start():]
-                        io.open(cat_p2, 'wb').write(cat2.encode('utf-8'))
-                        print('catalog.lml: запись', hname, 'вставлена перед', entry_name)
+                # 09.11: строгое чтение (не печь U+FFFD), BOM снимается,
+                # EOL строки — в стиле файла
+                _r = read_lml_strict(cat_p2)
+                if _r is not None:
+                    cat2, _bom2 = _r
+                    hname = entry_name + '-header'
+                    have_h = re.search(r"^'?" + re.escape(hname) + r"'?:", cat2, re.M)
+                    if have_h:
+                        print('catalog.lml: запись', hname, 'уже есть')
                     else:
-                        cat2 = cat2.rstrip() + "\n" + hline
-                        io.open(cat_p2, 'wb').write(cat2.encode('utf-8'))
-                        print('catalog.lml: запись', hname, 'дописана в конец (разделитель не найден)')
+                        cat_added.append(hname)    # 20.09: манифест
+                        # вставить ПЕРЕД разделителем <entry_name>
+                        # 20.09 fix №4: esc() — апостроф в имени ломал каталог
+                        # 09.11: имя ещё и санитизируется (невидимки/таб)
+                        hname_c, hfix = lml_clean_name(hname)
+                        dep_c, dfix = lml_clean_name(deploy_to)
+                        for w, what in ((hfix, hname), (dfix, deploy_to)):
+                            for f in w:
+                                print('ВНИМАНИЕ: санитайзинг имени %r при '
+                                      'записи каталога: %s' % (what, f))
+                        esc_h = lambda x: x.replace(chr(39), chr(39) * 2)
+                        m_ins = re.search(r"^'?" + re.escape(entry_name) + r"'?:", cat2, re.M)
+                        nl2 = lml_newline(cat2)
+                        hline = "'" + esc_h(hname_c) + "': '" \
+                            + esc_h(dep_c) + " header'" + nl2
+                        if m_ins:
+                            cat2 = cat2[:m_ins.start()] + hline + cat2[m_ins.start():]
+                            io.open(cat_p2, 'wb').write(cat2.encode('utf-8'))
+                            print('catalog.lml: запись', hname, 'вставлена перед', entry_name)
+                        else:
+                            cat2 = cat2.rstrip() + nl2 + hline
+                            io.open(cat_p2, 'wb').write(cat2.encode('utf-8'))
+                            print('catalog.lml: запись', hname, 'дописана в конец (разделитель не найден)')
+                        if _bom2:
+                            print('catalog.lml: BOM снят (с BOM поиск секций '
+                                  'наших инструментов не работал)')
 
     # 02.11: глобальный проход — дубли глобалов по всему дереву приёмника
     # (родные «Копировать» пары база LoW) оставляют 'multiply defined' в
@@ -1527,128 +1632,167 @@ def main():
     if (n or n_gui) and cfg['code'].get('update_catalog', True):
         cat_p = os.path.join(tgt, 'trigger', 'catalog.lml')
         if os.path.exists(cat_p):
-            cat = io.open(cat_p, 'rb').read().decode('utf-8', errors='replace')
-
-            def esc(x):
-                return x.replace(chr(39), chr(39) * 2)
-
-            def need_q(x):
-                return not re.match(r'^[0-9A-Za-z_-]+$', x)
-
-            # 20.09 fix №10: значение записи = ИМЯ ТРИГГЕРА (после
-            # номера файла), НЕ 'папка+файл'. Редактор генерит
-            # InitTrig_<значение> и gg_trg_<значение>: при значении
-            # 'Main 1-notepad' редактор создаст InitTrig_Main_1_notepad,
-            # а код зовёт InitTrig_notepad -> триггеры не слинкуются.
-            # Донор: '2-InicHero': 'InicHero'; имя может быть с пробелом:
-            # '5-Damage Engine' -> 'Damage Engine'.
-            def disp_of(x):
-                m = re.search(r'\s\d+-', x)
-                return x[m.end():] if m else (x.split('-', 1)[-1] if '-' in x else x)
-
-            def kv(key, disp, indent):
-                q = need_q(key) or need_q(disp)
-                k = ("'" + esc(key) + "'") if q else key
-                d = ("'" + esc(disp) + "'") if q else disp
-                return indent + k + ': ' + d
-
-            # наша секция: разделитель + наши файлы (с отступом 4)
-            # 20.09 fix №2: ключ секции = entry_name (имя ПАПКИ деплоя),
-            # не deploy_to — при нумерованной записи '213-JAR' в каталоге
-            # файлы лежат в 213-JAR/, а дети должны быть под '213-JAR:',
-            # иначе редактор не свяжет их с папкой.
-            # 21.09 фикс C: флаги записей (Run/Closed/Comment) берём из
-            # каталога ДОНОРА — сопоставление по плоскому ключу
-            # 'папка запись' (= базовое имя файла деплоя).
-            donor_flags = {}
-            cat_src_p = os.path.join(trig_src, 'catalog.lml')
-            if os.path.exists(cat_src_p):
-                donor_flags = cat_parse_flags(
-                    io.open(cat_src_p, 'rb').read().decode('utf-8', errors='replace'))
-            # 20.10: секции каталога по факту РЕАЛЬНОЙ раскладки (written).
-            # flat — одна секция entry_name; folders — отдельная секция на
-            # каждую папку донора. Инцидент автодописки не повторяем:
-            # пишем ТОЛЬКО свои секции, приёмник не сканируем.
-            groups = {}      # секция -> [(запись, ключ флагов донора)]
-            for rel in sorted(written):
-                # 20.09 fix №4: header-файл (file-режим) в секцию не пишем —
-                # его запись уже стоит top-level перед разделителем
-                if rel == header_rel:
-                    continue
-                # 21.09 фикс D: обычный .txt (описание GUI-триггера) — не
-                # запись каталога, это спутник .lml; запись уже добавлена
-                # с .lml. Но 22.10: осиротевшие .txt (built_rels) — САМИ
-                # записи каталога (текстовые триггеры без .lml).
-                if rel.endswith('.txt') and rel not in built_rels:
-                    continue
-                parts = rel.split('/')
-                if len(parts) != 3 or parts[0] != 'trigger':
-                    continue    # страховка: ждём trigger/<секция>/<файл>
-                _, sec, stem = parts[0], parts[1], os.path.splitext(parts[2])[0]
-                # 21.09 фикс C: флаги берём из каталога донора по плоскому
-                # ключу 'папка запись'. В flat префикс папки уже В имени
-                # файла (совпадает с донорским ключом), в folders имя
-                # записи чистое — собираем ключ из секции+записи.
-                fkey = stem if (not folders_layout or sec == entry_name) \
-                    else sec + ' ' + stem
-                groups.setdefault(sec, []).append((stem, fkey))
-            if not groups:
-                print('catalog.lml: записей для секций нет — пропускаю')
+            # 09.11 (v6.4.7): строгое чтение — битая кодировка приёмника
+            # больше НЕ перезаписывается с запеканием U+FFFD (порча имён);
+            # BOM снимается до регулярок (с BOM purge не работал -> дубли
+            # секций); EOL новых секций — в стиле файла
+            _rd = read_lml_strict(cat_p)
+            if _rd is None:
+                print('catalog.lml: секции НЕ записаны (кодировка) — '
+                      'файлы перенесены, каталог нет: разберись и повтори')
             else:
-                # порядок секций: entry_name (разделитель), потом папки донора
-                secs = []
-                for sec in ([entry_name] if entry_name in groups else []) + \
-                        sorted(k for k in groups if k != entry_name):
-                    out = [kv(sec, disp_of(sec), '')]
-                    for stem, fkey in groups[sec]:
-                        # 20.09 fix №10: значение = ИМЯ ТРИГГЕРА (после номера),
-                        # InitTrig_<значение> линкуется с кодом
-                        # 22.10: конфликтное значение — с префиксом,
-                        # линковка донорского кода wera переименована
-                        v0 = disp_of(stem)
-                        out.append(kv(stem, trig_rename.get(v0, v0), '    '))
-                        # 21.09 фикс C: флаги донора под записью (8-индент)
-                        for fl in donor_flags.get(fkey, []):
-                            out.append('        ' + fl)
-                    secs.append((sec, chr(10).join(out) + chr(10)))
-                # purge старых секций: наши ключи + deploy_to/entry_name
-                # (смена нумерации/режима не оставляет старые)
-                for sec_key in {deploy_to, entry_name} | set(groups):
-                    pat = re.compile(r"^'?" + re.escape(sec_key) + r"'?:[^\n]*\n(?:(?:    [^\n]*)\n)*", re.M)
-                    cat = pat.sub('', cat, count=1)
-                # 22.10: конфликты имён триггеров — отчёт, БЕЗ молчаливой
-                # правки чужого каталога. Считаем после purge наших секций,
-                # чтобы не ловить самих себя. Редактор генерит на каждую
-                # запись каталога глобал InitTrig_<значение> и gg_trg_<значение>:
-                # (а) родной дубль значений в приёмнике = коллизия глобалов;
-                # (б) наша запись с тем же значением, что осталась в
-                # каталоге приёмника — та же коллизия.
-                ext_vals = {}
-                for mv in re.finditer(r"^( {2,})('?)(.*?)\2\s*:\s*(.*?)\s*$",
-                                      cat, re.M):
-                    v = mv.group(4).strip().strip("'")
-                    if v:
-                        ext_vals[v] = ext_vals.get(v, 0) + 1
-                dups = sorted(v for v, c in ext_vals.items() if c > 1)
-                if dups:
-                    print('ВНИМАНИЕ: дубли значений в каталоге приёмника '
-                          '(InitTrig_<имя> коллизируют, родной каталог): '
-                          '%d (%s%s)' % (len(dups),
-                                         ', '.join(repr(d) for d in dups[:5]),
-                                         ' ...' if len(dups) > 5 else ''))
-                own_vals = {trig_rename.get(disp_of(stem), disp_of(stem))
-                            for sec in groups for stem, _f in groups[sec]}
-                hits = sorted(v for v in own_vals if v in ext_vals)
-                if hits:
-                    print('ВНИМАНИЕ: наши записи совпадают по значению с '
-                          'записями приёмника (InitTrig_<имя>): %s'
-                          % ', '.join(repr(h) for h in hits[:8]))
-                cat2 = cat.rstrip() + chr(10) + chr(10).join(t for _, t in secs)
-                io.open(cat_p, 'wb').write(cat2.encode('utf-8'))
-                cat_added.extend(sec for sec, _ in secs)
-                print('catalog.lml: секций %d, записей %d (%s)' % (
-                    len(secs), len(groups) and sum(len(v) for v in groups.values()),
-                    'flat' if folders_mode == 'flat' else 'папки донора'))
+                cat, _had_bom = _rd
+                if _had_bom:
+                    print('catalog.lml: BOM снят (с BOM purge/поиск секций '
+                          'не работал — риск дублей секций устранён)')
+                nl = lml_newline(cat)
+
+                def esc(x):
+                    return x.replace(chr(39), chr(39) * 2)
+
+                def need_q(x):
+                    return not re.match(r'^[0-9A-Za-z_-]+$', x)
+
+                # 20.09 fix №10: значение записи = ИМЯ ТРИГГЕРА (после
+                # номера файла), НЕ 'папка+файл'. Редактор генерит
+                # InitTrig_<значение> и gg_trg_<значение>: при значении
+                # 'Main 1-notepad' редактор создаст InitTrig_Main_1_notepad,
+                # а код зовёт InitTrig_notepad -> триггеры не слинкуются.
+                # Донор: '2-InicHero': 'InicHero'; имя может быть с пробелом:
+                # '5-Damage Engine' -> 'Damage Engine'.
+                def disp_of(x):
+                    m = re.search(r'\s\d+-', x)
+                    return x[m.end():] if m else (x.split('-', 1)[-1] if '-' in x else x)
+
+                def kv(key, disp, indent):
+                    # 09.11: санитайзинг имён — невидимки/таб/перевод строки
+                    # в имени донора не попадут в каталог (раньше ломали
+                    # строку/связку запись<->файл). Правки — в журнал.
+                    key_c, kf = lml_clean_name(key)
+                    disp_c, df = lml_clean_name(disp)
+                    for w, what in ((kf, key), (df, disp)):
+                        for f in w:
+                            print('ВНИМАНИЕ: санитайзинг имени %r -> %r (%s)'
+                                  % (what, key_c if w is kf else disp_c, f))
+                    q = need_q(key_c) or need_q(disp_c)
+                    k = ("'" + esc(key_c) + "'") if q else key_c
+                    d = ("'" + esc(disp_c) + "'") if q else disp_c
+                    return indent + k + ': ' + d
+
+                # наша секция: разделитель + наши файлы (с отступом 4)
+                # 20.09 fix №2: ключ секции = entry_name (имя ПАПКИ деплоя),
+                # не deploy_to — при нумерованной записи '213-JAR' в каталоге
+                # файлы лежат в 213-JAR/, а дети должны быть под '213-JAR:',
+                # иначе редактор не свяжет их с папкой.
+                # 21.09 фикс C: флаги записей (Run/Closed/Comment) берём из
+                # каталога ДОНОРА — сопоставление по плоскому ключу
+                # 'папка запись' (= базовое имя файла деплоя).
+                donor_flags = {}
+                cat_src_p = os.path.join(trig_src, 'catalog.lml')
+                if os.path.exists(cat_src_p):
+                    donor_flags = cat_parse_flags(
+                        io.open(cat_src_p, 'rb').read().decode('utf-8-sig', errors='replace'))
+                    # 09.11: флаги донора тоже санитизируются (строки каталога
+                    # донора с табом/невидимками не должны переехать в приёмник)
+                    _df_clean = {}
+                    for _dk, _dfl in donor_flags.items():
+                        _dk_c, _dkf = lml_clean_name(_dk)
+                        if _dkf:
+                            print('ВНИМАНИЕ: санитайзинг ключа флагов донора '
+                                  '%r: %s' % (_dk, '; '.join(_dkf)))
+                        _fl2 = []
+                        for _f in _dfl:
+                            _f_c, _ff = lml_clean_name(_f)
+                            if _ff:
+                                print('ВНИМАНИЕ: санитайзинг флага донора %r '
+                                      '(ключ %r): %s' % (_f, _dk, '; '.join(_ff)))
+                            _fl2.append(_f_c.strip())
+                        _df_clean[_dk_c] = _fl2
+                    donor_flags = _df_clean
+                # 20.10: секции каталога по факту РЕАЛЬНОЙ раскладки (written).
+                # flat — одна секция entry_name; folders — отдельная секция на
+                # каждую папку донора. Инцидент автодописки не повторяем:
+                # пишем ТОЛЬКО свои секции, приёмник не сканируем.
+                groups = {}      # секция -> [(запись, ключ флагов донора)]
+                for rel in sorted(written):
+                    # 20.09 fix №4: header-файл (file-режим) в секцию не пишем —
+                    # его запись уже стоит top-level перед разделителем
+                    if rel == header_rel:
+                        continue
+                    # 21.09 фикс D: обычный .txt (описание GUI-триггера) — не
+                    # запись каталога, это спутник .lml; запись уже добавлена
+                    # с .lml. Но 22.10: осиротевшие .txt (built_rels) — САМИ
+                    # записи каталога (текстовые триггеры без .lml).
+                    if rel.endswith('.txt') and rel not in built_rels:
+                        continue
+                    parts = rel.split('/')
+                    if len(parts) != 3 or parts[0] != 'trigger':
+                        continue    # страховка: ждём trigger/<секция>/<файл>
+                    _, sec, stem = parts[0], parts[1], os.path.splitext(parts[2])[0]
+                    # 21.09 фикс C: флаги берём из каталога донора по плоскому
+                    # ключу 'папка запись'. В flat префикс папки уже В имени
+                    # файла (совпадает с донорским ключом), в folders имя
+                    # записи чистое — собираем ключ из секции+записи.
+                    fkey = stem if (not folders_layout or sec == entry_name) \
+                        else sec + ' ' + stem
+                    groups.setdefault(sec, []).append((stem, fkey))
+                if not groups:
+                    print('catalog.lml: записей для секций нет — пропускаю')
+                else:
+                    # порядок секций: entry_name (разделитель), потом папки донора
+                    secs = []
+                    for sec in ([entry_name] if entry_name in groups else []) + \
+                            sorted(k for k in groups if k != entry_name):
+                        out = [kv(sec, disp_of(sec), '')]
+                        for stem, fkey in groups[sec]:
+                            # 20.09 fix №10: значение = ИМЯ ТРИГГЕРА (после номера),
+                            # InitTrig_<значение> линкуется с кодом
+                            # 22.10: конфликтное значение — с префиксом,
+                            # линковка донорского кода wera переименована
+                            v0 = disp_of(stem)
+                            out.append(kv(stem, trig_rename.get(v0, v0), '    '))
+                            # 21.09 фикс C: флаги донора под записью (8-индент)
+                            for fl in donor_flags.get(fkey, []):
+                                out.append('        ' + fl)
+                        secs.append((sec, nl.join(out) + nl))
+                    # purge старых секций: наши ключи + deploy_to/entry_name
+                    # (смена нумерации/режима не оставляет старые)
+                    for sec_key in {deploy_to, entry_name} | set(groups):
+                        pat = re.compile(r"^'?" + re.escape(sec_key) + r"'?:[^\n]*\n(?:(?:    [^\n]*)\n)*", re.M)
+                        cat = pat.sub('', cat, count=1)
+                    # 22.10: конфликты имён триггеров — отчёт, БЕЗ молчаливой
+                    # правки чужого каталога. Считаем после purge наших секций,
+                    # чтобы не ловить самих себя. Редактор генерит на каждую
+                    # запись каталога глобал InitTrig_<значение> и gg_trg_<значение>:
+                    # (а) родной дубль значений в приёмнике = коллизия глобалов;
+                    # (б) наша запись с тем же значением, что осталась в
+                    # каталоге приёмника — та же коллизия.
+                    ext_vals = {}
+                    for mv in re.finditer(r"^( {2,})('?)(.*?)\2\s*:\s*(.*?)\s*$",
+                                          cat, re.M):
+                        v = mv.group(4).strip().strip("'")
+                        if v:
+                            ext_vals[v] = ext_vals.get(v, 0) + 1
+                    dups = sorted(v for v, c in ext_vals.items() if c > 1)
+                    if dups:
+                        print('ВНИМАНИЕ: дубли значений в каталоге приёмника '
+                              '(InitTrig_<имя> коллизируют, родной каталог): '
+                              '%d (%s%s)' % (len(dups),
+                                             ', '.join(repr(d) for d in dups[:5]),
+                                             ' ...' if len(dups) > 5 else ''))
+                    own_vals = {trig_rename.get(disp_of(stem), disp_of(stem))
+                                for sec in groups for stem, _f in groups[sec]}
+                    hits = sorted(v for v in own_vals if v in ext_vals)
+                    if hits:
+                        print('ВНИМАНИЕ: наши записи совпадают по значению с '
+                              'записями приёмника (InitTrig_<имя>): %s'
+                              % ', '.join(repr(h) for h in hits[:8]))
+                    cat2 = cat.rstrip() + nl + nl.join(t for _, t in secs)
+                    io.open(cat_p, 'wb').write(cat2.encode('utf-8'))
+                    cat_added.extend(sec for sec, _ in secs)
+                    print('catalog.lml: секций %d, записей %d (%s)' % (
+                        len(secs), len(groups) and sum(len(v) for v in groups.values()),
+                        'flat' if folders_mode == 'flat' else 'папки донора'))
         else:
             print('catalog.lml не найден в приёмнике — пропускаю')
 
