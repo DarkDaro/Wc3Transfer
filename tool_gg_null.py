@@ -38,10 +38,16 @@
 # Режимы:
 #   python tool_gg_null.py <lni-карта>            отчёт (read-only), код 1 = есть битые
 #   python tool_gg_null.py <lni-карта> --apply    заменить битые -> null (+бэкап)
+#   python tool_gg_null.py <файл.j> [--apply]     09.11 (v6.4.6): ОДИН файл —
+#                                                 выгруженный war3map.j или
+#                                                 любой .j (заявка: селектор
+#                                                 файла в каждой кодовой
+#                                                 проверке «Обслуживания»)
 #   python tool_gg_null.py --selftest             самотест (синтетическая карта)
 #
 # Бэкап: <карта>_gg_null_backup/<штамп>/trigger/... (изменённые файлы,
-# оригиналы) + manifest.txt. Повторный прогон после apply находит 0
+# оригиналы) + manifest.txt. В режиме файла — рядом с файлом/картой
+# (см. run_file). Повторный прогон после apply находит 0
 # (идемпотентно). Коды выхода: 0 — битых нет / исправлено; 1 — найдены
 # битые (dry-run); 2 — ошибка входа.
 import os
@@ -131,7 +137,11 @@ def scan_broken(root, declared):
     try:
         import stage_triggers as st
         disabled = set(st.disabled_j_paths(root) or ())
-    except Exception:
+    except Exception as _e:
+        # 09.11 (v6.4.6, заявка «молчаливые ошибки»): сбой чтения каталога
+        # не глушится — фильтр Disab мог не примениться, отчёт об этом
+        print('ВНИМАНИЕ: не удалось прочитать catalog.lml (%s) — фильтр '
+              'отключённых триггеров мог не примениться' % _e)
         disabled = set()
     n_dis = 0
     for rp, _d, fs in os.walk(trig):
@@ -269,6 +279,142 @@ def run(root, apply=False):
     return 0
 
 
+def run_file(path, apply=False):
+    """09.11 (v6.4.6): режим ОДНОГО файла .j (заявка: в каждой кодовой
+    проверке «Обслуживания» можно выбрать отдельный war3map.j).
+
+    Типовой случай: монолит выгружен из .w3m и проверяется/чинится
+    отдельно от карты. Объявления gg_* = globals САМОГО файла; если
+    рядом (уровнем/двумя выше) лежит lni-карта — добавляются монолит,
+    trigger-дерево и gg_trg_ каталога, как в режиме карты (меньше
+    ложных «битых»). Файл — явная цель: фильтр Disab НЕ применяется,
+    но если файл — отключённый триггер карты, печатается пометка.
+    Бэкап: рядом с картой (root найден) или рядом с файлом.
+
+    Возвращает код выхода: 0 — битых нет / исправлено; 1 — найдены
+    битые (dry-run); 2 — ошибка входа."""
+    path = os.path.abspath(path)
+    if not os.path.isfile(path):
+        print('ОШИБКА: файл не найден: %s' % path)
+        return 2
+    # контекст карты: trigger/catalog.lml у файла или на уровнях выше
+    # (trigger/<категория>/x.j — 3 уровня до корня карты)
+    root = None
+    d = os.path.dirname(path)
+    dc = d  # курсор поиска — d остаётся папкой файла (для бэкапа)
+    for _ in range(5):
+        if os.path.isfile(os.path.join(dc, 'trigger', 'catalog.lml')):
+            root = dc
+            break
+        nd = os.path.dirname(dc)
+        if nd == dc:
+            break
+        dc = nd
+    rel = (os.path.relpath(path, root).replace(os.sep, '/')
+           if root else os.path.basename(path))
+    declared = set()
+    src = []
+    own = {n for n in collect_globals(read_lines(path))
+           if n.startswith('gg_')}
+    declared |= own
+    src.append('файл %d' % len(own))
+    if root:
+        # та же логика, что в режиме карты: монолит + дерево + каталог
+        mono_p = os.path.join(root, 'map', 'war3map.j')
+        if os.path.isfile(mono_p) and os.path.abspath(mono_p) != path:
+            g = {n for n in collect_globals(read_lines(mono_p))
+                 if n.startswith('gg_')}
+            declared |= g
+            src.append('монолит %d' % len(g))
+        tree_g = set()
+        trig = os.path.join(root, 'trigger')
+        for rp, _d, fs in os.walk(trig):
+            for f in fs:
+                if f.lower().endswith('.j') and \
+                        os.path.abspath(os.path.join(rp, f)) != path:
+                    tree_g |= {n for n in collect_globals(read_lines(
+                        os.path.join(rp, f))) if n.startswith('gg_')}
+        declared |= tree_g
+        src.append('дерево %d' % len(tree_g))
+        declared |= catalog_trg_names(root)
+        src.append('каталог %d' % len(catalog_trg_names(root)))
+        # пометка: файл — отключённый триггер?
+        try:
+            import stage_triggers as st
+            if rel in set(st.disabled_j_paths(root) or ()):
+                print('ВНИМАНИЕ: файл — отключённый триггер (Disab в '
+                      'catalog.lml): его код редактор НЕ компилирует; '
+                      'проверка выполнена, т.к. файл выбран явно.')
+        except Exception:
+            pass
+    print('=== Битые gg_* в файле: %s ===' % path)
+    print('объявлений gg_*: %s (всего %d)'
+          % (', '.join(src) or 'нет', len(declared)))
+    try:
+        text = open(path, 'rb').read().decode('utf-8',
+                                             errors='surrogateescape')
+    except OSError as e:
+        print('ОШИБКА: файл не читается: %s' % e)
+        return 2
+    # построчно: для одиночного файла место ошибки — строка
+    per = {}
+    rows = []
+    for n, ln in enumerate(text.split('\n'), 1):
+        bad = [m.group(0) for m in GG_TOKEN.finditer(ln)
+               if m.group(0) not in declared]
+        if bad:
+            for b in bad:
+                per[b] = per.get(b, 0) + 1
+            rows.append((n, bad))
+    if not per:
+        print('\nИТОГ: битых gg_* ссылок не найдено — файл чист.')
+        return 0
+    for n, bad in rows[:15]:
+        print('   строка %d: %s' % (n, ', '.join(sorted(set(bad)))))
+    if len(rows) > 15:
+        print('   ... и ещё строк: %d' % (len(rows) - 15))
+    print('\n-- БИТЫЕ ссылки: %d имён, %d вхождений' % (
+        len(per), sum(per.values())))
+    if not apply:
+        print('\nИТОГ: найдено %d битых вхождений. Это отчёт (read-only).'
+              % sum(per.values()))
+        print('Заменить на null (с бэкапом): python tool_gg_null.py "%s" --apply'
+              % path)
+        return 1
+    # запись: бэкап рядом с картой, иначе рядом с файлом
+    stamp = time.strftime('%Y%m%d-%H%M%S')
+    if root:
+        bdir = os.path.join(os.path.dirname(root.rstrip('\\/')),
+                            os.path.basename(root.rstrip('\\/'))
+                            + '_gg_null_backup', stamp)
+        relp = rel.replace('/', os.sep)
+    else:
+        bdir = os.path.join(d, os.path.basename(path) + '_gg_null_backup',
+                            stamp)
+        relp = os.path.basename(path)
+    bp = os.path.join(bdir, relp)
+    os.makedirs(os.path.dirname(bp), exist_ok=True)
+    with open(bp, 'wb') as f:
+        f.write(text.encode('utf-8', errors='surrogateescape'))
+    new = GG_TOKEN.sub(lambda m: 'null' if m.group(0) in per else m.group(0),
+                       text)
+    try:
+        with open(path, 'wb') as f:
+            f.write(new.encode('utf-8', errors='surrogateescape'))
+    except OSError as e:
+        print('ОШИБКА записи (файл не изменён, оригинал в бэкапе): %s' % e)
+        return 2
+    with open(os.path.join(bdir, 'manifest.txt'), 'w', encoding='utf-8') as f:
+        f.write('tool_gg_null (файл) %s\nфайл: %s\nзамен: %d\n'
+                % (stamp, path, sum(per.values())))
+    print('\nисправлено: замен на null %d' % sum(per.values()))
+    print('бэкап: %s' % bdir)
+    print('повторный скан файла: %d битых'
+          % sum(1 for m in GG_TOKEN.finditer(new)
+                if m.group(0) not in declared))
+    return 0
+
+
 def selftest():
     import tempfile
     tmp = tempfile.mkdtemp(prefix='gg_null_')
@@ -358,7 +504,68 @@ def selftest():
         # 3) идемпотентность: второй прогон — 0 битых
         rc = run(tmp)
         assert rc == 0, 're-run rc=%s' % rc
-        print('САМОТЕСТ tool_gg_null: OK (битые/живые/каталог/бэкап/идемпотентность)')
+
+        # 4) 09.11 (v6.4.6) режим ФАЙЛА: выгруженный монолит с битой
+        #    ссылкой, ВНЕ карты — объявления только globals самого файла
+        tmp2 = tempfile.mkdtemp(prefix='gg_null_file_')
+        mf = os.path.join(tmp2, 'exported_mono.j')
+        with open(mf, 'w', encoding='utf-8') as f:
+            f.write('globals\n'
+                    '    unit gg_unit_n001_0001 = null\n'
+                    'endglobals\n'
+                    'function M takes nothing returns nothing\n'
+                    '    call SetUnitPosition(gg_unit_n001_0001, 0, 0)\n'
+                    '    call KillUnit(gg_unit_X999_0009)\n'
+                    'endfunction\n')
+        old = sys.stdout
+        buf = _io.StringIO()
+        sys.stdout = buf
+        try:
+            rc = run_file(mf)               # dry-run: 1 битая
+        finally:
+            sys.stdout = old
+        out = buf.getvalue()
+        assert rc == 1, 'file dry rc=%s' % rc
+        assert 'строка 6' in out and 'gg_unit_X999_0009' in out, out
+        assert 'gg_unit_n001_0001' not in out, 'живая помечена битой:\n' + out
+        rc = run_file(mf, apply=True)       # фикс
+        assert rc == 0, 'file apply rc=%s' % rc
+        nm = open(mf, encoding='utf-8').read()
+        assert 'gg_unit_X999_0009' not in nm and 'KillUnit(null)' in nm, nm
+        assert 'gg_unit_n001_0001' in nm, nm
+        fbdir = os.path.join(tmp2, 'exported_mono.j_gg_null_backup')
+        assert os.path.isdir(fbdir) and os.listdir(fbdir), 'нет бэкапа файла'
+        bakf = open(os.path.join(fbdir, sorted(os.listdir(fbdir))[0],
+                                 'exported_mono.j'), encoding='utf-8').read()
+        assert 'gg_unit_X999_0009' in bakf, 'бэкап файла не оригинал'
+        rc = run_file(mf)
+        assert rc == 0, 'file re-run rc=%s' % rc
+
+        # 5) файл ВНУТРИ карты: подхватывается контекст (монолит/дерево/
+        #    каталог), бэкап — рядом с картой, а не внутри карты
+        mf2 = os.path.join(tmp, 'trigger', 'ctx.j')
+        with open(mf2, 'w', encoding='utf-8') as f:
+            f.write('function CTX takes nothing returns nothing\n'
+                    '    call TriggerEvaluate(gg_trg_Live)\n'
+                    '    call TriggerEvaluate(gg_trg_CtxBroken)\n'
+                    'endfunction\n')
+        old = sys.stdout
+        buf = _io.StringIO()
+        sys.stdout = buf
+        try:
+            rc = run_file(mf2)
+        finally:
+            sys.stdout = old
+        out = buf.getvalue()
+        assert rc == 1, 'ctx dry rc=%s' % rc
+        assert 'монолит' in out and 'каталог' in out, \
+            'контекст карты не подхвачен:\n' + out
+        assert 'gg_trg_Live' not in out, out   # живой из монолита
+
+        shutil.rmtree(tmp2, ignore_errors=True)
+
+        print('САМОТЕСТ tool_gg_null: OK (битые/живые/каталог/бэкап/'
+              'идемпотентность/файл)')
         return 0
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -369,10 +576,11 @@ def main():
         sys.exit(selftest())
     args = [a for a in sys.argv[1:] if not a.startswith('-')]
     if not args:
-        print('Использование: python tool_gg_null.py <lni-карта> [--apply]\n'
+        print('Использование: python tool_gg_null.py <lni-карта|файл.j> [--apply]\n'
               '               python tool_gg_null.py --selftest')
         sys.exit(2)
-    sys.exit(run(args[0], apply='--apply' in sys.argv[1:]))
+    run_f = run_file if os.path.isfile(args[0]) else run
+    sys.exit(run_f(args[0], apply='--apply' in sys.argv[1:]))
 
 
 if __name__ == '__main__':

@@ -6,8 +6,12 @@
 # (w3r) -> дубли данных -> верификация приёмника (только если дан конфиг).
 # Порядок неслучайный: диалект ищется ПЕРВЫМ — при CJass/Zinc исходнике
 # классический чекер сыплет фиктивным каскадом, и сводка это объясняет.
+# 09.11 (v6.4.6): цель может быть и ОДИН ФАЙЛ .j (заявка: селектор
+# «папка ИЛИ war3map.j» во всех кодовых проверках) — тогда гонятся только
+# КОДОВЫЕ блоки (1-4), блоки данных карты (иконки/w3r/дубли/верификация)
+# помечаются ПРОПУЩЕНО (файл-цель).
 # CLI:
-#   python tool_map_diag.py <карта> [--donor D] [--config C] [--std P] [--out r.txt]
+#   python tool_map_diag.py <карта|файл.j> [--donor D] [--config C] [--std P] [--out r.txt]
 # Код выхода: 0 — чисто, 1 — есть проблемы, 2 — ошибка входа.
 #   --selftest — прогон на временной lni-карте.
 import io, os, sys, re, time, subprocess
@@ -38,9 +42,12 @@ def _verdict(out):
 
 
 def run_diag(map_dir, donor='', config='', std='', out_path=None):
-    """Прогон всех проверок. Возвращает (текст, есть_ли_проблемы)."""
-    if not os.path.isdir(map_dir):
-        raise ValueError('нет карты: %s' % map_dir)
+    """Прогон всех проверок. Возвращает (текст, есть_ли_проблемы).
+    09.11 (v6.4.6): map_dir может быть ОДИН ФАЙЛ .j — гонятся только
+    кодовые блоки (1-4); блоки данных помечаются ПРОПУЩЕНО."""
+    is_file = os.path.isfile(map_dir)
+    if not is_file and not os.path.isdir(map_dir):
+        raise ValueError('нет карты/файла: %s' % map_dir)
     py = sys.executable
     checks = []  # (номер, название, код, вывод, пометка)
     trig = os.path.join(map_dir, 'trigger')
@@ -81,29 +88,44 @@ def run_diag(map_dir, donor='', config='', std='', out_path=None):
     checks.append(('JASS2-совместимость (ломающее парсер)', c3b, o3b))
 
     # 4. Иконки/ассеты
-    cmd3 = [py, '-u', os.path.join(HERE, 'tool_icons_check.py'), map_dir]
-    if donor and os.path.isdir(donor):
-        cmd3.append(donor)
-    if std and os.path.isdir(std):
-        cmd3 += ['--std', std]
-    c3, o3 = _run(cmd3)
-    checks.append(('Иконки/ассеты (пути, imp.ini)', c3, o3))
+    if is_file:
+        checks.append(('Иконки/ассеты (пути, imp.ini)', 2,
+                       '(файл-цель: блоку данных нужна lni-карта — '
+                       'запусти отдельно по папке)'))
+    else:
+        cmd3 = [py, '-u', os.path.join(HERE, 'tool_icons_check.py'), map_dir]
+        if donor and os.path.isdir(donor):
+            cmd3.append(donor)
+        if std and os.path.isdir(std):
+            cmd3 += ['--std', std]
+        c3, o3 = _run(cmd3)
+        checks.append(('Иконки/ассеты (пути, imp.ini)', c3, o3))
 
     # 4. Области (w3r)
-    w3r = os.path.join(map_dir, 'map', 'war3map.w3r')
-    if os.path.exists(w3r):
-        c4, o4 = _run([py, '-u', os.path.join(HERE, 'tool_w3r_check.py'), w3r])
-        checks.append(('Области (war3map.w3r)', c4, o4))
+    if is_file:
+        checks.append(('Области (war3map.w3r)', 2, '(файл-цель: пропущено)'))
     else:
-        checks.append(('Области (war3map.w3r)', 2, '(нет файла map/war3map.w3r)'))
+        w3r = os.path.join(map_dir, 'map', 'war3map.w3r')
+        if os.path.exists(w3r):
+            c4, o4 = _run([py, '-u', os.path.join(HERE, 'tool_w3r_check.py'), w3r])
+            checks.append(('Области (war3map.w3r)', c4, o4))
+        else:
+            checks.append(('Области (war3map.w3r)', 2,
+                           '(нет файла map/war3map.w3r)'))
 
     # 5. Дубли данных (анти-дубликация, 05.11)
-    c5, o5 = _run([py, '-u', os.path.join(HERE, 'tool_dup_check.py'),
-                   map_dir], timeout=600)
-    checks.append(('Дубли данных (ini/imp/w3r/doo/catalog)', c5, o5))
+    if is_file:
+        checks.append(('Дубли данных (ini/imp/w3r/doo/catalog)', 2,
+                       '(файл-цель: пропущено)'))
+    else:
+        c5, o5 = _run([py, '-u', os.path.join(HERE, 'tool_dup_check.py'),
+                       map_dir], timeout=600)
+        checks.append(('Дубли данных (ini/imp/w3r/doo/catalog)', c5, o5))
 
     # 6. Верификация приёмника (только с конфигом)
-    if config and os.path.exists(config):
+    if is_file:
+        checks.append(('Верификация приёмника', 2, '(файл-цель: пропущено)'))
+    elif config and os.path.exists(config):
         c6, o6 = _run([py, '-u', os.path.join(HERE, 'stage_verify.py'),
                        config, '--no-map'], timeout=900)
         checks.append(('Верификация приёмника (stage_verify, без маппинга)', c6, o6))
@@ -114,7 +136,8 @@ def run_diag(map_dir, donor='', config='', std='', out_path=None):
     # отчёт
     L = []
     L.append('=== ДИАГНОСТИКА КАРТЫ ===')
-    L.append('Карта: %s' % os.path.normpath(map_dir))
+    L.append('%s: %s' % ('Файл' if is_file else 'Карта',
+                         os.path.normpath(map_dir)))
     if donor:
         L.append('Донор: %s' % os.path.normpath(donor))
     if config:
@@ -200,6 +223,23 @@ def selftest():
         run_diag(mk('CLEAN2', bad=False), out_path=rp)
         if not os.path.exists(rp) or os.path.getsize(rp) == 0:
             print('selftest: отчёт не записан'); ok = False
+        # 4) 09.11 (v6.4.6) ФАЙЛ-цель: кодовые блоки гонятся, данные —
+        #    ПРОПУЩЕНО (файл-цель)
+        bf = os.path.join(tmp, 'broken_mono.j')
+        io.open(bf, 'wb').write(
+            'function f takes nothing returns nothing\n'
+            'if 1 then\nendfunction\n'.encode('utf-8'))
+        text3, problems3 = run_diag(bf)
+        for frag in ('Файл: %s' % os.path.normpath(bf),
+                     '1) CJass-диалект (детектор) — ЕСТЬ ПРОБЛЕМЫ',
+                     '2) Код (JASS): баланс, дубли, входы — ЕСТЬ ПРОБЛЕМЫ',
+                     '4) JASS2-совместимость (ломающее парсер) — чисто',
+                     '5) Иконки/ассеты (пути, imp.ini) — ПРОПУЩЕНО',
+                     '(файл-цель'):
+            if frag not in text3:
+                print('selftest(файл): нет фрагмента %r' % frag); ok = False
+        if not problems3:
+            print('selftest(файл): битый файл не отмечен проблемой'); ok = False
         print('selftest tool_map_diag: OK' if ok else
               'selftest tool_map_diag: ЕСТЬ ПРОВАЛЫ')
         return 0 if ok else 1
@@ -213,9 +253,12 @@ def main():
     args = [x for x in sys.argv[1:] if not x.startswith('--')]
     if not args:
         print('Диагностика карты одним прогоном: CJass-детектор, код (JASS),\n'
-              'иконки/ассеты, области (w3r), верификация (если дан конфиг).')
-        print('Использование: python tool_map_diag.py <карта> [--donor D] '
-              '[--config C] [--std P] [--out отчёт.txt]')
+              'мусор/невидимки, JASS2-совместимость; для lni-карты — ещё\n'
+              'иконки/ассеты, области (w3r), дубли данных, верификация.\n'
+              'Цель — карта (lni-папка) ИЛИ один файл .j (тогда кодовые '
+              'блоки).')
+        print('Использование: python tool_map_diag.py <карта|файл.j> '
+              '[--donor D] [--config C] [--std P] [--out отчёт.txt]')
         sys.exit(2)
     map_dir = args[0]
 

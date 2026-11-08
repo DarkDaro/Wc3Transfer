@@ -323,6 +323,18 @@ def main():
     # приёмника — у тех свой мусор, не наша зона.
     deploy_to = cfg['code'].get('deploy_to') or cfgwork.default_deploy(cfg)
     trig_t = os.path.join(tgt, 'trigger')
+    # 09.11 (v6.4.6, заявка «проверять только включённые»): отключённые
+    # (Disab в catalog.lml) триггеры не компилируются редактором — их
+    # дисбаланс/дубли функций/глобалов НЕ должны валить отчёт
+    _disabled_rel = set()
+    if os.path.isdir(trig_t):
+        try:
+            import stage_triggers as _st
+            _disabled_rel = set(_st.disabled_j_paths(tgt) or ())
+        except Exception as _e:
+            print('ВНИМАНИЕ: не удалось прочитать catalog.lml (%s) — '
+                  'фильтр отключённых триггеров мог не примениться' % _e)
+    _n_dis_skip = 0
     only = [d.strip() for d in cfg['code'].get('only_dirs', []) if d.strip()]
     if only:
         ddirs = [os.path.join(trig_t, d) for d in only]
@@ -404,6 +416,10 @@ def main():
                 if not f.endswith('.j'):
                     continue
                 rp = os.path.join(root, f)
+                if ('trigger/' + os.path.relpath(
+                        rp, trig_t).replace(os.sep, '/')) in _disabled_rel:
+                    _n_dis_skip += 1
+                    continue
                 depth = paren_depth(rp)
                 if depth == 0:
                     continue
@@ -459,6 +475,10 @@ def main():
             if not _f.endswith('.j'):
                 continue
             _q = os.path.join(_r, _f)
+            if ('trigger/' + os.path.relpath(
+                    _q, trig_t).replace(os.sep, '/')) in _disabled_rel:
+                _n_dis_skip += 1
+                continue
             for _fn in _fdefs(_q):
                 _fowners.setdefault(_fn, os.path.relpath(_q, _trig_t_root).replace(os.sep, '/'))
     # дубли: суммарно определений имени по перенесённым папкам > 1,
@@ -476,6 +496,10 @@ def main():
                 if not _f.endswith('.j'):
                     continue
                 _q = os.path.join(_r, _f)
+                if ('trigger/' + os.path.relpath(
+                        _q, trig_t).replace(os.sep, '/')) in _disabled_rel:
+                    _n_dis_skip += 1
+                    continue
                 for _fn in _fdefs(_q):
                     _dup[_fn] = _dup.get(_fn, 0) + 1
     _bad = sorted(k for k, v in _dup.items() if v > 1)
@@ -900,7 +924,13 @@ def main():
         for _r, _d, _fs in os.walk(os.path.join(tgt, 'trigger')):
             for _f in _fs:
                 if _f.endswith('.j'):
-                    for _n, _t in _gnames(os.path.join(_r, _f)).items():
+                    _qp = os.path.join(_r, _f)
+                    if ('trigger/' + os.path.relpath(
+                            _qp, os.path.join(tgt, 'trigger')).replace(
+                                os.sep, '/')) in _disabled_rel:
+                        _n_dis_skip += 1
+                        continue
+                    for _n, _t in _gnames(_qp).items():
                         _trig_g.setdefault(_n, _t)
         _xg = sorted(n for n in _trig_g if n in _map_g)
         if _xg:
@@ -1036,6 +1066,9 @@ def main():
             print('НОВОЕ ПРЕДУПРЕЖДЕНИЕ: %s' % _w.replace(chr(10), ' | '))
 
     print('=== ВЕРИФИКАЦИЯ: ошибок %d, предупреждений %d' % (errs, warns))
+    if _n_dis_skip:
+        print('    отключено (Disab в catalog.lml): %d проверок .j-файлов '
+              'пропущено — их код редактор не компилирует' % _n_dis_skip)
     sys.exit(1 if errs else 0)
 
 if __name__ == '__main__':

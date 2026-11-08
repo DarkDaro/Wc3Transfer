@@ -125,19 +125,47 @@ def table_refs(tgt):
     return refs
 
 
-def code_refs(root):
-    """Пути из строк в коде: (путь -> ['код file:line'])."""
+def code_refs(root, only_file=None):
+    """Пути из строк в коде: (путь -> ['код file:line']).
+    09.11 (v6.4.6): отключённые (Disab в catalog.lml) .j пропускаются —
+    их код редактор НЕ компилирует, пути из них в игру не грузятся
+    (ложные «битые» на выключенных триггерах). only_file — сканировать
+    ТОЛЬКО этот файл (файл-цель, явный выбор: без фильтра)."""
     refs = {}
     files = []
-    mj = os.path.join(root, 'map', 'war3map.j')
-    if os.path.exists(mj):
-        files.append(mj)
-    trig = os.path.join(root, 'trigger')
-    if os.path.isdir(trig):
-        for rp, _d, fs in os.walk(trig):
-            for f in fs:
-                if f.lower().endswith('.j'):
-                    files.append(os.path.join(rp, f))
+    if only_file:
+        files.append(only_file)
+    else:
+        mj = os.path.join(root, 'map', 'war3map.j')
+        if os.path.exists(mj):
+            files.append(mj)
+        trig = os.path.join(root, 'trigger')
+        if os.path.isdir(trig):
+            for rp, _d, fs in os.walk(trig):
+                for f in fs:
+                    if f.lower().endswith('.j'):
+                        files.append(os.path.join(rp, f))
+        disabled = set()
+        try:
+            import stage_triggers as st
+            disabled = set(st.disabled_j_paths(root) or ())
+        except Exception as e:
+            # 09.11 (v6.4.6, заявка «молчаливые ошибки»): сбой каталога
+            # не глушится — видно, что фильтр Disab мог не примениться
+            print('ВНИМАНИЕ: не удалось прочитать catalog.lml (%s) — '
+                  'фильтр отключённых триггеров мог не примениться' % e)
+        keep = []
+        n_dis = 0
+        for p in files:
+            relp = os.path.relpath(p, root).replace(os.sep, '/')
+            if relp in disabled:
+                n_dis += 1
+                continue
+            keep.append(p)
+        files = keep
+        if n_dis:
+            print('отключено (Disab в catalog.lml): %d файлов .j пропущено '
+                  '— их код редактор не компилирует' % n_dis)
     for p in sorted(files):
         s = io.open(p, 'rb').read().decode('utf-8', errors='surrogateescape')
         rel = os.path.relpath(p, root).replace(os.sep, '/')
@@ -187,6 +215,35 @@ def main():
         return 1
     tgt = args[0]
     donor = args[1] if len(args) > 1 else None
+    # 09.11 (v6.4.6): ФАЙЛ-цель — один .j (например map/war3map.j):
+    # пути из кода берутся ТОЛЬКО из него; таблицы/imp/resource —
+    # из lni-карты, найденной уровнем/двумя выше файла
+    one_file = None
+    if os.path.isfile(tgt):
+        one_file = os.path.abspath(tgt)
+        root = None
+        d = os.path.dirname(one_file)
+        for _ in range(5):
+            # lni-карта: рядом есть table/ или trigger/ (trigger/<кат>/x.j —
+            # 3 уровня до корня; map/war3map.j — 1 уровень)
+            if os.path.isdir(os.path.join(d, 'table')) or \
+                    os.path.isdir(os.path.join(d, 'trigger')):
+                root = d
+                break
+            nd = os.path.dirname(d)
+            if nd == d:
+                break
+            d = nd
+        if not root:
+            print('ФАЙЛ-цель: %s' % one_file)
+            print('ОШИБКА: рядом с файлом нет lni-карты (table/ или '
+                  'trigger/) — проверке нужны table/*.ini, imp.ini и '
+                  'resource/ карты.')
+            return 1
+        print('ВНИМАНИЕ: цель — один файл: пути из КОДА берутся только '
+              'из %s (таблицы/imp/resource — от карты)' %
+              os.path.relpath(one_file, root))
+        tgt = root
     if not os.path.isdir(tgt):
         print('нет каталога приёмника: %s' % tgt)
         return 1
@@ -198,7 +255,7 @@ def main():
     didx = index_tree(donor) if donor and os.path.isdir(donor) else {}
     imp = load_imp(tgt)
     refs = table_refs(tgt)
-    crefs = code_refs(tgt)
+    crefs = code_refs(tgt, only_file=one_file)
     for k, v in crefs.items():
         refs.setdefault(k, []).extend(v)
 

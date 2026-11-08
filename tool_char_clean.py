@@ -55,8 +55,20 @@
 # Лог: <рядом с картой>\char_clean_<имя>_<штамп>.log (или --log):
 # каждая правка отдельной строкой — номер строки, номер символа,
 # какой символ (код + название) и контекст.
+#
+# 09.11 (v6.4.6) аудит надёжности (заявка: «проверить на ошибки и баги,
+# мертвые зависания, молчаливые ошибки»):
+#   - сбой чтения ОДНОГО файла (залочен редактором/антивирусом) больше
+#     НЕ убивает прогон — файл уходит в skipped с сообщением, остальные
+#     чистятся;
+#   - сбой ЗАПИСИ одного файла в --apply — громкая ОШИБКА в отчёте,
+#     остальные файлы записываются, manifest честен, код выхода 2;
+#   - сбой чтения catalog.lml НЕ глушится молча: ВНИМАНИЕ в отчёте
+#     (фильтр отключённых мог не примениться);
+#   - мёртвых зависаний нет: циклы ограничены, регулярок с откатами
+#     нет, subprocess не используется; GUI-поток кормится построчно.
 # Коды выхода: 0 — чисто/исправлено; 1 — найден мусор (dry-run);
-# 2 — ошибка входа.
+# 2 — ошибка входа/записи.
 import argparse
 import os
 import shutil
@@ -153,7 +165,6 @@ def clean_text(text, spaces=False):
             continue
         mask, in_blk = line_mask(body, in_blk)
         chars, zones = [], []
-        dirty = False
         for i, ch in enumerate(body):
             z = mask[i] if i < len(mask) else 0
             if z == 2:
@@ -165,46 +176,38 @@ def clean_text(text, spaces=False):
             if code == 0xFEFF and ln_no == 1 and i == 0:
                 events.append(('del', ln_no, i + 1,
                                'U+FEFF BOM в начале файла', _ctx(body, i)))
-                dirty = True
                 continue
             if code == 0x0D:
                 events.append(('del', ln_no, i + 1,
                                char_desc(code) + ' — одинокий CR (смешанные '
                                'переводы строк)', _ctx(body, i)))
-                dirty = True
                 continue
             if code in UNI_SPACE:
                 chars.append(' ')
                 zones.append(z)
                 events.append(('repl', ln_no, i + 1, char_desc(code),
                                _ctx(body, i)))
-                dirty = True
                 continue
             if code in CTRL or code in INVIS_ALL or \
                     0xDC80 <= code <= 0xDCFF:
                 events.append(('del', ln_no, i + 1, char_desc(code),
                                _ctx(body, i)))
-                dirty = True
                 continue
             if z == 0 and code > 0x7E:
                 # не-ASCII в коде: гомоглиф/мусор, код уже сломан
                 events.append(('del', ln_no, i + 1,
                                char_desc(code) + ' — не-ASCII в КОДЕ',
                                _ctx(body, i)))
-                dirty = True
                 continue
             chars.append(ch)
             zones.append(z)
         if spaces:
             chars, zones, sp_ev = _spaces_pass(chars, zones, ln_no)
             events.extend(sp_ev)
-            if sp_ev:
-                dirty = True
         line = ''.join(chars)
         if cr_end:
             line += '\r'
         out_lines.append(line)
-        del dirty
     return '\n'.join(out_lines), events
 
 
@@ -303,7 +306,10 @@ def disabled_files(target):
     ВКЛЮЧЁННЫЕ триггеры (выключенные редактор не компилирует, чистить
     их мусор бессмысленно). Каталог ищется в цели (карта) или на
     уровень выше (папка trigger/). Нет каталога → пусто.
-    Возвращает (множество путей, корень карты или None)."""
+    Возвращает (множество путей, корень карты или None, сообщение
+    об ошибке или None) — 09.11 (v6.4.6, заявка «молчаливые ошибки»):
+    сбой чтения каталога НЕ глушится, отчёт печатает ВНИМАНИЕ
+    (фильтр мог не примениться)."""
     base = os.path.abspath(target)
     cands = [base]
     if os.path.basename(base).lower() != 'map':
@@ -313,11 +319,13 @@ def disabled_files(target):
             try:
                 import stage_triggers as st
                 rel = set(st.disabled_j_paths(m) or ())
-            except Exception:
-                return set(), m
+            except Exception as e:
+                return set(), m, ('не удалось прочитать catalog.lml (%s) — '
+                                  'фильтр отключённых триггеров МОГ НЕ '
+                                  'ПРИМЕНИТЬСЯ' % e)
             return {os.path.normpath(os.path.join(
-                m, r.replace('/', os.sep))) for r in rel}, m
-    return set(), None
+                m, r.replace('/', os.sep))) for r in rel}, m, None
+    return set(), None, None
 
 
 def clean_file(path, spaces=False):
@@ -338,27 +346,36 @@ def clean_file(path, spaces=False):
 
 
 def apply_changes(changed, backup_dir, root_ref):
-    """Бэкап и запись. changed: [(path, new_text)]. Возвращает путь
-    manifest или None."""
+    """Бэкап и запись. changed: [(path, new_text)]. Возвращает
+    (путь manifest или None, список сообщений о сбоях записи) —
+    09.11 (v6.4.6): сбой записи ОДНОГО файла не теряет остальные:
+    успешные записываются и попадают в manifest, сбои возвращаются
+    списком для громкого отчёта."""
     n = 0
     manifest = []
+    errors = []
     for path, new_text in sorted(changed):
         rel = os.path.relpath(path, root_ref)
         dst = os.path.join(backup_dir, rel)
-        os.makedirs(os.path.dirname(dst), exist_ok=True)
-        shutil.copy2(path, dst)
-        with open(path, 'wb') as f:
-            f.write(new_text.encode('utf-8', 'surrogateescape'))
+        try:
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copy2(path, dst)
+            with open(path, 'wb') as f:
+                f.write(new_text.encode('utf-8', 'surrogateescape'))
+        except OSError as e:
+            # бэкап-копия уже на диске (если успела) — оригинал не потерян
+            errors.append('%s: %s' % (rel, e))
+            continue
         manifest.append('  %s' % rel.replace(os.sep, '/'))
         n += 1
     if not n:
-        return None
+        return None, errors
     os.makedirs(backup_dir, exist_ok=True)
     mp = os.path.join(backup_dir, 'manifest.txt')
     with open(mp, 'w', encoding='utf-8', newline='') as f:
         f.write('tool_char_clean %s\nфайлов: %d\n\n%s\n'
                 % (time.strftime('%Y-%m-%d %H:%M:%S'), n, '\n'.join(manifest)))
-    return mp
+    return mp, errors
 
 
 def run(target, exts=('.j',), spaces=False, apply_=False, logpath=None,
@@ -381,7 +398,11 @@ def run(target, exts=('.j',), spaces=False, apply_=False, logpath=None,
     # (Disab в catalog.lml пропускаются; файл-цель не фильтруется)
     n_dis = 0
     if files and os.path.isdir(target):
-        dis, _mroot = disabled_files(target)
+        dis, _mroot, dis_err = disabled_files(target)
+        if dis_err:
+            # 09.11 (v6.4.6, заявка «молчаливые ошибки»): сбой каталога
+            # не глушится — пользователь видит, что фильтр не работал
+            say('ВНИМАНИЕ: %s' % dis_err)
         if dis:
             keep = [p for p in files
                     if os.path.normpath(os.path.abspath(p)) not in dis]
@@ -420,7 +441,15 @@ def run(target, exts=('.j',), spaces=False, apply_=False, logpath=None,
 
     results, skipped = [], []
     for p in files:
-        new_text, events, note = clean_file(p, spaces=spaces)
+        # 09.11 (v6.4.6, заявка «молчаливые ошибки»): сбой чтения ОДНОГО
+        # файла (залочен редактором/антивирусом, права) не убивает весь
+        # прогон — файл уходит в skipped с сообщением, остальные чистятся
+        try:
+            new_text, events, note = clean_file(p, spaces=spaces)
+        except OSError as e:
+            new_text, events, note = None, None, 'не читается: %s' % e
+        except (UnicodeError, ValueError) as e:
+            new_text, events, note = None, None, 'ошибка декодирования: %s' % e
         if note is not None:
             skipped.append((p, note))
             continue
@@ -459,8 +488,13 @@ def run(target, exts=('.j',), spaces=False, apply_=False, logpath=None,
         total_sp += s
         lines_hit += ls
         if new_text is not None:
-            with open(p, 'rb') as f:
-                old = f.read().decode('utf-8', 'surrogateescape')
+            try:
+                with open(p, 'rb') as f:
+                    old = f.read().decode('utf-8', 'surrogateescape')
+            except OSError as e:
+                say('ВНИМАНИЕ: %s изменился и не перечитывается (%s) — '
+                    'в запись не попадёт' % (rel, e))
+                continue
             if old != new_text:
                 changed.append((p, new_text))
     changed = [(p, t) for p, t in changed]
@@ -469,21 +503,30 @@ def run(target, exts=('.j',), spaces=False, apply_=False, logpath=None,
     say('ИТОГ')
     say('  файлов просмотрено: %d' % len(results))
     say('  пропущено (другая кодировка/не читается): %d' % len(skipped))
-    say('  файлов с находками: %d' % (len(changed) if changed else sum(
-        1 for _, _, ev in results if ev)))
+    say('  файлов с находками: %d' % sum(1 for _, _, ev in results if ev))
     say('  удалено символов: %d, заменено на пробел: %d, '
         'пробел-операций: %d' % (total_del, total_repl, total_sp))
     say('  строк затронуто: %d' % lines_hit)
     rc = 1
     if apply_:
-        mp = apply_changes(changed, backup_dir, root_ref)
+        mp, werr = apply_changes(changed, backup_dir, root_ref)
         if mp:
-            say('  записано файлов: %d' % len(changed))
+            say('  записано файлов: %d' % (len(changed) - len(werr)))
             say('  бэкап: %s' % backup_dir)
             say('  manifest: %s' % mp)
         else:
-            say('  записано файлов: 0 (изменений нет)')
-        rc = 0
+            say('  записано файлов: 0 (изменений нет или все записи '
+                'не удались)')
+        for _w in werr:
+            # 09.11 (v6.4.6, заявка «молчаливые ошибки»): сбой записи
+            # громкий: файл остался старым, бэкап-оригинал рядом
+            say('  ОШИБКА записи (файл НЕ изменён, оригинал — в бэкапе): %s'
+                % _w)
+        if werr:
+            rc = 2
+        else:
+            # apply без ошибок — успех (в т.ч. «изменений нет»: чисто)
+            rc = 0
     elif total_del + total_repl + total_sp:
         say('  ЗАПИСЬ НЕ ВЫПОЛНЕНА (отчёт). Для записи: --apply.')
         rc = 1
@@ -504,7 +547,7 @@ def selftest():
     import tempfile
     tmp = tempfile.mkdtemp(prefix='charclean_')
     ok = 0
-    total = 7
+    total = 9
     try:
         m = os.path.join(tmp, 'map', 'trigger')
         os.makedirs(m)
@@ -611,6 +654,78 @@ def selftest():
         print(('  OK  ' if c7 else '  FAIL') +
               ' режим 2: одиночный файл')
         ok += c7
+
+        # 8. 09.11 (v6.4.6) устойчивость: сбой чтения ОДНОГО файла
+        #    (залочен редактором) не убивает прогон — файл в skipped
+        #    с сообщением, остальные обработаны, rc по находкам
+        t8dir = os.path.join(tmp, 't8', 'trigger')
+        os.makedirs(t8dir, exist_ok=True)
+        pa = os.path.join(t8dir, 'a.j')
+        pb = os.path.join(t8dir, 'b.j')
+        with open(pa, 'wb') as f:
+            f.write(('function A takes nothing returns nothing\n'
+                     'local integer i\u00A0= 1\nendfunction\n').encode('utf-8'))
+        with open(pb, 'wb') as f:
+            f.write(b'function B takes nothing returns nothing\n'
+                    b'endfunction\n')
+        _orig_cf = clean_file
+
+        def _cf_locked(path, spaces=False):
+            if os.path.basename(path) == 'a.j':
+                raise OSError('файл занят другим процессом (имитация)')
+            return _orig_cf(path, spaces=spaces)
+        mod = sys.modules[__name__]
+        mod.clean_file = _cf_locked
+        lines8 = []
+        try:
+            rc = run(os.path.join(tmp, 't8'), emit=lambda s: lines8.append(s))
+        finally:
+            mod.clean_file = _orig_cf
+        out8 = '\n'.join(lines8)
+        c8 = (rc == 0 and 'не читается' in out8
+              and 'a.j' in out8
+              and '\u00A0' in open(pa, 'rb').read().decode('utf-8')
+              and 'файлов просмотрено: 1' in out8)
+        print(('  OK  ' if c8 else '  FAIL') +
+              ' устойчивость: сбой чтения одного файла — прогон жив')
+        ok += c8
+
+        # 9. 09.11 (v6.4.6) apply: сбой записи ОДНОГО файла — громкая
+        #    ОШИБКА в отчёте, остальные записаны, rc=2
+        t9dir = os.path.join(tmp, 't9', 'trigger')
+        os.makedirs(t9dir, exist_ok=True)
+        p9a = os.path.join(t9dir, 'a.j')
+        p9b = os.path.join(t9dir, 'b.j')
+        with open(p9a, 'wb') as f:
+            f.write(('function A takes nothing returns nothing\n'
+                     'local integer i\u00A0= 1\nendfunction\n').encode('utf-8'))
+        with open(p9b, 'wb') as f:
+            f.write(('function B takes nothing returns nothing\n'
+                     'local integer j\u00A0= 2\nendfunction\n').encode('utf-8'))
+        _orig_copy2 = shutil.copy2
+        _copy_calls = {'n': 0}
+
+        def _copy2_fail_second(src, dst, **kw):
+            _copy_calls['n'] += 1
+            if _copy_calls['n'] == 2:
+                raise OSError('диск переполнен (имитация)')
+            return _orig_copy2(src, dst, **kw)
+        shutil.copy2 = _copy2_fail_second
+        lines9 = []
+        try:
+            rc = run(os.path.join(tmp, 't9'), apply_=True,
+                     emit=lambda s: lines9.append(s))
+        finally:
+            shutil.copy2 = _orig_copy2
+        out9 = '\n'.join(lines9)
+        # a.j (первый по сортировке) записан, b.j — сбой записи
+        c9 = (rc == 2
+              and 'ОШИБКА записи' in out9 and 'b.j' in out9
+              and '\u00A0' not in open(p9a, 'rb').read().decode('utf-8')
+              and '\u00A0' in open(p9b, 'rb').read().decode('utf-8'))
+        print(('  OK  ' if c9 else '  FAIL') +
+              ' apply: сбой записи громкий, остальные записаны (rc=2)')
+        ok += c9
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print('САМОТЕСТ tool_char_clean: %s (%d/%d)'

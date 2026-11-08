@@ -233,10 +233,78 @@ def main():
         print('C. Консистентность:')
         for script in ('tool_code_check.py', 'tool_cjass_check.py',
                        'tool_trig_scan.py', 'tool_char_clean.py',
-                       'tool_gg_null.py'):
+                       'tool_gg_null.py', 'tool_icons_check.py'):
             src = io.open(os.path.join(ROOT, script), encoding='utf-8').read()
             chk('Disab в catalog.lml' in src,
                 '%s: единая формулировка фильтра' % script)
+
+        # ---------- D. 09.11 (v6.4.6): новые кодовые инструменты ----------
+        print('D. Файл-цель в gg_null/map_diag/icons + Disab в icons:')
+        # gg_null РЕЖИМ ФАЙЛА: standalone монолит с битой ссылкой
+        m6 = os.path.join(tmp, 'm6')
+        standalone = os.path.join(tmp, 'standalone')
+        os.makedirs(standalone)
+        mono6 = w(os.path.join(standalone, 'exported.j'),
+                  'globals\n    unit gg_unit_H000_0001 = null\nendglobals\n'
+                  'function M takes nothing returns nothing\n'
+                  '    call KillUnit(gg_unit_H000_0001)\n'
+                  '    call KillUnit(gg_unit_X999_0009)\n'
+                  'endfunction\n')
+        rc8 = __import__('tool_gg_null').run_file(mono6)
+        chk(rc8 == 1, 'gg_null run_file: сухой прогон находит битую (rc 1)')
+        # apply через CLI (run_file с apply=True печатает громко)
+        rc10, out10 = cli('tool_gg_null.py', mono6, '--apply')
+        nm6 = io.open(mono6, 'rb').read().decode('utf-8')
+        chk(rc10 == 0 and 'KillUnit(null)' in nm6 and
+            'gg_unit_H000_0001' in nm6,
+            'gg_null run_file --apply: битая -> null, живая цела', out10[-200:])
+        chk(os.path.isdir(os.path.join(standalone,
+                                       'exported.j_gg_null_backup')),
+            'gg_null run_file: бэкап рядом с файлом')
+        # файл ВНУТРИ карты — контекст (монолит/каталог) подхвачен
+        ctxj = w(os.path.join(m, 'trigger', '1-General', '30-Ctx.j'),
+                 'function CTX takes nothing returns nothing\n'
+                 '    call TriggerEvaluate(gg_trg_Off)\n'
+                 '    call TriggerEvaluate(gg_trg_CtxGhost)\n'
+                 'endfunction\n')
+        buf6 = io.StringIO()
+        with contextlib.redirect_stdout(buf6):
+            rc11 = __import__('tool_gg_null').run_file(ctxj)
+        o11 = buf6.getvalue()
+        chk(rc11 == 1 and 'каталог' in o11 and 'монолит' in o11,
+            'gg_null run_file: контекст карты подхвачен', o11[:200])
+        # map_diag ФАЙЛ-цель: кодовые блоки гонятся, данные — ПРОПУЩЕНО
+        rc12, out12 = cli('tool_map_diag.py', mono_p)
+        chk(rc12 in (0, 1) and 'CJass-диалект' in out12 and
+            'Иконки/ассеты (пути, imp.ini) — ПРОПУЩЕНО' in out12 and
+            'файл-цель' in out12,
+            'map_diag <файл>: кодовые блоки, данные пропущены', out12[-300:])
+        # icons_check: отключённый триггер НЕ создаёт ложных «битых»
+        m7 = make_map(os.path.join(tmp, 'm7'))
+        os.makedirs(os.path.join(m7, 'resource', 'war3mapimported'),
+                    exist_ok=True)
+        os.makedirs(os.path.join(m7, 'table'), exist_ok=True)
+        w(os.path.join(m7, 'trigger', '1-General', '20-Off.j'),
+          OFF.replace('"off\u00A0x"',
+                      '"war3mapimported\\\\icon_off.blp"'))
+        w(os.path.join(m7, 'trigger', '1-General', '10-On.j'),
+          ON.replace('"on"', '"war3mapimported\\\\icon_on.blp"'))
+        # icon_on.blp НЕ существует и в imp не вписан -> БИТЫЕ ПУТИ (rc 1)
+        # вызовем main через argv (как CLI)
+        old_argv = sys.argv
+        sys.argv = ['tool_icons_check.py', m7]
+        try:
+            buf7 = io.StringIO()
+            with contextlib.redirect_stdout(buf7):
+                rc13 = __import__('tool_icons_check').main()
+        finally:
+            sys.argv = old_argv
+        o13 = buf7.getvalue()
+        chk(rc13 == 1 and 'icon_off' not in o13 and
+            'отключено (Disab в catalog.lml): 1' in o13 and
+            'icon_on' in o13,
+            'icons_check: путь из disabled НЕ репортится, из включённого — да',
+            o13[:300])
 
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
