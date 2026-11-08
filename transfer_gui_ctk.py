@@ -36,7 +36,7 @@ import cfgwork  # 03.11: рабочие файлы — в <имя конфига
 # 07.11: версия приложения — в заголовке окна, шапке и на вкладке
 # «Настройки». Правило: любое изменение transfer_gui_ctk.py повышает
 # версию (фича — второй разряд, фикс/правка — третий) в том же коммите.
-APP_VERSION = '6.3.0'
+APP_VERSION = '6.4.0'
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(HERE, 'transfer_config.json')
@@ -342,6 +342,85 @@ FONT = ("Segoe UI", 12)
 FONT_SMALL = ("Segoe UI", 11)
 FONT_MICRO = ("Segoe UI", 9)   # 22.10: описания пресетов
 FONT_MONO = ("Consolas", 10)
+_FONT_UI = ("Segoe UI", 9)     # 08.11: тултипы/тосты/заголовки секций
+
+# 08.11 (v6.4): замена шрифтов на доступные в системе. На Windows ничего
+# не меняет (Segoe UI/Consolas есть); на Linux без замены кириллица
+# рендерится квадратами (тофу). Выполняется в App.__init__ — семейства
+# шрифтов спрашиваются у уже созданного окна (при импорте дисплея нет).
+# families() у Tk на core-шрифтах бывает пуст — проверяем фактическую
+# подстановку через Font.actual().
+def _pick_family(root, candidates, default):
+    try:
+        import tkinter.font as _tkf
+        try:
+            _fams = set(_tkf.families(root))
+        except Exception:
+            _fams = set()
+        for c in candidates:
+            if c in _fams:
+                return c
+        for c in candidates:
+            try:
+                f = _tkf.Font(root=root, family=c, size=12)
+                if str(f.actual('family')).lower() == c.lower():
+                    return c
+            except Exception:
+                pass
+    except Exception:
+        pass
+    return default
+
+def _resolve_fonts(root):
+    global FONT, FONT_SMALL, FONT_MICRO, FONT_MONO, _FONT_UI
+    _ui = _pick_family(root, ('Segoe UI', 'Liberation Sans', 'DejaVu Sans',
+                              'Noto Sans SC'), 'Segoe UI')
+    _mono = _pick_family(root, ('Consolas', 'DejaVu Sans Mono',
+                                'Liberation Mono', 'Courier New'), 'Consolas')
+    FONT = (_ui, 12)
+    FONT_SMALL = (_ui, 11)
+    FONT_MICRO = (_ui, 9)
+    FONT_MONO = (_mono, 10)
+    _FONT_UI = (_ui, 9)
+
+def _apply_ctk_theme():
+    """08.11 (v6.4, редизайн Obsidian): дефолтные цвета виджетов CTk —
+    в токены вида. Раньше дефолтные кнопки были синими (тема CTk «blue»)
+    и конфликтовали с акцентом. Иерархия: нейтральная поверхность для
+    обычных кнопок, акцент — для выбранного/активного (пилюли, галочки,
+    прогресс, чип «идёт»), красный/зелёный — боевые/успешные действия.
+    Тема читается при СОЗДАНИИ виджета — патч до _build(), идемпотентен."""
+    try:
+        th = ctk.ThemeManager.theme
+        th['CTkButton'].update(
+            fg_color=T('surface2'), hover_color=T('hover'),
+            text_color=T('text'), text_color_disabled=T('faint'),
+            border_color=T('border2'))
+        th['CTkCheckBox'].update(
+            fg_color=ACCENT, hover_color=ACCENT_H,
+            border_color=T('border2'), text_color=T('text'))
+        th['CTkRadioButton'].update(
+            fg_color=ACCENT, hover_color=ACCENT_H,
+            border_color=T('border2'), text_color=T('text'))
+        th['CTkSwitch'].update(
+            progress_color=ACCENT, button_color=T('text'),
+            button_hover_color=T('muted'), text_color=T('text'))
+        th['CTkProgressBar'].update(progress_color=ACCENT)
+        th['CTkOptionMenu'].update(
+            fg_color=T('surface2'), button_color=T('hover'),
+            button_hover_color=T('border2'), text_color=T('text'))
+        th['CTkComboBox'].update(
+            fg_color=T('surface2'), border_color=T('border2'),
+            button_color=T('hover'), button_hover_color=T('border2'),
+            text_color=T('text'))
+        th['CTkEntry'].update(border_color=T('border2'), text_color=T('text'))
+        th['CTkTextbox'].update(border_color=T('border'))
+        th['DropdownMenu'].update(
+            fg_color=T('surface'), hover_color=T('hover'),
+            text_color=T('text'))
+        th['CTkScrollableFrame'].update(label_fg_color=T('muted'))
+    except Exception:
+        pass
 
 # 05.11: запасная копия наборов этапов transfer_run.PROFILES — только для
 # подписи под селектором профиля, когда модуль не импортировался. Менять
@@ -357,12 +436,75 @@ PROFILE_FALLBACK = {
     'custom': None,
 }
 
-# 20.10: единая палитра акцентов. Целерные литералы разъехались по окнам
-# (v7 ab(), trigclean, cleanup, deob, rawconv) — риск расползания оттенков.
-ACCENT   = "#3a7bd5"                        # акцент интерфейса (шапка, выделение)
-DANGER   = "#c0392b"; DANGER_H = "#96281b"  # боевые операции
-OKGREEN  = "#1e8e3e"; OKGREEN_H = "#156a2e" # успешные действия
-WARN     = "#b7791f"; WARN_H    = "#9a6a12" # предупреждение / демо-режим
+# 08.11 (v6.4, редизайн Obsidian): семантические цвета (от темы не зависят).
+DANGER  = "#d5474b"; DANGER_H = "#b23a3e"   # боевые операции
+OKGREEN = "#27a558"; OKGREEN_H = "#1f8747"   # успешные действия
+WARN    = "#e0ac00"; WARN_H    = "#bf9000"   # предупреждение / демо-режим
+
+# 08.11 (v6.4, редизайн Obsidian): акцент — пресет как в Obsidian
+# (Настройки -> Вид -> Акцент). gui.accent хранит hex; ACCENT/ACCENT_H —
+# глобальные: подокна читают их при создании, живая перекраска главного
+# окна — _apply_accent (реестр _reg_accent).
+ACCENT_PRESETS = [
+    ('Фиолетовый', '#7d5aed'), ('Синий',      '#3a7bd5'),
+    ('Бирюзовый',  '#0d9488'), ('Зелёный',   '#16a34a'),
+    ('Оранжевый',  '#d97706'), ('Красный',   '#dc2626'),
+    ('Розовый',    '#db2777'),
+]
+
+def _darken(hex_color, f=0.82):
+    """Ховер-оттенок акцента (темнее на f)."""
+    h = str(hex_color).lstrip('#')
+    try:
+        r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+    except (ValueError, IndexError):
+        return hex_color
+    return '#%02x%02x%02x' % (int(r * f), int(g * f), int(b * f))
+
+def _load_accent_hex():
+    """Акцент из конфига (gui.accent) до создания окна; неверный/чужой —
+    дефолт (фиолетовый Obsidian). Правило то же, что у _load_theme_name."""
+    try:
+        v = str(json.load(io.open(CFG, 'rb')).get('gui', {}).get('accent', '')).strip().lower()
+        if re.match(r'^#[0-9a-f]{6}$', v):
+            return v
+    except Exception:
+        pass
+    return ACCENT_PRESETS[0][1]
+
+ACCENT   = _load_accent_hex()               # акцент интерфейса (шапка, выделение)
+ACCENT_H = _darken(ACCENT)                  # ховер акцентных элементов
+
+# 08.11 (v6.4, редизайн Obsidian): токены вида. Пара (светлая, тёмная) —
+# CustomTkinter сам выбирает половину по текущей теме. Отступы — сетка 8px.
+def T(name):
+    """Цветовой токен вида: T('surface') -> (светлый, тёмный)."""
+    return _PAL[name]
+
+_PAL = {
+    'bg':       ("#fbfbfa", "#1e1e1e"),   # фон окна и вкладок
+    'bg_soft':  ("#f1f0f3", "#181818"),   # шапка и статусбар (тон ниже)
+    'surface':  ("#f5f4f7", "#262626"),   # карточки
+    'surface2': ("#edecf1", "#2c2c2c"),   # вложенные блоки, чипы, callout
+    'hover':    ("#e6e4ea", "#313131"),   # ховер пилюль/чипов/кнопок
+    'border':   ("#e1dfe7", "#363636"),   # рамки карточек
+    'border2':  ("#ccc9d4", "#454545"),   # рамки полей ввода
+    'text':     ("#1f1f1f", "#dadada"),   # основной текст
+    'muted':    ("#75707f", "#9c96a4"),   # вторичный текст
+    'faint':    ("#a09aae", "#6e6a78"),   # подписи-минимум
+    'done_bg':  ("#dcf3e5", "#1d3a28"),   # чип «этап пройден»
+    'done_fg':  ("#14663a", "#7ee787"),
+}
+
+def _seg_paint(seg, muted):
+    """Выбранный сегмент CTkSegmentedButton — белый текст на акценте
+    (в CTk 6.0 у выбранного сегмента общий text_color с остальными)."""
+    try:
+        cur = seg.get()
+        for val, btn in seg._buttons_dict.items():
+            btn.configure(text_color=('#ffffff' if val == cur else muted))
+    except Exception:
+        pass
 
 # тема из конфига до создания окна
 def _load_theme_name():
@@ -415,9 +557,13 @@ class Tooltip:
             self._hide_job = None
         if self.tip:
             return
+        # 08.11 (v6.4, Obsidian): подсказка — поверхность с рамкой; тёмная
+        # в тёмной теме, белая с серой рамкой в светлой (как в Obsidian)
         mode = ctk.get_appearance_mode()
-        bg = "#2b2b2b" if mode == "Dark" else "#1f2937"
-        fg = "#f5f5f5" if mode == "Dark" else "#f9fafb"
+        if mode == "Dark":
+            bg, fg, brd = "#262626", "#dadada", "#3d3d3d"
+        else:
+            bg, fg, brd = "#ffffff", "#1f1f1f", "#d5d3db"
         x = self.widget.winfo_rootx() + 15
         y = self.widget.winfo_rooty() + self.widget.winfo_height() + 5
         self.tip = tk.Toplevel(self.widget)
@@ -425,8 +571,9 @@ class Tooltip:
         self.tip.wm_geometry(f"+{x}+{y}")
 
         tk.Label(self.tip, text=self.text, justify="left", bg=bg, fg=fg,
-                wraplength=self.wraplength, padx=8, pady=5,
-                font=("Segoe UI", 9)).pack()
+                 wraplength=self.wraplength, padx=10, pady=6,
+                 highlightthickness=1, highlightbackground=brd,
+                 font=_FONT_UI).pack()
         self.tip.wm_deiconify()
 
     def _leave(self, _e=None):
@@ -484,7 +631,7 @@ def _clip_menu_for(inner):
         if not isinstance(inner, (tk.Entry, tk.Text)):
             return None
         menu = tk.Menu(inner, tearoff=0,
-                       font=("Segoe UI", 10))
+                       font=(_FONT_UI[0], 10))
 
         def _can():
             try:
@@ -612,6 +759,11 @@ class App(ctk.CTk):
 
     def __init__(self):
         super().__init__()
+        # 08.11 (v6.4): шрифты под доступные в системе (на Linux нет
+        # Segoe UI/Consolas — без замены кириллица не рендерится)
+        _resolve_fonts(self)
+        # 08.11 (v6.4): дефолтные цвета CTk — в токены Obsidian (до _build)
+        _apply_ctk_theme()
         # 07.11: версия приложения в заголовке (APP_VERSION, правило
         # обновления — рядом с константой)
         self.title('Утилита переноса объектов между картами (w3x2lni) — v%s CTk'
@@ -648,6 +800,10 @@ class App(ctk.CTk):
         # сбрасывает only_dirs после прогона — обычный прогон не урезается
         self._clear_only_dirs = False
         self._proc = None
+        # 08.11 (v6.4): реестр акцентных виджетов для живой смены акцента
+        self._accented = []
+        # 08.11 (v6.4): callout «Быстрый старт» скрыт в этой сессии
+        self._onb_dismissed = False
 
         # 04.11: восстановить последний выбранный конфиг ДО _build() —
         # селектор покажет его, а _load_cfg прочитает именно его.
@@ -684,26 +840,116 @@ class App(ctk.CTk):
         20.10: мягкий радиус + тонкая рамка — карточки отделяются от фона.
         07.11 (v6.3, редизайн): цветной маркер у заголовка (визуальная
         навигация по секциям) и опциональный подзаголовок-подсказка
-        серым мелким шрифтом под названием."""
-        f = ctk.CTkFrame(parent, fg_color=("gray96", "gray13"),
-                         corner_radius=12, border_width=1,
-                         border_color=("gray86", "gray24"))
+        серым мелким шрифтом под названием.
+        08.11 (v6.4, Obsidian): токены _PAL; маркер в реестре акцента
+        (_reg_accent) — перекрашивается живой сменой акцента."""
+        f = ctk.CTkFrame(parent, fg_color=T('surface'),
+                         corner_radius=10, border_width=1,
+                         border_color=T('border'))
         head = ctk.CTkFrame(f, fg_color="transparent")
         head.pack(fill="x", padx=12, pady=(10, 2))
         # 07.11 (v6.3): маркер секции — вертикальная акцентная полоска
-        # слева от заголовка; цвет = accent или фирменный ACCENT
-        ctk.CTkFrame(head, width=4, height=18, corner_radius=2,
-                     fg_color=accent or ACCENT,
-                     ).pack(side="left", padx=(0, 8))
-        ctk.CTkLabel(head, text=title, font=("Segoe UI", 12, "bold"),
+        # слева от заголовка; цвет = accent или текущий ACCENT
+        marker = ctk.CTkFrame(head, width=4, height=18, corner_radius=2,
+                              fg_color=accent or ACCENT)
+        marker.pack(side="left", padx=(0, 8))
+        if accent is None:
+            self._reg_accent(marker, 'fg_color')
+        ctk.CTkLabel(head, text=title, font=(_FONT_UI[0], 12, "bold"),
                      anchor="w").pack(side="left")
         if subtitle:
             ctk.CTkLabel(f, text=subtitle, font=FONT_MICRO,
-                         text_color=("gray45", "gray55"), anchor="w",
+                         text_color=T('muted'), anchor="w",
                          justify="left").pack(fill="x", padx=14, pady=(0, 2))
         inner = ctk.CTkFrame(f, fg_color="transparent")
         inner.pack(fill="both", expand=True, padx=12, pady=(0, 12))
         return f, inner
+
+    # ---------- 08.11 (v6.4): акцент как в Obsidian ----------
+
+    def _reg_accent(self, widget, prop):
+        """Запомнить виджет, окрашиваемый акцентом, для живой перекраски
+        (_apply_accent). Подокна при создании читают глобальный ACCENT
+        сами — регистрировать нужно только постоянные виджеты."""
+        try:
+            self._accented.append((widget, prop))
+        except Exception:
+            pass
+
+    def _apply_accent(self, hex_color, save=True):
+        """Сменить акцент: глобальные ACCENT/ACCENT_H (их читают новые
+        подокна), перекраска зарегистрированных виджетов, сегментов
+        вкладок/шапки, выделения журнала, чипов этапов; сохранение
+        в конфиг (gui.accent)."""
+        global ACCENT, ACCENT_H
+        hex_color = str(hex_color).strip().lower()
+        if not re.match(r'^#[0-9a-f]{6}$', hex_color):
+            return
+        ACCENT = hex_color
+        ACCENT_H = _darken(hex_color)
+        fresh = []
+        for w, prop in getattr(self, '_accented', []):
+            try:
+                if not w.winfo_exists():
+                    continue          # подокно закрыто — из реестра вон
+                w.configure(**{prop: ACCENT})
+                fresh.append((w, prop))
+            except Exception:
+                pass
+        self._accented = fresh
+        # рамка режима Обслуживания — по текущему режиму
+        try:
+            if self.mode_seg.get() == 'Обслуживание':
+                for b in getattr(self, '_svc_btns', []):
+                    b.configure(border_color=ACCENT)
+        except Exception:
+            pass
+        # сегменты вкладок и шапки
+        for seg in (getattr(self.tabview, '_segmented_button', None)
+                    if getattr(self, 'tabview', None) else None,
+                    getattr(self, 'mode_seg', None),
+                    getattr(self, 'theme_seg', None)):
+            try:
+                if seg is not None:
+                    seg.configure(selected_color=ACCENT,
+                                  selected_hover_color=ACCENT_H)
+                    _seg_paint(seg, T('muted'))
+            except Exception:
+                pass
+        # выделение в журнале
+        try:
+            self.log._textbox.configure(selectbackground=ACCENT)
+        except Exception:
+            pass
+        # чипы этапов (идущий — акцентный) и кружки-пресеты
+        try:
+            self._refresh_progress()
+        except Exception:
+            pass
+        try:
+            self._paint_accent_swatches()
+        except Exception:
+            pass
+        if save:
+            self.cfg.setdefault('gui', {})['accent'] = ACCENT
+            try:
+                self._save_cfg()
+            except Exception as e:
+                self._log('акцент не сохранён в конфиг: %s' % e, 'err')
+
+    def _paint_accent_swatches(self):
+        """Кружки-пресеты акцента на «Настройках»: выбранный — с рамкой."""
+        for hexc, b in getattr(self, '_acc_sw', {}).items():
+            try:
+                sel = (hexc == ACCENT)
+                b.configure(border_width=2 if sel else 0,
+                            border_color=T('text'))
+            except Exception:
+                pass
+
+    def _set_accent(self, hex_color):
+        """Клик по кружку-пресету: применить и запомнить."""
+        self._apply_accent(hex_color)
 
     def _refresh_head_status(self):
         # 20.10 (аудит): текст режима в шапке. После прогона «выполняется...»
@@ -859,9 +1105,22 @@ class App(ctk.CTk):
         except Exception:
             pass
 
+    def _paint_tab_segments(self):
+        """08.11 (v6.4): у выбранной пилюли вкладки белый текст, у остальных
+        приглушённый (в CTk 6.0 выбранный сегмент не красит текст)."""
+        try:
+            _seg_paint(self.tabview._segmented_button, T('muted'))
+        except Exception:
+            pass
+
     def _on_tab(self):
         """22.10 (UI): выбор вкладки меняет режим (Перенос/Обслуживание).
-        Журнал режим не трогает. Защита от взаимного цикла — _tab_guard."""
+        Журнал режим не трогает. Защита от взаимного цикла — _tab_guard.
+        08.11 (v6.4): + перекраска пилюль (белый текст выбранной)."""
+        try:
+            self._paint_tab_segments()
+        except Exception:
+            pass
         if getattr(self, '_tab_guard', False):
             return
         self._tab_guard = True
@@ -928,29 +1187,41 @@ class App(ctk.CTk):
         self._refresh_head_status()
 
     def _build(self):
-        # --- шапка (20.10: приглушённая подпись + акцентная полоса) ---
-        head = ctk.CTkFrame(self, fg_color=("gray82", "gray8"), height=46)
+        # 08.11 (v6.4, Obsidian): фон окна и шапки — токены; фирменная
+        # полоса под шапкой остаётся, теперь она же — превью акцента
+        self.configure(fg_color=T('bg'))
+        # --- шапка ---
+        head = ctk.CTkFrame(self, fg_color=T('bg_soft'), height=50,
+                            corner_radius=0)
         head.pack(fill="x")
-        ctk.CTkFrame(self, height=2, fg_color=ACCENT,
-                     corner_radius=0).pack(fill="x")   # 20.10: фирменная полоса
+        self._accent_stripe = ctk.CTkFrame(self, height=2, fg_color=ACCENT,
+                                           corner_radius=0)
+        self._accent_stripe.pack(fill="x")
+        self._reg_accent(self._accent_stripe, 'fg_color')
         ctk.CTkLabel(head, text="  Утилита переноса объектов",
-                     font=("Segoe UI", 15, "bold")).pack(side="left", padx=8, pady=8)
+                     font=(_FONT_UI[0], 15, "bold"),
+                     text_color=T('text')).pack(side="left", padx=8, pady=8)
         # 07.11: версия рядом с названием — видна без заголовка окна
-        # (на некоторых раскладках заголовок срезан)
-        ctk.CTkLabel(head, text="v" + APP_VERSION, font=FONT_SMALL,
-                     text_color=("gray45", "gray60")).pack(side="left", padx=(0, 6))
+        # (на некоторых раскладках заголовок срезан). 08.11: версия —
+        # пилюля на поверхности, как бейдж версии плагина Obsidian
+        ctk.CTkLabel(head, text=" v" + APP_VERSION + " ", font=FONT_MICRO,
+                     corner_radius=8, fg_color=T('surface2'),
+                     text_color=T('muted')).pack(side="left", padx=(2, 4), pady=8)
         ctk.CTkLabel(head, text="w3x2lni", font=FONT_SMALL,
-                     text_color=("gray45", "gray60")).pack(side="left", padx=4)
-        self.head_status = ctk.CTkLabel(head, text="", font=FONT_SMALL)
+                     text_color=T('faint')).pack(side="left", padx=4)
+        self.head_status = ctk.CTkLabel(head, text="", font=FONT_SMALL,
+                                        text_color=T('muted'))
         self.head_status.pack(side="right", padx=12)
 
         # 20.10: подписи тем по-русски (в конфиг пишется light/dark)
         self.THEME_RU = {"Светлая": "light", "Тёмная": "dark"}
         self.theme_seg = ctk.CTkSegmentedButton(
-            head, values=list(self.THEME_RU), height=26,
+            head, values=list(self.THEME_RU), height=28,
+            selected_color=ACCENT, selected_hover_color=ACCENT_H,
             command=self._toggle_theme)
         self.theme_seg.set({"light": "Светлая", "dark": "Тёмная"}.get(APPEARANCE, "Тёмная"))
         self.theme_seg.pack(side="right", padx=(0, 12))
+        _seg_paint(self.theme_seg, T('muted'))
         for ch in self.theme_seg.winfo_children():
             try:
                 Tooltip(ch, "Светлая или тёмная тема. Выбор сохраняется.")
@@ -960,10 +1231,13 @@ class App(ctk.CTk):
         # 19.09 (v7): режим работы — Перенос (донор+приёмник)
         # или Обслуживание карты (только приёмник)
         self.mode_seg = ctk.CTkSegmentedButton(
-            head, values=["Перенос", "Обслуживание"], height=26,
-            command=lambda v: self._apply_mode())
+            head, values=["Перенос", "Обслуживание"], height=28,
+            selected_color=ACCENT, selected_hover_color=ACCENT_H,
+            command=lambda v: (_seg_paint(self.mode_seg, T('muted')),
+                               self._apply_mode()))
         self.mode_seg.set("Перенос")
         self.mode_seg.pack(side="right", padx=(0, 16))
+        _seg_paint(self.mode_seg, T('muted'))
         for ch in self.mode_seg.winfo_children():
             try:
                 Tooltip(ch, "Перенос — перенос объектов/кода из донора в приёмник.\n"
@@ -978,19 +1252,25 @@ class App(ctk.CTk):
         sb = ctk.CTkFrame(self, fg_color="transparent")
         sb.pack(fill="x", side="bottom", padx=10, pady=(0, 6))
         # 20.10 (аудит): Стоп — теряет зависший этап (timeout есть только в CLI)
-        self.b_stop = ctk.CTkButton(sb, text='Стоп', width=66, height=26,
+        self.b_stop = ctk.CTkButton(sb, text='Стоп', width=66, height=28,
                                     font=FONT_SMALL, state='disabled',
+                                    fg_color=T('surface2'),
+                                    hover_color=T('hover'),
+                                    text_color=T('text'),
                                     command=self._stop_run)
         self.b_stop.pack(side='left', padx=(0, 4))
         self.status = ctk.CTkLabel(sb, text="готов", anchor="w",
-                                   font=FONT_SMALL, height=24)
+                                   font=FONT_SMALL, height=24,
+                                   text_color=T('muted'))
         self.status.pack(side="left", fill="x", expand=True)
         self.pct_lbl = ctk.CTkLabel(sb, text="", width=44, anchor="e",
-                                    font=FONT_SMALL)
+                                    font=FONT_SMALL, text_color=T('muted'))
         self.pct_lbl.pack(side="left", padx=(6, 0))
-        self.pbar = ctk.CTkProgressBar(sb, height=8)
+        self.pbar = ctk.CTkProgressBar(sb, height=8, progress_color=ACCENT,
+                                       corner_radius=4)
         self.pbar.set(0)
         self.pbar.pack(side="left", fill="x", expand=True, padx=(8, 0))
+        self._reg_accent(self.pbar, 'progress_color')
         Tooltip(self.pbar, "Прогресс по этапам переноса.\nПолоска заполняется по мере прохождения этапов.")
 
         # --- 22.10 (UI): вкладки вместо одной высокой простыни ---
@@ -1000,21 +1280,36 @@ class App(ctk.CTk):
         # «Сравнение» (04.11: дифф данных двух карт -> текстовик),
         # «Журнал» (прогресс + журнал во всю высоту).
         # Переключатель режима в шапке синхронизирован с вкладкой.
+        # 08.11 (v6.4, Obsidian): вкладки-пилюли — прозрачная лента,
+        # выбранная пилюля в акценте, фон контента сливается с окном.
         self._tab_guard = False
-        self.tabview = ctk.CTkTabview(self)
-        self.tabview.pack(fill="both", expand=True, padx=8, pady=(6, 0))
+        self.tabview = ctk.CTkTabview(
+            self, fg_color=T('bg'), corner_radius=0, border_width=0,
+            anchor="nw",   # 08.11 (v6.4): пилюли слева, как в Obsidian
+            segmented_button_fg_color=T('bg'),
+            segmented_button_selected_color=ACCENT,
+            segmented_button_selected_hover_color=ACCENT_H,
+            segmented_button_unselected_color=T('bg'),
+            segmented_button_unselected_hover_color=T('hover'),
+            text_color=T('muted'))
+        self.tabview.pack(fill="both", expand=True, padx=8, pady=(2, 0))
         # 07.11: +«Настройки» — настройки программы (по образцу TextTools):
         # версия, валидатор, вид (тема, шрифт журнала), уведомления
         for tabname in ("Перенос", "Обслуживание", "Геометрия", "Сравнение", "Журнал",
                         "Настройки"):
             self.tabview.add(tabname)
         self.tabview.configure(command=lambda _v=None: self._on_tab())
+        # 08.11 (v6.4): у выбранной пилюли белый текст (в CTk 6.0 текст
+        # у всех сегментов общий); перекраска — _paint_tab_segments
+        self._paint_tab_segments()
         tab_t = self.tabview.tab("Перенос")
         tab_s = self.tabview.tab("Обслуживание")
         tab_g = self.tabview.tab("Геометрия")
         tab_c = self.tabview.tab("Сравнение")
         tab_j = self.tabview.tab("Журнал")
         tab_st = self.tabview.tab("Настройки")
+        for _tb in (tab_t, tab_s, tab_g, tab_c, tab_j, tab_st):
+            _tb.configure(fg_color=T('bg'))
 
         # --- 04.11 (UI): вкладка «Сравнение» — дифф данных двух lni-карт ---
         # tool_map_diff.py сравнивает table/*.ini (юниты/способности/предметы/
@@ -1142,20 +1437,23 @@ class App(ctk.CTk):
 
         def svc_group(title, subtitle=None):
             # 07.11 (v6.3, редизайн): единый стиль карточек — акцентный
-            # маркер у заголовка + подзаголовок
-            f = ctk.CTkFrame(svc_scroll, fg_color=("gray96", "gray13"),
-                             corner_radius=12, border_width=1,
-                             border_color=("gray86", "gray24"))
+            # маркер у заголовка + подзаголовок. 08.11 (v6.4): токены,
+            # маркер в реестре акцента
+            f = ctk.CTkFrame(svc_scroll, fg_color=T('surface'),
+                             corner_radius=10, border_width=1,
+                             border_color=T('border'))
             f.pack(fill="x", pady=4)
             gh = ctk.CTkFrame(f, fg_color="transparent")
             gh.pack(fill="x", padx=12, pady=(6, 2))
-            ctk.CTkFrame(gh, width=4, height=18, corner_radius=2,
-                         fg_color=ACCENT).pack(side="left", padx=(0, 8))
-            ctk.CTkLabel(gh, text=title, font=("Segoe UI", 12, "bold"),
+            _gm = ctk.CTkFrame(gh, width=4, height=18, corner_radius=2,
+                               fg_color=ACCENT)
+            _gm.pack(side="left", padx=(0, 8))
+            self._reg_accent(_gm, 'fg_color')
+            ctk.CTkLabel(gh, text=title, font=(_FONT_UI[0], 12, "bold"),
                          anchor="w").pack(side="left")
             if subtitle:
                 ctk.CTkLabel(f, text=subtitle, font=FONT_MICRO,
-                             text_color=("gray45", "gray55"),
+                             text_color=T('muted'),
                              anchor="w").pack(fill="x", padx=14, pady=(0, 2))
             inner = ctk.CTkFrame(f, fg_color="transparent")
             inner.pack(fill="x", padx=8, pady=(0, 4))
@@ -1476,6 +1774,68 @@ class App(ctk.CTk):
                                 "прогрессе этапов.", font=FONT_SMALL,
                      justify="left", anchor="w").pack(fill="x", pady=(6, 0))
 
+        # --- 08.11 (v6.4): callout «Быстрый старт» в духе Obsidian ---
+        # Акцентная планка слева, краткий маршрут новичка, кнопка «Понятно»
+        # сворачивает (gui.onboarding_done=1). Возвращается по кнопке
+        # «Показать подсказку» на «Настройках» или очисткой ключа в конфиге.
+        cof = ctk.CTkFrame(tab_t, fg_color=T('surface2'), corner_radius=8)
+        cof.pack(fill="x", padx=10, pady=(8, 2))
+        self._callout = cof
+        # height=8: дефолт CTkFrame 200px раздувал callout; fill="y"
+        # растянет планку по фактической высоте строки
+        cob = ctk.CTkFrame(cof, width=3, height=8, corner_radius=1,
+                           fg_color=ACCENT)
+        cob.pack(side="left", fill="y", padx=(6, 0), pady=6)
+        self._reg_accent(cob, 'fg_color')
+        coi = ctk.CTkFrame(cof, fg_color="transparent")
+        coi.pack(side="left", fill="both", expand=True, padx=(8, 6), pady=6)
+        ctk.CTkLabel(coi, text="Быстрый старт", font=(_FONT_UI[0], 11, "bold"),
+                     anchor="w", text_color=T('text')).pack(anchor="w")
+        ctk.CTkLabel(
+            coi, justify="left", anchor="w", font=FONT_MICRO,
+            text_color=T('muted'),
+            text="1. Проверь пути донора и приёмника (карточка ниже) · "
+                 "2. Новая пара карт — «Переписать маппинг» · "
+                 "3. «Dry-run всего» и журнал · "
+                 "4. «ЗАПУСК (запись!)». "
+                 "Подробно — «Инструкция» на вкладке Настройки.").pack(
+            anchor="w")
+        ctk.CTkButton(cof, text="Понятно", width=76, height=26,
+                      font=FONT_SMALL, fg_color="transparent",
+                      border_width=1, border_color=T('border2'),
+                      text_color=T('muted'), hover_color=T('hover'),
+                      command=self._dismiss_onboarding).pack(
+            side="right", padx=(6, 10), pady=6)
+        Tooltip(cof, "Сворачивается кнопкой «Понятно»; отметка хранится\n"
+                     "в конфиге (gui.onboarding_done). Вернуть — кнопка\n"
+                     "«Показать подсказку» на вкладке Настройки.")
+
+        # --- 08.11 (v6.4): лента этапов пайплайна на главной вкладке ---
+        # Живые чипы: серый — ждёт, акцент — идёт сейчас, зелёный — пройден,
+        # блёклый — отключён галочкой в «2. Этапы». Дублирует прогресс
+        # вкладки «Журнал» — статус виден без переключения вкладок.
+        rf, ri = self._card(tab_t, "Пайплайн",
+                            subtitle="Чип этапа: серый — ждёт; акцентный — идёт; "
+                                     "зелёный — пройден; блёклый — отключён галочкой")
+        self._ribbon_frame = rf
+        rf.pack(fill="x", padx=10, pady=(4, 4))
+        chiprow = ctk.CTkFrame(ri, fg_color="transparent")
+        chiprow.pack(fill="x")
+        self.stage_chips = {}
+        for s in STAGES:
+            ch = ctk.CTkLabel(chiprow, text=" " + SHORT.get(s, STAGE_LABELS[s]) + " ",
+                              font=(_FONT_UI[0], 10), height=22, corner_radius=10,
+                              fg_color=T('surface2'), text_color=T('muted'))
+            ch.pack(side="left", padx=(0, 4), pady=2)
+            Tooltip(ch, STAGE_HINTS[s] + "\n\nВключается/выключается галочкой\n"
+                                        "в «2. Этапы» (левая колонка).")
+            self.stage_chips[s] = ch
+        self.lbl_chips_cnt = ctk.CTkLabel(ri, text="", font=FONT_MICRO,
+                                          text_color=T('faint'), anchor="w")
+        self.lbl_chips_cnt.pack(fill="x", pady=(2, 0))
+        Tooltip(self.lbl_chips_cnt, "Сколько этапов пройдено по state текущей\n"
+                                    "пары карт; сколько отключено галочками.")
+
         # --- 1. Карты ---
         cf, ci = self._card(tab_t, "1. Карты",
                             subtitle="Конфиг переноса, карта-донор, приёмник и подпись для отчётов")
@@ -1535,17 +1895,19 @@ class App(ctk.CTk):
 
         # левая колонка: этапы (22.10 (UI): прокручиваемая — при малой
         # высоте окна все этапы и опции доступны, а не обрезаны)
-        left = ctk.CTkScrollableFrame(mid, fg_color=("gray96", "gray13"),
-                                      corner_radius=12, width=250,
-                                      border_width=1, border_color=("gray86", "gray24"))
+        left = ctk.CTkScrollableFrame(mid, fg_color=T('surface'),
+                                      corner_radius=10, width=250,
+                                      border_width=1, border_color=T('border'))
         left.pack(side="left", fill="y", padx=(0, 6), pady=4)
         # 07.11 (v6.3, редизайн): заголовок с акцент-маркером — единый
-        # стиль с карточками
+        # стиль с карточками. 08.11 (v6.4): маркер в реестре акцента
         lh = ctk.CTkFrame(left, fg_color="transparent")
         lh.pack(fill="x", padx=12, pady=(8, 2))
-        ctk.CTkFrame(lh, width=4, height=18, corner_radius=2,
-                     fg_color=ACCENT).pack(side="left", padx=(0, 8))
-        ctk.CTkLabel(lh, text="2. Этапы", font=("Segoe UI", 12, "bold"),
+        _lm = ctk.CTkFrame(lh, width=4, height=18, corner_radius=2,
+                           fg_color=ACCENT)
+        _lm.pack(side="left", padx=(0, 8))
+        self._reg_accent(_lm, 'fg_color')
+        ctk.CTkLabel(lh, text="2. Этапы", font=(_FONT_UI[0], 12, "bold"),
                      anchor="w").pack(side="left")
         self.stage_vars = {}
         self._stage_cbs = {}
@@ -1583,7 +1945,7 @@ class App(ctk.CTk):
 
         # 03.11: одиночный прогон любого этапа — раньше кнопки были только
         # у geometry/testspawn, остальные перезапускались через CLI
-        ctk.CTkLabel(left, text="Прогнать один этап:", font=("Segoe UI", 12, "bold"),
+        ctk.CTkLabel(left, text="Прогнать один этап:", font=(_FONT_UI[0], 12, "bold"),
                      anchor="w").pack(fill="x", padx=12, pady=(10, 2))
         self.one_stage = ctk.CTkOptionMenu(left, values=list(STAGES),
                                            font=FONT_SMALL, height=28)
@@ -1603,7 +1965,7 @@ class App(ctk.CTk):
                       command=lambda: self._run(['--stage', self.one_stage.get()])
                       ).pack(side="left", padx=(6, 0))
         # 03.11: профиль прогона — готовые наборы этапов transfer_run
-        ctk.CTkLabel(left, text="Профиль:", font=("Segoe UI", 12, "bold"),
+        ctk.CTkLabel(left, text="Профиль:", font=(_FONT_UI[0], 12, "bold"),
                      anchor="w").pack(fill="x", padx=12, pady=(10, 2))
         self.v_profile = ctk.StringVar(value='custom')
         self.prof_box = ctk.CTkOptionMenu(
@@ -1626,7 +1988,7 @@ class App(ctk.CTk):
         self._profile_desc()
 
         # опции
-        ctk.CTkLabel(left, text="Опции", font=("Segoe UI", 12, "bold"),
+        ctk.CTkLabel(left, text="Опции", font=(_FONT_UI[0], 12, "bold"),
                      anchor="w").pack(fill="x", padx=12, pady=(10, 2))
         # 25.10 (T2): галочка «Dry-run» убрана из UI — она неоднозначно
         # меняла смысл боевых кнопок («ЗАПУСК (запись!)» и «Полный цикл»
@@ -1651,7 +2013,7 @@ class App(ctk.CTk):
         # gui.sound_on_done) слили с «Звуками событий» — один переключатель)
 
         # 22.10: пресеты настроек (просто выбор под задачу)
-        pres_l = ctk.CTkLabel(left, text="Пресеты", font=("Segoe UI", 12, "bold"),
+        pres_l = ctk.CTkLabel(left, text="Пресеты", font=(_FONT_UI[0], 12, "bold"),
                               anchor="w")
         pres_l.pack(fill="x", padx=12, pady=(10, 2))
         self.preset_box = ctk.CTkComboBox(left, values=list(PRESETS),
@@ -2251,13 +2613,16 @@ class App(ctk.CTk):
             # что у ab_svc)
             shown = text + (' ▸' if _opens_window(cmd) else '')
             # 07.11 (v6.3, редизайн): кнопки-окна выделены акцентной
-            # рамкой (как на вкладке Обслуживание)
+            # рамкой (как на вкладке Обслуживание). 08.11: рамка в реестре
+            # акцента — живая смена цвета
             if _opens_window(cmd) and color is None:
                 kw['border_width'] = 1
                 kw['border_color'] = ACCENT
             b = ctk.CTkButton(parent, text=shown, height=32, font=FONT_SMALL,
                               command=cmd, **kw)
             b.pack(side="left", padx=3)
+            if _opens_window(cmd) and color is None:
+                self._reg_accent(b, 'border_color')
             if hint_text:
                 Tooltip(b, hint_text)
             return b
@@ -2626,8 +2991,10 @@ class App(ctk.CTk):
         # По образцу настроек TextTools: отдельная вкладка с версией,
         # валидатором целостности и видом. Настройки переноса (этапы,
         # таблицы, пресеты) остаются на вкладке «Перенос».
-        ctk.CTkLabel(tab_st, text="Настройки программы: версия, вид, уведомления, валидатор.\n"
-                     "Настройки переноса (этапы, таблицы, пресеты) — на вкладке «Перенос».",
+        # 08.11 (v6.4, Obsidian): в «Вид» добавлен выбор акцента
+        # (7 пресетов, живое применение) и кнопка возврата подсказки.
+        ctk.CTkLabel(tab_st, text="Настройки программы: вид (тема, акцент, шрифт), уведомления,\n"
+                     "валидатор, документация. Настройки переноса (этапы, таблицы, пресеты) — на вкладке «Перенос».",
                      font=FONT_SMALL, justify="left").pack(anchor="w", padx=12, pady=(8, 2))
 
         # Программа: версия + валидатор + папка программы
@@ -2656,25 +3023,70 @@ class App(ctk.CTk):
            "Коды 0/1/2; ВНИМАНИЕ не считается провалом.", w=210)
         self.b_openprog = ab(st_row_prog, "Открыть папку программы", self._open_here,
            "Открыть папку программы (transfer_gui_ctk.py, конфиги,\nинструменты) в проводнике.", w=200)
+        # 08.11 (v6.4): документация из окна — инструкция и история изменений
+        self.b_guide = ab(st_row_prog, "Инструкция...",
+           lambda: self._open_doc('GUI_GUIDE.md'),
+           "Открыть инструкцию по GUI (GUI_GUIDE.md): порядок этапов,\n"
+           "ситуации «новая пара карт», «сменился набор», горячие клавиши.", w=120)
+        self.b_chlog = ab(st_row_prog, "История изменений...",
+           lambda: self._open_doc('CHANGELOG.md'),
+           "Открыть CHANGELOG.md: что и когда менялось, с версиями.", w=170)
 
-        # Вид: тема (дубль шапочного переключателя) + шрифт журнала
+        # Вид: тема (дубль шапочного переключателя) + акцент + шрифт журнала
         stf2, sti2 = self._card(tab_st, "Вид",
-                                subtitle="Тема и размер шрифта журнала")
+                                subtitle="Тема, акцентный цвет и размер шрифта журнала — применяются сразу")
         stf2.pack(fill="x", padx=10, pady=(4, 4))
         st_row_theme = ctk.CTkFrame(sti2, fg_color="transparent")
         st_row_theme.pack(fill="x")
         ctk.CTkLabel(st_row_theme, text="Тема:", font=FONT_SMALL).pack(side="left")
         self.theme_seg2 = ctk.CTkSegmentedButton(
             st_row_theme, values=list(self.THEME_RU), height=26,
+            selected_color=ACCENT, selected_hover_color=ACCENT_H,
             command=self._toggle_theme)
         self.theme_seg2.set({"light": "Светлая", "dark": "Тёмная"}.get(APPEARANCE, "Тёмная"))
         self.theme_seg2.pack(side="left", padx=(10, 0))
+        _seg_paint(self.theme_seg2, T('muted'))
         for ch in self.theme_seg2.winfo_children():
             try:
                 Tooltip(ch, "Светлая или тёмная тема. Выбор сохраняется.\n"
                             "Переключатель дублирует шапку — оба синхронны.")
             except Exception:
                 pass
+        # 08.11 (v6.4): акцент как в Obsidian — кружки-пресеты, выбор
+        # применяется ко всему окну сразу и запоминается (gui.accent)
+        st_row_acc = ctk.CTkFrame(sti2, fg_color="transparent")
+        st_row_acc.pack(fill="x", pady=(8, 0))
+        ctk.CTkLabel(st_row_acc, text="Акцент:", font=FONT_SMALL).pack(side="left")
+        self._acc_sw = {}
+        for _an, _ah in ACCENT_PRESETS:
+            _sel = (_ah.lower() == ACCENT)
+            # corner_radius=6: у квадратных виджетов с радиусом ~половины
+            # стороны движок CTk на Tk 9 рисует «крест»; 6 безопасен и в
+            # Tk 8.6 (Windows), и в Tk 9
+            _b = ctk.CTkButton(st_row_acc, text="", width=28, height=28,
+                               corner_radius=6, fg_color=_ah,
+                               hover_color=_darken(_ah),
+                               border_width=2 if _sel else 0,
+                               border_color=T('text'),
+                               command=lambda h=_ah: self._set_accent(h))
+            _b.pack(side="left", padx=(8, 0))
+            Tooltip(_b, "Акцент «%s»%s\nЦвет активных элементов: пилюли вкладок,\n"
+                        "полоса под шапкой, маркеры карточек, прогресс.\n"
+                        "Применяется сразу и запоминается (gui.accent)."
+                        % (_an, " — выбран" if _sel else ""))
+            self._acc_sw[_ah.lower()] = _b
+        Tooltip(st_row_acc, "Акцентный цвет интерфейса — как выбор акцента\n"
+                            "в настройках Obsidian. Дефолт — фиолетовый.")
+        st_row_onb = ctk.CTkFrame(sti2, fg_color="transparent")
+        st_row_onb.pack(fill="x", pady=(8, 0))
+        st_b_onb = ctk.CTkButton(st_row_onb, text="Показать подсказку", width=150,
+                                 height=26, font=FONT_SMALL,
+                                 fg_color=T('surface2'), hover_color=T('hover'),
+                                 text_color=T('text'),
+                                 command=self._show_onboarding)
+        st_b_onb.pack(side="left")
+        Tooltip(st_b_onb, "Вернуть callout «Быстрый старт» на вкладку «Перенос»,\n"
+                          "если свернул его кнопкой «Понятно».")
         st_row_font = ctk.CTkFrame(sti2, fg_color="transparent")
         st_row_font.pack(fill="x", pady=(8, 0))
         ctk.CTkLabel(st_row_font, text="Шрифт журнала:", font=FONT_SMALL).pack(side="left")
@@ -2749,7 +3161,7 @@ class App(ctk.CTk):
         self.prog_labels = {}
         for s in STAGES:
             lbl = ctk.CTkLabel(row, text=" " + SHORT.get(s, STAGE_LABELS[s]) + " ",
-                               font=("Segoe UI", 10), corner_radius=10,
+                               font=(_FONT_UI[0], 10), corner_radius=10,
                                fg_color=("gray88", "gray18"),
                                text_color=("gray35", "gray62"))
             lbl.pack(side="left", padx=1)
@@ -3033,6 +3445,24 @@ class App(ctk.CTk):
             except Exception:
                 pass
         self._apply_log_theme()
+        # 08.11 (v6.4): приглушённый цвет пилюль/чипов зависит от темы —
+        # перекраска сегментов, чипов и кружков акцента после смены
+        try:
+            self._paint_tab_segments()
+        except Exception:
+            pass
+        try:
+            _seg_paint(self.theme_seg, T('muted'))
+        except Exception:
+            pass
+        try:
+            self._refresh_progress()
+        except Exception:
+            pass
+        try:
+            self._paint_accent_swatches()
+        except Exception:
+            pass
 
     def _apply_log_theme(self):
         dark = ctk.get_appearance_mode().lower() == 'dark'
@@ -3067,6 +3497,42 @@ class App(ctk.CTk):
                                   text_color="gray60" if dark else "gray40")
         except Exception:
             pass
+        # 08.11 (v6.4): лента чипов на «Переносе» — состояния:
+        # пройден (зелёный) / идёт (акцент) / отключён (блёклый) / ждёт.
+        try:
+            on = {s: bool(v.get()) for s, v in self.stage_vars.items()}
+        except Exception:
+            on = {}
+        cur = getattr(self, '_cur_stage', None)
+        if not getattr(self, 'running', False):
+            cur = None          # между прогонами «идущего» нет
+        n_done = n_on = 0
+        for s, ch in getattr(self, 'stage_chips', {}).items():
+            try:
+                if s in done:
+                    ch.configure(fg_color=T('done_bg'), text_color=T('done_fg'))
+                    n_done += 1
+                elif s == cur:
+                    ch.configure(fg_color=ACCENT, text_color="#ffffff")
+                elif not on.get(s, True):
+                    ch.configure(fg_color="transparent", text_color=T('faint'))
+                else:
+                    ch.configure(fg_color=T('surface2'), text_color=T('muted'))
+                if on.get(s, True):
+                    n_on += 1
+            except Exception:
+                pass
+        cnt = getattr(self, 'lbl_chips_cnt', None)
+        if cnt is not None:
+            try:
+                off = len(self.stage_chips) - n_on
+                txt = 'пройдено %d, включено %d из %d' % (n_done, n_on,
+                                                          len(self.stage_chips))
+                if off:
+                    txt += ', отключено %d' % off
+                cnt.configure(text=txt)
+            except Exception:
+                pass
 
     # ---------- журнал ----------
 
@@ -3184,17 +3650,25 @@ class App(ctk.CTk):
             return
         try:
             text = str(text).strip() or '...'
-            bg = {'ok': OKGREEN, 'err': DANGER, 'info': "#2b2f36"}.get(kind, "#2b2f36")
+            # 08.11 (v6.4, Obsidian): нейтральный тост — поверхность с
+            # темой; в светлой теме тёмный текст на светлой панели
+            dark = ctk.get_appearance_mode().lower() == 'dark'
+            bg = {'ok': OKGREEN, 'err': DANGER,
+                  'info': ('#262626' if dark else '#ffffff')}.get(kind,
+                                 '#262626' if dark else '#ffffff')
+            fg = '#ffffff' if (kind in ('ok', 'err') or dark) else '#1f1f1f'
             dur = 6.0 if kind == 'err' else 3.5   # ошибки висят дольше
             win = tk.Toplevel(self)
             win.withdraw()
             win.overrideredirect(True)
             win.attributes('-topmost', True)
-            fr = tk.Frame(win, bg=bg, padx=12, pady=9)
+            fr = tk.Frame(win, bg=bg, padx=12, pady=9,
+                          highlightthickness=1,
+                          highlightbackground=('#3d3d3d' if dark else '#d5d3db'))
             fr.pack()
-            lbl = tk.Label(fr, text=text, bg=bg, fg="#ffffff",
+            lbl = tk.Label(fr, text=text, bg=bg, fg=fg,
                            wraplength=280, justify="left",
-                           font=("Segoe UI", 10))
+                           font=(_FONT_UI[0], 10))
             lbl.pack()
             win.update_idletasks()
             w = min(max(win.winfo_reqwidth(), 210), 330)
@@ -3303,6 +3777,7 @@ class App(ctk.CTk):
             pass
 
     def _poll_log(self):
+        pending = False
         while not self.q.empty():
             item = self.q.get()
             # 19.09 (вечер): очередь (msg, tag, scope) —
@@ -3398,6 +3873,9 @@ class App(ctk.CTk):
                     elif msg.startswith('@@STAGE '):
                         # 21.10: имя текущего этапа — для статуса пульса
                         self._cur_stage = msg.split(' ', 1)[1].strip()
+                        # 08.11 (v6.4): чип этапа подсвечивается акцентом
+                        # сразу на старте этапа (не ждёт конца)
+                        self._refresh_progress()
                         if getattr(self, '_pb_total', 0):
                             self._pb_done += 1
                             frac = min(self._pb_done, self._pb_total) / self._pb_total
@@ -3418,7 +3896,11 @@ class App(ctk.CTk):
                     pass
                 continue
             self.log.insert('end', msg + '\n', tag or ())
-            # 22.10 (B): автоскролл — только когда пользователь у низа
+            pending = True
+        # 22.10 (B): автоскролл — только когда пользователь у низа.
+        # 08.11 (v6.4): один see('end') на весь цикл опроса, а не на строку —
+        # при потоке строк из этапа меньше работы на перерисовку
+        if pending:
             try:
                 if self._log_follow:
                     self.log.see('end')
@@ -4368,6 +4850,88 @@ class App(ctk.CTk):
                           '(зеркало обновится при сохранении)'
                           % (STAGE_LABELS[s], s, s), 'warn')
         self._refresh_progress()
+        # 08.11 (v6.4): callout «Быстрый старт» — по конфигу выбранного
+        # файла; скрытая в этой сессии кнопкой «Понятно» не возвращается
+        self._sync_onboarding()
+        # 08.11 (v6.4): акцент и кружки-пресеты — по gui.accent конфига
+        try:
+            _acc = str(g.get('accent', '')).strip().lower()
+            if _acc and _acc != ACCENT:
+                self._apply_accent(_acc, save=False)
+            self._paint_accent_swatches()
+        except Exception:
+            pass
+
+    # ---------- 08.11 (v6.4): callout «Быстрый старт» ----------
+
+    def _onboarding_visible(self):
+        """Callout виден, пока gui.onboarding_done не выставлен и не
+        свёрнут кнопкой «Понятно» в этой сессии."""
+        if getattr(self, '_onb_dismissed', False):
+            return False
+        return not bool(self.cfg.get('gui', {}).get('onboarding_done', False))
+
+    def _sync_onboarding(self):
+        """Показать/скрыть callout по текущему конфигу. Позиция —
+        before=_ribbon_frame: pack Later сдвинул бы его в конец вкладки."""
+        cof = getattr(self, '_callout', None)
+        if cof is None:
+            return
+        try:
+            if self._onboarding_visible():
+                if not cof.winfo_ismapped():
+                    cof.pack(fill="x", padx=10, pady=(8, 2),
+                             before=getattr(self, '_ribbon_frame', None))
+            else:
+                cof.pack_forget()
+        except Exception:
+            pass
+
+    def _dismiss_onboarding(self):
+        """Кнопка «Понятно»: скрыть и запомнить (gui.onboarding_done)."""
+        self._onb_dismissed = True
+        try:
+            self._callout.pack_forget()
+        except Exception:
+            pass
+        self.cfg.setdefault('gui', {})['onboarding_done'] = True
+        try:
+            self._save_cfg()
+        except Exception as e:
+            self._log('отметка «Быстрый старт» не сохранена: %s' % e, 'err')
+
+    def _show_onboarding(self):
+        """08.11 (v6.4): кнопка «Показать подсказку» на «Настройках» —
+        вернуть callout, если свернут."""
+        self._onb_dismissed = False
+        self.cfg.setdefault('gui', {}).pop('onboarding_done', None)
+        try:
+            self._save_cfg()
+        except Exception as e:
+            self._log('возврат «Быстрого старта» не сохранён: %s' % e, 'err')
+        self._sync_onboarding()
+        try:
+            self.tabview.set('Перенос')
+            self._on_tab()
+        except Exception:
+            pass
+
+    def _open_doc(self, name):
+        """08.11 (v6.4): открыть документ из папки программы (инструкция,
+        история изменений) в системном редакторе."""
+        p = os.path.join(HERE, name)
+        if not os.path.exists(p):
+            self._toast('Файл не найден: %s' % name, 'err')
+            return
+        try:
+            if hasattr(os, 'startfile'):        # Windows
+                os.startfile(p)
+            else:                               # прочие (запасной путь)
+                subprocess.Popen(['xdg-open', p])
+            self.status.configure(text='открыт документ: ' + name)
+        except Exception as e:
+            self._log('не открыть документ %s: %s' % (name, e), 'err')
+            self._toast('Документ не открылся', 'err')
 
     def _cfg_path(self):
         # 30.10: выбранный конфиг (селектор на вкладке Перенос)
@@ -6136,20 +6700,20 @@ class App(ctk.CTk):
         tstate = {'tree': tree, 'win': win, 'lbl': lbl, 'scan': None}
         self._win_reg('trigclean', win, tstate)
 
-        b_scan = ctk.CTkButton(btns, text='1. СКАН', height=36, font=("Segoe UI", 12, "bold"),
+        b_scan = ctk.CTkButton(btns, text='1. СКАН', height=36, font=(_FONT_UI[0], 12, "bold"),
                                command=lambda: self._trigclean_scan(e_dir, win, lbl,
                                    v_dirs, v_txt, v_dis, v_clo, v_notes, v_glob, v_func, v_casc, v_codej, v_com, e_excl))
         b_scan.pack(side='left', padx=(6, 10), pady=2)
         Tooltip(b_scan, 'ШАГ 1. Искать мусор (~1-3 мин на большую карту).\nРезультат появится в списке.')
         b_del = ctk.CTkButton(btns, text='2. УДАЛИТЬ ВЫДЕЛЕННОЕ', height=36,
-                              font=("Segoe UI", 12, "bold"),
+                              font=(_FONT_UI[0], 12, "bold"),
                               fg_color=OKGREEN, hover_color=OKGREEN_H,
                               command=lambda: self._trigclean_delete(e_dir, lbl))
         b_del.pack(side='left', padx=3, pady=2)
         Tooltip(b_del, 'ШАГ 2. Удалить отмеченные строки.\nПодтверждение + бэкап (включая catalog.lml и variable.lml).')
         # 19.09 (вечер): ДЕМО — что будет удалено, без записи
         b_demo = ctk.CTkButton(btns, text='ДЕМО (без записи)', height=36,
-                               font=("Segoe UI", 11),
+                               font=(_FONT_UI[0], 11),
                                fg_color=WARN, hover_color=WARN_H,
                                command=lambda: self._trigclean_delete(e_dir, lbl, dry=True))
         b_demo.pack(side='left', padx=3, pady=2)
@@ -6682,25 +7246,25 @@ class App(ctk.CTk):
         # оставался от прошлого скана другой карты и молча не работал
         self._cleanup_all_iids = None
 
-        b_scan = ctk.CTkButton(btns, text='1. СКАН', height=36, font=("Segoe UI", 12, "bold"),
+        b_scan = ctk.CTkButton(btns, text='1. СКАН', height=36, font=(_FONT_UI[0], 12, "bold"),
                                command=lambda: self._cleanup_scan(e_dir, v_unused, v_bad, v_suf, v_casc, e_suf, v_prot))
         b_scan.pack(side='left', padx=(6, 10), pady=2)
         Tooltip(b_scan, 'ШАГ 1. Искать мусор в карте.\nРезультат появится в списке ниже.')
         b_del = ctk.CTkButton(btns, text='2. УДАЛИТЬ ВЫДЕЛЕННОЕ', height=36,
-                              font=("Segoe UI", 12, "bold"),
+                              font=(_FONT_UI[0], 12, "bold"),
                               fg_color=OKGREEN, hover_color=OKGREEN_H,
                               command=lambda: self._cleanup_delete(e_dir))
         b_del.pack(side='left', padx=3, pady=2)
         Tooltip(b_del, 'ШАГ 2. Удалить отмеченные в списке строки.\nСпросит подтверждение, сделает бэкап.')
         # 19.09 (вечер): ДЕМО — что будет удалено, без записи
         b_demo = ctk.CTkButton(btns, text='ДЕМО (без записи)', height=36,
-                               font=("Segoe UI", 11),
+                               font=(_FONT_UI[0], 11),
                                fg_color=WARN, hover_color=WARN_H,
                                command=lambda: self._cleanup_delete(e_dir, dry=True))
         b_demo.pack(side='left', padx=3, pady=2)
         Tooltip(b_demo, 'ПОКАЗАТЬ какие объекты будут удалены —\nБЕЗ записи в таблицы и без бэкапа.\nПишет лог (logs/cleanup-дата-demo.md) и открывает его.')
         b_rep = ctk.CTkButton(btns, text='ПОЧИНИТЬ ТАБЛИЦЫ', height=36,
-                              font=("Segoe UI", 12, "bold"),
+                              font=(_FONT_UI[0], 12, "bold"),
                               fg_color=WARN, hover_color=WARN_H,
                               command=lambda: self._repair_tables(e_dir))
         b_rep.pack(side='left', padx=(10, 3), pady=2)
@@ -7040,12 +7604,12 @@ class App(ctk.CTk):
         btns = ctk.CTkFrame(win, fg_color="transparent")
         btns.pack(fill='x', padx=8, pady=6)
         b_scan = ctk.CTkButton(btns, text='1. СКАН (пробный прогон)', height=36,
-                                font=("Segoe UI", 12, "bold"),
+                                font=(_FONT_UI[0], 12, "bold"),
                                 command=lambda: self._deob_scan(e_file, lbl))
         b_scan.pack(side='left', padx=(6, 10), pady=2)
         Tooltip(b_scan, 'Прогон deob.py во временную папку — вход НЕ трогается.\nПоказывает: число функций/глобалов, переименований, VERIFY-статус.')
         b_run = ctk.CTkButton(btns, text='2. ПРИМЕНИТЬ', height=36,
-                              font=("Segoe UI", 12, "bold"),
+                              font=(_FONT_UI[0], 12, "bold"),
                               fg_color=OKGREEN, hover_color=OKGREEN_H,
                               command=lambda: self._deob_apply(e_file, lbl))
         b_run.pack(side='left', padx=3, pady=2)
@@ -7823,12 +8387,12 @@ class App(ctk.CTk):
 
         btns = ctk.CTkFrame(win, fg_color="transparent")
         btns.pack(fill='x', padx=8, pady=6)
-        b_scan = ctk.CTkButton(btns, text='1. СКАН', height=36, font=("Segoe UI", 12, "bold"),
+        b_scan = ctk.CTkButton(btns, text='1. СКАН', height=36, font=(_FONT_UI[0], 12, "bold"),
                                command=lambda: self._rawconv_scan(e_dir, lbl, rc, v_mode, v_dir, v_to))
         b_scan.pack(side='left', padx=(6, 10), pady=2)
         Tooltip(b_scan, 'Найти скрипт(ы) и посчитать литералы выбранного режима. Без записи.')
         b_run = ctk.CTkButton(btns, text='2. КОНВЕРТИРОВАТЬ', height=36,
-                              font=("Segoe UI", 12, "bold"),
+                              font=(_FONT_UI[0], 12, "bold"),
                               fg_color=OKGREEN, hover_color=OKGREEN_H,
                               command=lambda: self._rawconv_apply(e_dir, lbl, rc, v_mode, v_dir, v_to))
         b_run.pack(side='left', padx=3, pady=2)
