@@ -38,9 +38,12 @@ SCHEMA = [
     ('b_triggers',  'Перенос-2', None, '_triggers_window'),  # Триггеры...
     ('b_tspawn',    'Перенос-2', None, '_run'),         # TestSpawn .j
     ('b_testmap',   'Перенос-2', None, '_testmap_window'),    # Тест-карта...
-    # Геометрия — 2 кнопки на вкладке Геометрия
+    # Геометрия — кнопки прогона (gbtns) и справочник/пример словаря
+    # тайлсетов в ряду tmrow (карточка «3. Подстановка тайлсетов»)
     ('b_geom_dry',  'Геометрия', None, None),           # Dry-run геометрии
     ('b_geom',      'Геометрия', None, None),           # Вставить (запись!)
+    ('b_tilemap_ex','Геометрия', None, None),           # Пример словаря
+    ('b_tileref',   'Геометрия', None, '_tileref_window'),  # Словарь тайлсетов...
     # Проверка и чистка (0-16) — на вкладке Обслуживание
     ('b_verify',     'Проверка и чистка', 0,  '_verify_only'),
     ('b_mapdiag',    'Проверка и чистка', 1,  '_cmd_map_diag'),
@@ -132,7 +135,7 @@ def main():
                 group = 'Перенос-1'
             elif parent in ('btns2', 'row2', 'row3'):
                 group = 'Перенос-2'
-            elif parent == 'gbtns':
+            elif parent == 'gbtns' or parent == 'tmrow':
                 group = 'Геометрия'
             elif parent == 'st_row_prog':
                 group = 'Настройки'

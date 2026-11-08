@@ -141,11 +141,12 @@ row2/row3=Перенос-2 (историческая схема).
 | Журнал        | Лог операций                                |
 | Настройки     | Программа: версия (APP_VERSION), валидатор целостности, вид (тема, шрифт журнала), уведомления (toast/звуки/авто-лог), лимит этапа (07.11) |
 
-## Подокна (12 методов `_xxx_window`)
+## Подокна (13 методов `_xxx_window`)
 
 `_cleanup_window`, `_deob_window`, `_diag_window`, `_gdedup_window`,
 `_import_trig_window`, `_preset_save_window`, `_rawconv_window`,
-`_split_mono_window`, `_testmap_window`, `_trigclean_window`,
+`_split_mono_window`, `_testmap_window`, `_tileref_window` (09.11 v6.4.3:
+словарь тайлсетов/плиток, tileset_ref.py), `_trigclean_window`,
 `_triggers_window`, `_umodels_window`.
 
 ## История конфликтов (закрытых)

@@ -32,11 +32,12 @@ import stage_cleanup as sc
 import stage_repair as sr
 
 import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work, изоляция конфигов
+import tileset_ref  # 09.11 (v6.4.3): словарь тайлсетов/плиток WC3 (данные игры)
 
 # 07.11: версия приложения — в заголовке окна, шапке и на вкладке
 # «Настройки». Правило: любое изменение transfer_gui_ctk.py повышает
 # версию (фича — второй разряд, фикс/правка — третий) в том же коммите.
-APP_VERSION = '6.4.2'
+APP_VERSION = '6.4.3'
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(HERE, 'transfer_config.json')
@@ -1787,18 +1788,31 @@ class App(ctk.CTk):
         tmrow.pack(fill="x", padx=(0, 0), pady=(0, 2))
         ctk.CTkLabel(tmrow, text="Словарь (донор=приёмник, запятая):",
                      font=FONT_SMALL).pack(side="left")
-        self.e_w3e_tilemap = ctk.CTkEntry(tmrow, width=460, height=28, font=FONT_MONO)
-        self.e_w3e_tilemap.pack(side="left", fill="x", expand=True, padx=6)
+        # 09.11 (v6.4.3): кнопки пакуются от ПРАВОГО края первыми — при
+        # узком окне сжимается поле, а не кнопки (правило масштабирования).
+        self.b_tileref = ctk.CTkButton(tmrow, text="Словарь...", width=104,
+                                       height=28, command=self._tileref_window)
+        self.b_tileref.pack(side="right", padx=(0, 0))
+        Tooltip(self.b_tileref, "Справочник: буквы всех тайлсетов WC3 и ID их ground-плиток\n"
+                                "(например, Lgrs — трава Лордерона лета; Ygsb — трава Города).\n"
+                                "Клик по плитке — скопировать ID в буфер.\n"
+                                "«Копировать всё» — весь словарь текстом.")
         self.b_tilemap_ex = ctk.CTkButton(tmrow, text="Пример", width=80, height=28)
-        self.b_tilemap_ex.pack(side="left")
+        self.b_tilemap_ex.pack(side="right", padx=(8, 0))
         def _tm_example():
             self.e_w3e_tilemap.delete(0, 'end')
             self.e_w3e_tilemap.insert(0,
-                'Cgrs=Ygsb, Cdrt=Ydrt, Cdrd=Ydrt, Clvg=Alvd, Zvin=Avin, '
-                'Cvin=Avin, Vrck=Arck, Zbks=Xwmb')
+                'Agrs=Lgrs, Adrt=Ldrt, Adrd=Ldro, Adrg=Ldrg, '
+                'Arck=Lrok, Agrd=Lgrd, _default=Lgrs')
         self.b_tilemap_ex.configure(command=_tm_example)
-        Tooltip(self.b_tilemap_ex, "Вставить пример словаря аналогов (Cityscape →\n"
-                                   "Lordaeron Summer). Редактируемый по вашей паре.")
+        Tooltip(self.b_tilemap_ex, "Вставить пример словаря аналогов: Ашенвейл →\n"
+                                   "Лордерон лето (трава/земля/камень 1:1) + ключ\n"
+                                   "_default для неименованных. Редактируемый —\n"
+                                   "плитки обоих тайлсетов в «Словаре...» рядом.")
+        # 09.11 (v6.4.3): справочник внутренних имён тайлсетов и плиток —
+        # откуда берутся имена вроде Lgrs/Ygsb (буква тайлсета + тип).
+        self.e_w3e_tilemap = ctk.CTkEntry(tmrow, width=460, height=28, font=FONT_MONO)
+        self.e_w3e_tilemap.pack(side="left", fill="x", expand=True, padx=6)
         Tooltip(self.e_w3e_tilemap,
                 "Словарь подстановки тайлсетов при режиме «keep»: донорская\n"
                 "текстура получает аналог приёмника. Формат:\n"
@@ -5871,6 +5885,160 @@ class App(ctk.CTk):
     # Скан в фоне (in-process), список с галочками, подтверждение,
     # перенос в бэкап через tool_unused_models.backup_selected;
     # после переноса — повторный скан (список должен опустеть).
+    def _tileref_window(self):
+        """09.11 (v6.4.3): справочник тайлсетов и ground-плиток WC3 —
+        откуда берутся имена вида Lgrs/Ygsb (буква тайлсета + тип).
+        Данные — tileset_ref.py (сверены с данными игры: War3Net
+        Tileset/TerrainType/CliffType). Клик по плитке — копия ID в буфер.
+        Поиск фильтрует тайлсеты и плитки на живую."""
+        w0 = self._win_existing('tileref')
+        if w0 is not None:
+            return w0
+        win = ctk.CTkToplevel(self)
+        win.title('Словарь тайлсетов и ground-плиток (WC3)')
+        self._win_reg('tileref', win)
+
+        def _front():
+            try:
+                win.lift()
+                win.focus_force()
+            except Exception:
+                pass
+        win.after(200, _front)
+
+        ctk.CTkLabel(win, justify="left", anchor="w", font=FONT_SMALL,
+                     text="Имя ground-плитки = БУКВА тайлсета + 3-символьный тип поверхности: "
+                          "Lgrs — трава (Grass) Лордерона лета.\n"
+                          "Эти имена живут в заголовке war3map.w3e (до 16 текстур на карту) и в поле "
+                          "«Словарь (донор=приёмник)» ниже: ДОНОР=ПРИЁМНИК.\n"
+                          "Клик по плитке — скопировать её ID. Данные сверены с данными игры "
+                          "(Terrain.slk/CliffTypes.slk).").pack(
+            anchor="w", padx=12, pady=(10, 4))
+
+        # поиск: фильтр по букве/названию тайлсета и ID/именам плиток
+        srow = ctk.CTkFrame(win, fg_color="transparent")
+        srow.pack(fill="x", padx=12, pady=(2, 4))
+        ctk.CTkLabel(srow, text="Поиск:", font=FONT_SMALL).pack(side="left")
+        e_find = ctk.CTkEntry(srow, width=240, height=28, font=FONT_MONO)
+        e_find.pack(side="left", padx=6)
+        lbl_status = ctk.CTkLabel(srow, text="", font=FONT_SMALL,
+                                  text_color=T('muted'), anchor="w")
+        lbl_status.pack(side="left", fill="x", expand=True, padx=(8, 0))
+
+        scroll = ctk.CTkScrollableFrame(win, fg_color="transparent")
+        scroll.pack(fill="both", expand=True, padx=8, pady=(0, 4))
+
+        blocks = []   # (letter, en, ru, поиск-строка, фрейм)
+
+        def _copy_clip(text, note):
+            try:
+                win.clipboard_clear()
+                win.clipboard_append(text)
+            except Exception:
+                pass
+            lbl_status.configure(text='%s (в буфере)' % note)
+            win.after(4000, lambda: lbl_status.cget('text') == '%s (в буфере)' % note
+                      and lbl_status.configure(text=''))
+
+        for letter, en, ru, tiles, cliffs in tileset_ref.TILESETS:
+            blk = ctk.CTkFrame(scroll, fg_color=T('surface'), corner_radius=10,
+                               border_width=1, border_color=T('border'))
+            blk.pack(fill="x", pady=4)
+            bh = ctk.CTkFrame(blk, fg_color="transparent")
+            bh.pack(fill="x", padx=10, pady=(8, 0))
+            badge = ctk.CTkLabel(bh, text=letter, width=30, height=30,
+                                 corner_radius=8, fg_color=ACCENT,
+                                 font=(_FONT_UI[0], 14, 'bold'),
+                                 text_color='#ffffff')
+            badge.pack(side="left")
+            self._reg_accent(badge, 'fg_color')
+            bf = ctk.CTkFrame(bh, fg_color="transparent")
+            bf.pack(side="left", fill="x", expand=True, padx=(10, 0))
+            ctk.CTkLabel(bf, text='%s = %s' % (letter, en),
+                         font=(_FONT_UI[0], 12, 'bold'),
+                         anchor="w").pack(anchor="w")
+            ctk.CTkLabel(bf, text=ru, font=FONT_MICRO, text_color=T('muted'),
+                         anchor="w").pack(anchor="w")
+            # плитки — чипы в _FlowRow: переносятся на новые строки при
+            # узком окне; клик — копия ID в буфер
+            fr = _FlowRow(blk, padx=4)
+            fr.pack(fill="x", padx=10, pady=(6, 0))
+            for tid, ten, tru in tiles:
+                chip = ctk.CTkLabel(fr, text='%s %s' % (tid, tru),
+                                    font=FONT_MONO, corner_radius=6,
+                                    fg_color=T('surface2'),
+                                    text_color=T('text'), padx=8, pady=3)
+                chip.pack_forget()
+                fr.add(chip)
+                chip.bind('<Button-1>', lambda _e, t=tid: _copy_clip(
+                    t, 'Скопировано: %s' % t))
+                Tooltip(chip, "%s = %s (%s)\nКлик — скопировать ID в буфер."
+                             % (tid, ten, tru))
+            ctf = ctk.CTkLabel(blk, text='Обрывы: ' + ' · '.join(
+                '%s %s' % (cid, cru) for cid, _cen, cru in cliffs),
+                font=FONT_MICRO, text_color=T('muted'),
+                anchor="w", justify="left")
+            ctf.pack(fill="x", padx=10, pady=(4, 8))
+            blocks.append((letter, en, ru,
+                           ' '.join([letter, en, ru] +
+                                    [t[0] for t in tiles] +
+                                    [t[1] for t in tiles] +
+                                    [t[2] for t in tiles]).lower(), blk))
+
+        # Reforged/кампании — компактно, без карточек-чипов
+        rfblk = ctk.CTkFrame(scroll, fg_color=T('surface'), corner_radius=10,
+                             border_width=1, border_color=T('border'))
+        rfblk.pack(fill="x", pady=4)
+        ctk.CTkLabel(rfblk, text='Reforged / кампании (patch 3.0, w3e v12)',
+                     font=(_FONT_UI[0], 12, 'bold'),
+                     anchor="w").pack(anchor="w", padx=10, pady=(8, 0))
+        for letter, en, ru, ids in tileset_ref.REFORGED_TILESETS:
+            ln = ctk.CTkLabel(rfblk, text='%s = %s (%s): %s' % (letter, en, ru, ids),
+                              font=FONT_MONO, anchor="w", justify="left",
+                              text_color=T('muted'))
+            ln.pack(fill="x", padx=10, pady=1)
+        ctk.CTkLabel(rfblk, text='Классические карты (w3e v11) эти буквы обычно не используют.',
+                     font=FONT_MICRO, text_color=T('muted'),
+                     anchor="w").pack(fill="x", padx=10, pady=(2, 8))
+        blocks.append(('', 'Reforged кампании', '',
+                      'reforged кампании patch 3.0 ' + ' '.join(
+                          r[0] + r[1] + r[2] for r in tileset_ref.REFORGED_TILESETS).lower(),
+                      rfblk))
+
+        def _filter(q):
+            q = (q or '').strip().lower()
+            for _letter, _en, _ru, hay, blk in blocks:
+                try:
+                    if not q or q in hay:
+                        blk.pack(fill="x", pady=4)
+                    else:
+                        blk.pack_forget()
+                except Exception:
+                    pass
+        e_find.bind('<KeyRelease>', lambda _e: _filter(e_find.get()))
+        # 09.11: фильтр доступен тестам/скриптам (синтез клавиатурных
+        # событий в Xvfb ненадёжен): win._tileref_filter('marble')
+        win._tileref_filter = _filter
+        Tooltip(e_find, "Фильтр: буква тайлсета (L), название (Лордерон)\n"
+                        "или ID/имя плитки (grs, трава, marble).")
+
+        bbar = ctk.CTkFrame(win, fg_color="transparent")
+        bbar.pack(fill="x", padx=12, pady=(0, 10))
+        ctk.CTkButton(bbar, text="Копировать всё", width=140, height=30,
+                      font=FONT_SMALL,
+                      command=lambda: _copy_clip(tileset_ref.tilesets_text(),
+                                                 'Весь словарь скопирован')).pack(side="left")
+        Tooltip(bbar.winfo_children()[0],
+                "Весь словарь текстом (все тайлсеты и плитки) — в буфер обмена.")
+        ctk.CTkButton(bbar, text="Закрыть", width=90, height=30,
+                      font=FONT_SMALL, fg_color="transparent",
+                      border_width=1, border_color=T('border2'),
+                      text_color=T('muted'), hover_color=T('hover'),
+                      command=win.destroy).pack(side="right")
+        win.geometry('860x640')
+        win.minsize(620, 440)
+        return win
+
     def _integrity_window(self):
         # 06.11: валидатор целостности приложения (tool_integrity.py)
         self._diag_window(
