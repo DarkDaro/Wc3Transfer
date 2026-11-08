@@ -39,6 +39,10 @@
 #       Папка-карта (внутри есть trigger/): trigger/**/*.j + корневые
 #       *.j карты. Папка map/ (монолит) НЕ заходит — монолит чистится
 #       режимом 2. Папка trigger/ или произвольная папка: рекурсивно.
+#       09.11 (v6.4.5): в режиме папки чистятся ТОЛЬКО ВКЛЮЧЁННЫЕ
+#       триггеры — отключённые (Disab в catalog.lml) пропускаются:
+#       их код редактор не компилирует, чистить мусор в них
+#       бессмысленно (нужен файл напрямую — режим 2).
 #   python tool_char_clean.py <файл>    режим 2: один файл (монолит
 #       war3map.j или любой другой .j).
 #   Опции: --apply (запись с бэкапом; по умолчанию только отчёт),
@@ -293,6 +297,29 @@ def base_dir(target):
     return os.path.dirname(p) or p, os.path.basename(p)
 
 
+def disabled_files(target):
+    """09.11 (v6.4.5): абсолютные пути отключённых (Disab в catalog.lml)
+    .j-файлов внутри цели-папки — в режиме папки читаются ТОЛЬКО
+    ВКЛЮЧЁННЫЕ триггеры (выключенные редактор не компилирует, чистить
+    их мусор бессмысленно). Каталог ищется в цели (карта) или на
+    уровень выше (папка trigger/). Нет каталога → пусто.
+    Возвращает (множество путей, корень карты или None)."""
+    base = os.path.abspath(target)
+    cands = [base]
+    if os.path.basename(base).lower() != 'map':
+        cands.append(os.path.dirname(base))
+    for m in cands:
+        if os.path.isfile(os.path.join(m, 'trigger', 'catalog.lml')):
+            try:
+                import stage_triggers as st
+                rel = set(st.disabled_j_paths(m) or ())
+            except Exception:
+                return set(), m
+            return {os.path.normpath(os.path.join(
+                m, r.replace('/', os.sep))) for r in rel}, m
+    return set(), None
+
+
 def clean_file(path, spaces=False):
     """(новый_текст, события) или (None, None, причина_пропуска)."""
     with open(path, 'rb') as f:
@@ -350,7 +377,22 @@ def run(target, exts=('.j',), spaces=False, apply_=False, logpath=None,
         return 2
     exts = tuple(exts)
     files, root_ref, mode = collect_files(target, exts)
+    # 09.11 (v6.4.5): режим папки — только ВКЛЮЧЁННЫЕ триггеры
+    # (Disab в catalog.lml пропускаются; файл-цель не фильтруется)
+    n_dis = 0
+    if files and os.path.isdir(target):
+        dis, _mroot = disabled_files(target)
+        if dis:
+            keep = [p for p in files
+                    if os.path.normpath(os.path.abspath(p)) not in dis]
+            n_dis = len(files) - len(keep)
+            files = keep
     if not files:
+        if n_dis:
+            say('ОШИБКА: все %d .j-файла отключены (Disab в catalog.lml) — '
+                'чистить нечего; включи триггеры или выбери файл '
+                'напрямую (режим 2).' % n_dis)
+            return 2
         say('ОШИБКА: .j-файлы не найдены в %s (расширения: %s)'
             % (target, ', '.join(exts)))
         return 2
@@ -365,6 +407,9 @@ def run(target, exts=('.j',), spaces=False, apply_=False, logpath=None,
     say('=== ЧИСТКА СИМВОЛОВ — %s ===' % time.strftime('%Y-%m-%d %H:%M:%S'))
     say('Режим: %s' % mode)
     say('Цель: %s' % os.path.abspath(target))
+    if n_dis:
+        say('Только включённые триггеры: отключено (Disab в catalog.lml) — '
+            '%d файлов .j пропущено, их код редактор НЕ компилирует' % n_dis)
     say('Опции: лишние пробелы=%s, запись=%s'
         % ('вкл' if spaces else 'выкл', 'ДА (apply)' if apply_ else 'нет '
            '(только отчёт)'))

@@ -119,16 +119,30 @@ def declared_gg(root):
 
 def scan_broken(root, declared):
     """Дерево trigger/**/*.j: битые gg_* ссылки.
-    Возвращает (список (rel, {имя: кол-во}), всего_по_именам dict)."""
+    09.11 (v6.4.5): отключённые (Disab в catalog.lml) .j пропускаются —
+    их код редактор НЕ компилирует, чинить в них нечего; объявления
+    disabled-файлов в declared ОСТАЮТСЯ (меньше ложных «битых» во
+    включённых). Возвращает (список (rel, {имя: кол-во}),
+    всего_по_именам dict)."""
     hits = []
     total = {}
     trig = os.path.join(root, 'trigger')
+    disabled = set()
+    try:
+        import stage_triggers as st
+        disabled = set(st.disabled_j_paths(root) or ())
+    except Exception:
+        disabled = set()
+    n_dis = 0
     for rp, _d, fs in os.walk(trig):
         for f in sorted(fs):
             if not f.lower().endswith('.j'):
                 continue
             p = os.path.join(rp, f)
             rel = os.path.relpath(p, root).replace(os.sep, '/')
+            if rel in disabled:
+                n_dis += 1
+                continue
             text = open(p, 'rb').read().decode('utf-8', errors='surrogateescape')
             per = {}
             for m in GG_TOKEN.finditer(text):
@@ -139,6 +153,9 @@ def scan_broken(root, declared):
                 total[name] = total.get(name, 0) + 1
             if per:
                 hits.append((rel, per))
+    if n_dis:
+        print('отключено (Disab в catalog.lml): %d файлов .j пропущено — '
+              'их код редактор НЕ компилирует' % n_dis)
     return hits, total
 
 

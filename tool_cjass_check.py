@@ -311,7 +311,12 @@ def collect(root):
     """[(rel, путь)] всех .j: map/war3map.j + trigger/**/*.j (или *.j в корне).
     07.11 вечер: отключённые (Disab в catalog.lml) .j пропускаются — их
     код редактор на сейве НЕ компилирует (ложные находки диалекта).
-    Возвращает (список, сколько отключённых пропущено)."""
+    Возвращает (список, сколько отключённых пропущено).
+    09.11 (v6.4.5): root может быть ОДНИМ файлом .j (селектор «файл» в
+    GUI, например war3map.j) — возвращается только он, без фильтра Disab
+    (явная цель)."""
+    if os.path.isfile(root):
+        return [(os.path.basename(root), root)], 0
     files = []
     mj = os.path.join(root, 'map', 'war3map.j')
     if os.path.exists(mj):
@@ -577,8 +582,8 @@ def main():
         print(__doc__)
         return 1
     root = args[0]
-    if not os.path.isdir(root):
-        print('нет каталога: %s' % root)
+    if not os.path.isdir(root) and not os.path.isfile(root):
+        print('нет каталога/файла: %s' % root)
         return 1
     return run_root(root)
 

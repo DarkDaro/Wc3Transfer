@@ -85,14 +85,22 @@ def _exec(args):
 
 
 def run(root, out_path=None):
-    """Прогон pjass по <root>/map/war3map.j. Возвращает (текст, код)."""
-    if not os.path.isdir(root):
-        return ('Карта не найдена: %s' % root, 2)
-    mono = os.path.join(root, 'map', 'war3map.j')
-    if not os.path.exists(mono):
-        return ('Монолит не найден: %s\n'
-                'lni-карта должна иметь map/war3map.j (сначала сохрани '
-                'карту в редакторе).' % mono, 2)
+    """Прогон pjass по <root>/map/war3map.j или по ФАЙЛУ root
+    (09.11, v6.4.5: селектор «файл» в GUI — war3map.j напрямую,
+    например выгруженный из .w3m). Возвращает (текст, код)."""
+    if os.path.isfile(root):
+        mono = os.path.abspath(root)
+        # отчёт и шапка — рядом с файлом
+        root = os.path.dirname(mono) or '.'
+    elif os.path.isdir(root):
+        mono = os.path.join(root, 'map', 'war3map.j')
+        if not os.path.exists(mono):
+            return ('Монолит не найден: %s\n'
+                    'lni-карта должна иметь map/war3map.j (сначала сохрани '
+                    'карту в редакторе), либо укажи ФАЙЛ .j напрямую '
+                    '(кнопка «файл»).' % mono, 2)
+    else:
+        return ('Карта/файл не найден: %s' % root, 2)
     if not os.path.exists(PJASS):
         return ('Parser/pjass.exe не найден: %s\n'
                 'Положи Parser/ рядом со скриптом (коммит «загрузил '

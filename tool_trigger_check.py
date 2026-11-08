@@ -50,7 +50,11 @@ IDENT = re.compile(r'^[A-Za-z_]\w*$')
 
 def collect_j(root):
     """[(rel, путь)] всех .j: map/war3map.j + trigger/**/*.j.
-    Если root — сама папка trigger (запустили по ней), обходим её."""
+    Если root — сама папка trigger (запустили по ней), обходим её.
+    09.11 (v6.4.5): если root — ФАЙЛ .j (селектор «файл» в GUI,
+    например war3map.j) — проверяется только он."""
+    if os.path.isfile(root):
+        return [(os.path.basename(root), root)], None
     files = []
     mj = os.path.join(root, 'map', 'war3map.j')
     if os.path.exists(mj):
@@ -71,7 +75,10 @@ def collect_j(root):
 def _load_disabled(root):
     """Множество rel-путей (с '/') отключённых триггеров .j.
     catalog.lml в <root>/trigger/; нет → пусто. Через helper
-    stage_triggers.disabled_j_paths (читает флаг Disab)."""
+    stage_triggers.disabled_j_paths (читает флаг Disab).
+    09.11 (v6.4.5): файл-цель — фильтр не применяется (явная цель)."""
+    if os.path.isfile(root):
+        return set()
     try:
         import stage_triggers as st
         return st.disabled_j_paths(root)
@@ -474,8 +481,8 @@ def main():
         print(__doc__)
         return 1
     root = args[0].rstrip('\\/')
-    if not os.path.isdir(root):
-        print('нет каталога: %s' % root)
+    if not os.path.isdir(root) and not os.path.isfile(root):
+        print('нет каталога/файла: %s' % root)
         return 1
     return run(root, report_path)
 

@@ -323,7 +323,10 @@ def _balance(lines, masks, inline_opens):
 
 
 def collect(root):
-    """[(rel, путь)] всех .j: map/war3map.j + trigger/**/*.j."""
+    """[(rel, путь)] всех .j: map/war3map.j + trigger/**/*.j (или сам
+    файл, если root — файл .j; 09.11 v6.4.5: селектор «файл» в GUI)."""
+    if os.path.isfile(root):
+        return [(os.path.basename(root), root)]
     files = []
     mj = os.path.join(root, 'map', 'war3map.j')
     if os.path.exists(mj):
@@ -393,17 +396,19 @@ def run_root(root, vs='', out_path=None):
         import tool_cjass_check as cjc
     except ImportError:
         cjc = None
-    # 05.11 (ночь 2): отключённые триггеры (Disab в catalog.lml)
-    # и монолит map/war3map.j — из баланс-проверки исключаем.
-    # Монолит пересобирается редактором (баланс корректен),
-    # disabled не компилируется (баланс не влияет на сборку).
-    # Невидимки/гомоглифы ищутся ВСЕГДА — это сигнал кода.
+    # 05.11 (ночь 2): монолит map/war3map.j пересобирается редактором —
+    # только его баланс-проверка пропускается (корректен по построению).
+    # 09.11 (v6.4.5, заявка «читать только включённые»): отключённые
+    # (Disab в catalog.lml) пропускаются ЦЕЛИКОМ — их код редактор
+    # НЕ компилирует, мусор в них не влияет на сборку.
+    # 09.11 (v6.4.5): файл-цель — баланс ЯВНО, фильтр не применяется.
     disabled = set()
-    try:
-        import stage_triggers as st
-        disabled = st.disabled_j_paths(root)
-    except Exception:
-        pass
+    if not os.path.isfile(root):
+        try:
+            import stage_triggers as st
+            disabled = st.disabled_j_paths(root)
+        except Exception:
+            pass
     MONO = 'map/war3map.j'
     files = collect(root)
     if not files:
@@ -412,6 +417,9 @@ def run_root(root, vs='', out_path=None):
     per = []  # (rel, errs, warns, dialect)
     n_skip_mono = n_skip_dis = 0
     for rel, p in files:
+        if rel in disabled:
+            n_skip_dis += 1
+            continue
         raw = io.open(p, 'rb').read()
         bom = raw.startswith(b'\xef\xbb\xbf')
         text = raw.decode('utf-8', 'surrogateescape').replace(
@@ -422,15 +430,16 @@ def run_root(root, vs='', out_path=None):
                 dialect = cjc.is_dialect(cjc.analyze_text(text, rel)['marks'])
             except Exception:
                 dialect = False
-        skip_balance = (rel == MONO) or (rel in disabled)
+        skip_balance = (rel == MONO)
         if rel == MONO:
             n_skip_mono += 1
-        elif rel in disabled:
-            n_skip_dis += 1
         errs, warns = scan_text(text, rel, dialect, skip_balance=skip_balance)
         if bom:
             warns.append((0, 0, 'BOM в начале файла (обычно безвреден)'))
         per.append((rel, errs, warns, dialect))
+    if n_skip_dis:
+        print('отключено (Disab в catalog.lml): %d файлов .j пропущено — '
+              'их код редактор НЕ компилирует' % n_skip_dis)
 
     n_err_f = sum(1 for _, e, _, _ in per if e)
     n_err = sum(len(e) for _, e, _, _ in per)
@@ -441,8 +450,8 @@ def run_root(root, vs='', out_path=None):
 
     head = ['=== Мусор/невидимки в коде: %s ===' % os.path.normpath(root),
             'Файлов .j: %d, с находками: %d; ошибок: %d (в %d файлах), '
-            'предупреждений: %d; баланс-проверка: монолит %d и отключённых'
-            ' %d пропущены (невидимки/гомоглифы ищутся везде)'
+            'предупреждений: %d; пропущены: монолит %d (только баланс),'
+            ' отключённых %d (Disab, целиком)'
             % (len(per), n_any, n_err, n_err_f, n_warn,
                n_skip_mono, n_skip_dis)]
     full = list(head)
@@ -460,7 +469,10 @@ def run_root(root, vs='', out_path=None):
     L = list(head)
     report = out_path
     if not report and (n_err or n_warn):
-        report = os.path.join(root, 'junk_report.txt')
+        # 09.11 (v6.4.5): файл-цель — отчёт рядом с файлом
+        root_dir = (os.path.dirname(os.path.abspath(root))
+                    if os.path.isfile(root) else root)
+        report = os.path.join(root_dir, 'junk_report.txt')
     if report:
         L.append('Полный отчёт: %s' % os.path.normpath(report))
     shown = 0
@@ -661,8 +673,8 @@ def main():
               '(function/if/loop/ГОРИЗОНТ globals), сравнение с бэкапом (--vs).')
         print('В консоль — компактная сводка, полный отчёт — '
               'junk_report.txt рядом с картой.')
-        print('Использование: python tool_trig_scan.py <карта> [--vs ПАПКА] '
-              '[--out отчёт.txt]')
+        print('Использование: python tool_trig_scan.py <карта|файл .j> '
+              '[--vs ПАПКА] [--out отчёт.txt]')
         sys.exit(2)
 
     def opt(name):
@@ -672,8 +684,8 @@ def main():
                 return argv[i + 1]
         return ''
     map_dir = args[0]
-    if not os.path.isdir(map_dir):
-        print('ОШИБКА: папка карты не найдена: %s' % map_dir)
+    if not os.path.isdir(map_dir) and not os.path.isfile(map_dir):
+        print('ОШИБКА: не найдено (карта или файл .j): %s' % map_dir)
         sys.exit(2)
     text, problems = run_root(map_dir, vs=opt('--vs'), out_path=opt('--out'))
     try:

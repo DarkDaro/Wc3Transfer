@@ -37,7 +37,7 @@ import tileset_ref  # 09.11 (v6.4.3): словарь тайлсетов/плит
 # 07.11: версия приложения — в заголовке окна, шапке и на вкладке
 # «Настройки». Правило: любое изменение transfer_gui_ctk.py повышает
 # версию (фича — второй разряд, фикс/правка — третий) в том же коммите.
-APP_VERSION = '6.4.4'
+APP_VERSION = '6.4.5'
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(HERE, 'transfer_config.json')
@@ -2827,14 +2827,15 @@ class App(ctk.CTk):
         self.b_codechk = ab_svc('Проверка и чистка', "Код (JASS): проверить...",
            lambda: self._diag_window(
                'codechk', 'Проверка JASS-кода карты',
-               [('Карта (lni):', lambda: self.e_tgt.get().strip(), 'dir',
-                 'Приёмник: проверяются map/war3map.j и trigger/**/*.j,\nфайлы не изменяются.'),
+               [('Карта / файл .j:', lambda: self.e_tgt.get().strip(), 'dirfile',
+                 'Приёмник: map/war3map.j и trigger/**/*.j, отключённые (Disab)\nпропускаются; ИЛИ один файл .j (кнопкой «файл») — только он.\nФайлы не изменяются.'),
                 ('Донор (необязательно):', lambda: self.e_src.get().strip(), 'dir',
                  'Сверка с донором: вызовы функций, которых в приёмнике НЕТ,\nа в доноре ЕСТЬ (потеря при дедупе/переносе).'),
                 ('Префикс входов:', lambda: (self.cfg.get('code') or {}).get('func_prefix', ''), 'text',
                  'Функции-входы с префиксом, которых никто не вызывает —\nпрямая причина «логика не стартует» (из конфига code.func_prefix).')],
                lambda v: self._cmd_code_check(v)),
-           "Проверка JASS приёмника БЕЗ изменений, с местом ошибки\n(файл:строка) — редактор при битом коде падает молча:\nдисбаланс function/if/loop, незакрытые строки, дубли функций\n(«тела РАЗНЫЕ») и глобалов («multiply defined», расхождение\nтипов), необъявленные udg_/gg_, gg_ без set (в игре null),\nвходы с префиксом без вызова, потерянные при дедупе функции донора.",
+           "Проверка JASS приёмника БЕЗ изменений, с местом ошибки\n(файл:строка) — редактор при битом коде падает молча:\nдисбаланс function/if/loop, незакрытые строки, дубли функций\n(«тела РАЗНЫЕ») и глобалов («multiply defined», расхождение\nтипов), необъявленные udg_/gg_, gg_ без set (в игре null),\nвходы с префиксом без вызова, потерянные при дедупе функции донора.\n"
+           "Цель: папка ИЛИ один файл .j (кнопки «папка/файл»).",
            pos=2)
         # 05.11 (вечер 5): ловец невидимок — мусорные символы/гомоглифы/
         # склейки/баланс globals (жертва «чистки глобалок») + --vs с бэкапом;
@@ -2842,8 +2843,8 @@ class App(ctk.CTk):
         self.b_garbchk = ab_svc('Проверка и чистка', "Мусор: проверить...",
            lambda: self._diag_window(
                'garbchk', 'Мусор в коде (невидимки, склейки, globals)',
-               [('Карта (lni):', lambda: self.e_tgt.get().strip(), 'dir',
-                 'Приёмник: map/war3map.j и trigger/**/*.j. Без изменений.\nИщутся NBSP/zero-width/U+FFFD/битая кодировка, гомоглифы\n(«русская е» в endfunction), склейки endifendif,\nдисбаланс function/if/loop/globals-endglobals.'),
+               [('Карта / файл .j:', lambda: self.e_tgt.get().strip(), 'dirfile',
+                 'Папка (приёмник): map/war3map.j и trigger/**/*.j, отключённые\n(Disab) пропускаются; ИЛИ один файл .j (кнопкой «файл») —\nтолько он. Без изменений. Ищутся NBSP/zero-width/U+FFFD/битая\nкодировка, гомоглифы («русская е» в endfunction), склейки\nendifendif, дисбаланс function/if/loop/globals-endglobals.'),
                 ('Сравнить с (--vs, необязательно):', lambda: '', 'dir',
                  'Папка-образец: бэкап этапа (например\ntransfer_config_work\\transfer_backup\\globals) или клон-карта.\nПокажет, какие .j изменились/добавились/удалились\nи на сколько строк — «что именно сломала чистка».')],
                lambda v: self._cmd_garbage(v)),
@@ -2853,7 +2854,7 @@ class App(ctk.CTk):
            "не отличима), склейки ключевых слов (endifendif), баланс\n"
            "function/if/loop/ГОРИЗОНТ globals со строкой открытия блока.\n"
            "Файлы с ошибками сверху = вероятная причина падения редактора.\n"
-           "--vs покажет дельту против бэкапа. Код-дубли — «Код (JASS)».",
+           "--vs покажет дельту против бэкапа. Код-дубли — «Код (JASS)».\nЦель: папка ИЛИ один файл .j (кнопки «папка/файл»).",
            pos=7)
         # 05.11 (вечер 8): JASS2-совместимость — построчный список того,
         # что чистый парсер редактора/w3x2lni не скомпилирует. Заявка
@@ -2862,8 +2863,10 @@ class App(ctk.CTk):
         self.b_jcheck = ab_svc('Проверка и чистка', "JASS2: что сломает парсер...",
            lambda: self._diag_window(
                'jcheck', 'JASS2-совместимость (ломающее парсер)',
-               [('Карта/папка с .j:', lambda: self.e_tgt.get().strip(), 'dir',
-                 'map/war3map.j и trigger/**/*.j (или *.j в корне).\n'
+               [('Карта/папка/файл .j:', lambda: self.e_tgt.get().strip(), 'dirfile',
+                 'Папка: map/war3map.j и trigger/**/*.j (или *.j в корне),\n'
+                 'отключённые (Disab) пропускаются; ИЛИ один файл .j\n'
+                 '(кнопкой «файл», например war3map.j) — только он.\n'
                  'Без изменений: построчный список конструкций, которые\n'
                  'чистый JASS2-парсер не скомпилирует.')],
                lambda v: self._cmd_j_check(v)),
@@ -2874,7 +2877,7 @@ class App(ctk.CTk):
            "функций, инициализация без constant, массив с инициализацией.\n"
            "«library» в строке/комментарии — НЕ находка (маска зон).\n"
            "Откат монолита мусор не убирает — он пересобирается из\n"
-           "trigger/**: правь источник по списку, затем пересборка.",
+           "trigger/**: правь источник по списку, затем пересборка.\nЦель: папка ИЛИ один файл .j (кнопки «папка/файл»).",
            pos=8)
         # 05.11 (ночь 3): эталонный pjass по монолиту — точная file:line:col
         # ошибки синтаксиса, без каскада. Парсер из репо (Parser/).
@@ -2883,10 +2886,11 @@ class App(ctk.CTk):
         self.b_pjasschk = ab_svc('Проверка и чистка', "pjass: эталон...",
            lambda: self._diag_window(
                'pjasschk', 'pjass — эталонный JASS2-парсер',
-               [('Карта (lni):', lambda: self.e_tgt.get().strip(), 'dir',
-                 'Приёмник: прогоняется map/war3map.j эталонным pjass.exe\n'
-                 '(Parser/pjass.exe + common.j + Blizzard.j из репо).\n'
-                 'Без изменений: точная file:line:col ошибки синтаксиса,\n'
+               [('Карта / war3map.j:', lambda: self._default_mono(), 'dirfile',
+                 'Папка карты: прогоняется map/war3map.j эталонным pjass.exe\n'
+                 '(Parser/pjass.exe + common.j + Blizzard.j из репо); ИЛИ сам\n'
+                 'ФАЙЛ war3map.j (кнопкой «файл» — например выгруженный из\n'
+                 '.w3m). Без изменений: точная file:line:col ошибки синтаксиса,\n'
                  'как её видит парсер редактора. Без каскада.')],
                lambda v: self._cmd_pjass_check(v)),
            "Эталонный JASS2-парсер pjass по монолиту map/war3map.j —\n"
@@ -2896,7 +2900,8 @@ class App(ctk.CTk):
            "монолит примет, и падение редактора не из синтаксиса\n"
            "(тогда диалект: «CJass: проверить...» / «JASS2: что сломает\n"
            "парсер...»). Отчёт: pjass_report.txt рядом с картой.\n"
-           "Родственный батник: check_pjass.bat (пункт [9] receiver_repair).",
+           "Цель: папка ИЛИ файл war3map.j напрямую (кнопки «папка/файл»)."
+           "\nРодственный батник: check_pjass.bat (пункт [9] receiver_repair).",
            pos=9)
         # 05.11 (ночь 4): w3rchk была pos=8 — конфликт с b_jcheck pos=8
         # (две кнопки в одной ячейке сетки, одна перекрывала другую).
@@ -2925,8 +2930,10 @@ class App(ctk.CTk):
         self.b_cjasschk = ab_svc('Проверка и чистка', "CJass: проверить...",
            lambda: self._diag_window(
                'cjasschk', 'Диагностика CJass (детектор диалекта)',
-               [('Карта/папка с .j:', lambda: self.e_tgt.get().strip(), 'dir',
-                 'Сканируются map/war3map.j и trigger/**/*.j (или *.j в корне).\nФайлы не изменяются.')],
+               [('Карта/папка/файл .j:', lambda: self.e_tgt.get().strip(), 'dirfile',
+                 'Папка: map/war3map.j и trigger/**/*.j (или *.j в корне),\n'
+                 'отключённые (Disab) пропускаются; ИЛИ один файл .j\n'
+                 '(кнопкой «файл»). Файлы не изменяются.')],
                lambda v: self._cmd_cjass_check(v)),
            "Код на препроцессорном диалекте (CJass/Zinc)? Детектор ищет\n"
            "маркеры ({}-блоки, #директивы, C-сигнатуры void Foo(), for/while\n"
@@ -2934,7 +2941,7 @@ class App(ctk.CTk):
            "с учётом {}. Если диалект найден — каскад «endif без if» из\n"
            "«Код (JASS)» — фиктивный шум препроцессора, НЕ ошибки переноса.\n"
            "Сам CJass-препроцессор (AdicHelper/JNGP) в утилите недоступен —\n"
-           "компиляцию проверить нельзя.",
+           "компиляцию проверить нельзя.\nЦель: папка ИЛИ один файл .j (кнопки «папка/файл»).",
            pos=3)
         # 04.11: единая проверка сборки (tool_trigger_check) — прогнать
         # ПЕРЕД открытием карты в редакторе: редактор при битом коде падает
@@ -2942,8 +2949,10 @@ class App(ctk.CTk):
         self.b_buildchk = ab_svc('Проверка и чистка', "Сборка: проверить триггеры...",
            lambda: self._diag_window(
                'buildchk', 'Проверка сборки триггеров (JASS/VJass/CJass)',
-               [('Карта/папка trigger:', lambda: self.e_tgt.get().strip(), 'dir',
-                 'lni-карта (map/war3map.j + trigger/**) или сама папка\ntrigger. Файлы не изменяются.'),
+               [('Карта / trigger / файл .j:', lambda: self.e_tgt.get().strip(), 'dirfile',
+                 'lni-карта (map/war3map.j + trigger/**) или сама папка\n'
+                 'trigger, отключённые (Disab) пропускаются; ИЛИ один файл\n'
+                 '.j (кнопкой «файл»). Файлы не изменяются.'),
                 ('Отчёт в файл (необязательно):', lambda: '', 'file',
                  'Копия отчёта в .txt (utf-8) — удобно передать/сохранить.\nПусто — только в окно.')],
                lambda v: self._cmd_build_check(v)),
@@ -2952,7 +2961,7 @@ class App(ctk.CTk):
            "ПЕРВАЯ ошибка файла = вероятная причина падения парсера\n"
            "редактора (файл:строка); дубли функций/глобалов; сверка\n"
            "catalog.lml: запись -> .j-файл -> InitTrig_<имя> (сорванный\n"
-           "импорт ловится здесь). Родственный батник: check_triggers.bat.",
+           "импорт ловится здесь). Родственный батник: check_triggers.bat.\nЦель: карта/trigger ИЛИ один файл .j (кнопки «папка/файл»).",
            pos=4)
         self.b_iconchk = ab_svc('Проверка и чистка', "Иконки/ассеты: проверить...",
            lambda: self._diag_window(
@@ -5432,20 +5441,53 @@ class App(ctk.CTk):
                 e.insert(0, v)
             if tip:
                 Tooltip(e, tip)
-            if kind in ('dir', 'file'):
-                def _pick(e=e, kind=kind):
+            if kind in ('dir', 'file', 'dirfile'):
+                def _pick_d(e=e):
                     import tkinter.filedialog as fd
-                    cur = e.get().strip()
-                    if kind == 'dir':
-                        d = fd.askdirectory(initialdir=cur or HERE)
-                    else:
-                        d = fd.askopenfilename(
-                            initialdir=os.path.dirname(cur) or HERE)
+                    d = fd.askdirectory(initialdir=e.get().strip() or HERE)
                     if d:
                         e.delete(0, 'end')
                         e.insert(0, d.replace('/', '\\'))
-                ctk.CTkButton(row, text='...', width=32, height=26,
-                              command=_pick).pack(side='left', padx=(4, 0))
+
+                def _pick_f(e=e):
+                    import tkinter.filedialog as fd
+                    d = fd.askopenfilename(
+                        initialdir=os.path.dirname(e.get().strip()) or HERE,
+                        filetypes=[('JASS', '*.j'), ('Все файлы', '*.*')])
+                    if d:
+                        e.delete(0, 'end')
+                        e.insert(0, d.replace('/', '\\'))
+                if kind == 'dirfile':
+                    # 09.11 (v6.4.5): ДВЕ кнопки выбора — папка И файл
+                    # (в окнах проверок кода: war3map.j напрямую)
+                    b_d = ctk.CTkButton(row, text='папка', width=56,
+                                        height=26,
+                                        command=lambda: _pick_d(e))
+                    b_d.pack(side='left', padx=(4, 0))
+                    Tooltip(b_d, 'Выбрать ПАПКУ (карта/папка триггеров) — '
+                                 'проверка всего дерева.')
+                    b_f = ctk.CTkButton(row, text='файл', width=50,
+                                        height=26,
+                                        command=lambda: _pick_f(e))
+                    b_f.pack(side='left', padx=(4, 0))
+                    Tooltip(b_f, 'Выбрать ФАЙЛ (.j — например '
+                                 'map/war3map.j): проверка только '
+                                 'этого файла.')
+                else:
+                    def _pick(e=e, kind=kind):
+                        import tkinter.filedialog as fd
+                        cur = e.get().strip()
+                        if kind == 'dir':
+                            d = fd.askdirectory(initialdir=cur or HERE)
+                        else:
+                            d = fd.askopenfilename(
+                                initialdir=os.path.dirname(cur) or HERE)
+                        if d:
+                            e.delete(0, 'end')
+                            e.insert(0, d.replace('/', '\\'))
+                    ctk.CTkButton(row, text='...', width=32, height=26,
+                                  command=_pick).pack(side='left',
+                                                      padx=(4, 0))
             entries.append(e)
 
         rb, ri = self._card(win, 'Результат')
@@ -5555,6 +5597,16 @@ class App(ctk.CTk):
             if os.path.exists(p):
                 return p.replace('/', '\\')
         return ''
+
+    # 09.11 (v6.4.5): дефолт поля pjasschk — сам монолит war3map.j
+    # приёмника (если есть), иначе папка приёмника
+    def _default_mono(self):
+        t = self.e_tgt.get().strip().strip('"')
+        if t:
+            p = os.path.join(t, 'map', 'war3map.j')
+            if os.path.exists(p):
+                return p.replace('/', '\\')
+        return t
 
     # 03.11: сборщики команд для окон диагностики (tool_*.py — только чтение)
     def _cmd_build_check(self, vals):
@@ -8384,7 +8436,10 @@ class App(ctk.CTk):
         e_dir.insert(0, pre if pre else self.e_tgt.get().strip())
         Tooltip(e_dir, 'Папка карты (lni: ищет trigger\\ внутри, map\\\n'
                        'не заходит) или сама папка триггеров/любая папка\n'
-                       'с .j. По умолчанию — приёмник из «Переноса».')
+                       'с .j. По умолчанию — приёмник из «Переноса».\n'
+                       '09.11 (v6.4.5): в режиме папки — ТОЛЬКО ВКЛЮЧЁННЫЕ\n'
+                       'триггеры: отключённые (Disab в catalog.lml)\n'
+                       'пропускаются (нужен файл напрямую — режим 2).')
         self._add_hist(e_dir, 'map')
         self._bind_cfg_path(e_dir, 'charclean', 'last_dir')
 
@@ -8464,8 +8519,11 @@ class App(ctk.CTk):
         out.insert('1.0',
             'Чистка мусорных/невидимых символов в .j (tool_char_clean.py)\n\n'
             '  Режим 1 — папки триггеров: trigger/**/*.j + корневые *.j карты\n'
-            '  (map/war3map.j не заходит — он для режима 2).\n'
-            '  Режим 2 — один файл: монолит war3map.j или любой другой .j.\n\n'
+            '  (map/war3map.j не заходит — он для режима 2). Только\n'
+            '  ВКЛЮЧЁННЫЕ триггеры: отключённые (Disab в catalog.lml)\n'
+            '  пропускаются с пометкой в логе.\n'
+            '  Режим 2 — один файл: монолит war3map.j или любой другой .j\n'
+            '  (без фильтра — файл выбран явно).\n\n'
             '  Скан    — отчёт без записи (по умолчанию).\n'
             '  Чистить — запись изменённых файлов с бэкапом\n'
             '            (<рядом с картой>_char_clean_backup/<штамп>/).\n'

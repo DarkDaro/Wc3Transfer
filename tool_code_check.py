@@ -215,7 +215,12 @@ def hashlib_stub(body):
 def collect(root):
     """Скан дерева приёмника/донора: map/war3map.j + trigger/**/*.j.
     07.11 вечер: отключённые (Disab в catalog.lml) .j пропускаются — их
-    код редактор на сейве НЕ компилирует (ложные дубли/блоки)."""
+    код редактор на сейве НЕ компилирует (ложные дубли/блоки).
+    09.11 (v6.4.5): root может быть ОДНИМ файлом .j (селектор «файл»
+    в GUI, например war3map.j) — проверяется только он, без фильтра
+    Disab (явная цель)."""
+    if os.path.isfile(root):
+        return [scan_file(root, os.path.basename(root))], {}
     files = []
     mj = os.path.join(root, 'map', 'war3map.j')
     if os.path.exists(mj):
@@ -504,22 +509,26 @@ def main():
         print(__doc__)
         return 1
     root = args[0]
-    if not os.path.isdir(root):
-        print('нет каталога: %s' % root)
+    if not os.path.isdir(root) and not os.path.isfile(root):
+        print('нет каталога/файла: %s' % root)
         return 1
+    # 09.11 (v6.4.5): файл-цель — rel файла отсчитывается от его папки
+    root_dir = (os.path.dirname(os.path.abspath(root))
+                if os.path.isfile(root) else root)
     scans, lml_uses = collect(root)
     if not scans:
-        print('.j файлов не найдено (жду <каталог>/map/war3map.j и trigger/**)')
+        print('.j файлов не найдено (жду <каталог>/map/war3map.j, '
+              'trigger/** или один файл .j)')
         return 1
     donor_scans = None
     if len(args) > 1:
-        if os.path.isdir(args[1]):
+        if os.path.isdir(args[1]) or os.path.isfile(args[1]):
             donor_scans, _ = collect(args[1])
             print('донор: %s (%d файлов .j)' % (args[1], len(donor_scans)))
         else:
             print('ВНИМАНИЕ: каталог донора не найден (%s) — сверка с донором '
                   'пропущена' % args[1])
-    return report(root, scans, lml_uses, donor_scans, pfx)
+    return report(root_dir, scans, lml_uses, donor_scans, pfx)
 
 
 if __name__ == '__main__':

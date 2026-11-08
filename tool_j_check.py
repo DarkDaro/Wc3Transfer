@@ -296,8 +296,12 @@ def scan_text(text, rel, dialect=False, skip_balance=False):
 
 
 def collect(root):
-    """[(rel, путь)] всех .j — как в tool_cjass_check."""
-    return _cjc.collect(root)
+    """[(rel, путь)] всех .j — как в tool_cjass_check (без счётчика
+    отключённых: папка уже отфильтрована от Disab; 09.11 v6.4.5 —
+    исправлено делегирование: _cjc.collect возвращает КОРТЕЖ).
+    09.11 (v6.4.5): файл-цель (селектор «файл» в GUI) — только он."""
+    files, _n_dis = _cjc.collect(root)
+    return files
 
 
 def _file_block(rel, finds, dialect, cap):
@@ -325,21 +329,29 @@ def run_root(root, out_path=None):
             '(запускай из папки репозитория)')
     files = collect(root)
     if not files:
-        return ('Нет .j-файлов: ни map/war3map.j, ни trigger/**/*.j '
-                'в %s' % root), False
+        return ('Нет .j-файлов: ни map/war3map.j, ни trigger/**/*.j, '
+                'ни одного файла .j в %s' % root), False
     # 05.11 (ночь 2): монолит и disabled (Disab в catalog.lml) —
-    # globals/decl не считаем (каскадные правила врут на пересобранном
-    # и выключенном). Маркеры vJass/CJass/директив/Zinc остаются.
+    # из проверок исключаем: монолит пересобирается редактором (только
+    # баланс корректен по построению), отключённые не компилируются
+    # ВООБЩЕ. 09.11 (v6.4.5, заявка «читать только включённые»):
+    # disabled-файлы пропускаются ЦЕЛИКОМ (не только баланс).
+    # 09.11 (v6.4.5): файл-цель (селектор «файл» в GUI, например
+    # war3map.j) — баланс считается ЯВНО, без фильтров Disab/монолита.
     MONO = 'map/war3map.j'
     disabled = set()
-    try:
-        import stage_triggers as _st
-        disabled = _st.disabled_j_paths(root)
-    except Exception:
-        pass
+    if not os.path.isfile(root):
+        try:
+            import stage_triggers as _st
+            disabled = _st.disabled_j_paths(root)
+        except Exception:
+            pass
     res = []  # (rel, dialect, finds)
     n_skip_mono = n_skip_dis = 0
     for rel, p in files:
+        if rel in disabled:
+            n_skip_dis += 1
+            continue
         raw = io.open(p, 'rb').read()
         text = raw.decode('utf-8', 'surrogateescape').replace(
             '\ufeff', '', 1)
@@ -348,13 +360,14 @@ def run_root(root, out_path=None):
                 _cjc.analyze_text(text, rel)['marks'])
         except Exception:
             dialect = False
-        skip_balance = (rel == MONO) or (rel in disabled)
+        skip_balance = (rel == MONO)
         if rel == MONO:
             n_skip_mono += 1
-        elif rel in disabled:
-            n_skip_dis += 1
         finds = scan_text(text, rel, dialect, skip_balance=skip_balance)
         res.append((rel, dialect, finds))
+    if n_skip_dis:
+        print('отключено (Disab в catalog.lml): %d файлов .j пропущено — '
+              'их код редактор НЕ компилирует' % n_skip_dis)
     n_err = sum(1 for _r, _d, f in res for x in f if x[2] == SEV_ERR)
     n_warn = sum(1 for _r, _d, f in res for x in f if x[2] == SEV_WARN)
     n_files = sum(1 for _r, _d, f in res if f)
@@ -369,7 +382,8 @@ def run_root(root, out_path=None):
             % os.path.normpath(root),
             'Файлов .j: %d (диалектных %d); ломающих строк: %d '
             '(ошибок, в %d файлах), предупреждений: %d; '
-            'globals/decl пропущены: монолит %d, отключённых %d'
+            'пропущены: монолит %d (только баланс), отключённых %d '
+            '(Disab, целиком)'
             % (len(res), n_dial, n_err, n_files, n_warn,
                n_skip_mono, n_skip_dis)]
     cats = '; '.join('%s: %d' % (CAT_TITLE[c], by_cat[c])
@@ -402,7 +416,10 @@ def run_root(root, out_path=None):
     L = list(head)
     report = out_path
     if not report and (n_err or n_warn):
-        report = os.path.join(root, REPORT_NAME)
+        # 09.11 (v6.4.5): файл-цель — отчёт рядом с файлом
+        root_dir = (os.path.dirname(os.path.abspath(root))
+                    if os.path.isfile(root) else root)
+        report = os.path.join(root_dir, REPORT_NAME)
     if report:
         L.append('Полный отчёт: %s' % os.path.normpath(report))
     shown = 0
@@ -576,8 +593,8 @@ def main():
               '[--out отчёт.txt]')
         sys.exit(2)
     root = args[0]
-    if not os.path.isdir(root):
-        print('нет каталога: %s' % root)
+    if not os.path.isdir(root) and not os.path.isfile(root):
+        print('нет каталога/файла: %s' % root)
         sys.exit(2)
     try:
         text, problems = run_root(root, out_path)
