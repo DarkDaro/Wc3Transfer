@@ -36,7 +36,7 @@ import cfgwork  # 03.11: рабочие файлы — в <имя конфига
 # 07.11: версия приложения — в заголовке окна, шапке и на вкладке
 # «Настройки». Правило: любое изменение transfer_gui_ctk.py повышает
 # версию (фича — второй разряд, фикс/правка — третий) в том же коммите.
-APP_VERSION = '6.4.0'
+APP_VERSION = '6.4.1'
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(HERE, 'transfer_config.json')
@@ -730,6 +730,73 @@ def _walk_clip_menus(root):
         _walk_clip_menus(k)
 
 
+class _FlowRow(ctk.CTkFrame):
+    """08.11 (v6.4.1): ряд кнопок, который ПЕРЕНОСИТ их на новую строку,
+    когда ширина карточки не вмещает (узкое окно, высокий DPI). Внутри —
+    суб-строки: кнопки раскладываются жадно по ширине ряда и пакуются
+    pack(in_=субстрока, side=left) — pack сам считает и высоту ряда, и
+    размеры кнопок (текст не обрезается, как и раньше). Пересчёт — на
+    <Configure> ряда и догон после рендера кнопок (в транзиенте старта
+    ширины кнопок ещё меняются: шрифты/DPI-масштаб)."""
+
+    def __init__(self, master, padx=6, **kw):
+        super().__init__(master, fg_color="transparent", **kw)
+        self._items = []
+        self._padx = padx
+        self._last_w = 0
+        self._rows = []
+        self._layout = None   # сигнатура последней раскладки
+        self.bind('<Configure>', self._reflow)
+
+    def add(self, w):
+        self._items.append(w)
+        # размер кнопки устаканивается позже первого reflow — догоняем
+        w.bind('<Configure>', lambda _e: self.after(60, self._reflow_force),
+               add='+')
+        self._reflow()
+
+    def _reflow_force(self):
+        self._last_w = 0
+        self._reflow()
+
+    def _reflow(self, event=None):
+        w = self.winfo_width()
+        if w <= 1 or w == self._last_w:
+            return
+        self._last_w = w
+        # жадная раскладка по строкам
+        rows = [[]]
+        x = 0
+        for b in self._items:
+            bw = b.winfo_reqwidth()
+            # первый элемент не переносим, даже если он шире ряда
+            if x > 0 and x + bw + self._padx > w:
+                rows.append([])
+                x = 0
+            rows[-1].append(b)
+            x += bw + self._padx
+        # пересобрать суб-строки ТОЛЬКО если раскладка изменилась: без
+        # этого перепак сам генерирует Configure кнопок -> новый форс-
+        # рефлоу -> бесконечный пинг-понг (кнопки мигают)
+        layout = tuple(tuple(id(b) for b in r) for r in rows)
+        if layout == self._layout:
+            return
+        self._layout = layout
+        for sf in self._rows:
+            sf.destroy()
+        self._rows = []
+        for r in rows:
+            sf = ctk.CTkFrame(self, fg_color="transparent")
+            sf.pack(fill="x")
+            for b in r:
+                b.pack_forget()
+                b.pack(in_=sf, side="left", padx=self._padx)
+                # кнопка — СОСЕД субстроки по X-стекингу (master — ряд),
+                # субстрока создана позже и рисуется поверх: поднимаем
+                b.lift()
+            self._rows.append(sf)
+
+
 class App(ctk.CTk):
     # 29.09: авто-подгонка Toplevel-окон под контент (правило: нижние
     # кнопки не должны обрезаться). Окно растёт под содержимое, но не
@@ -1310,6 +1377,14 @@ class App(ctk.CTk):
         tab_st = self.tabview.tab("Настройки")
         for _tb in (tab_t, tab_s, tab_g, tab_c, tab_j, tab_st):
             _tb.configure(fg_color=T('bg'))
+        # 08.11 (v6.4.1): контент «Переноса» стал выше окна на низких
+        # экранах и при масштабировании DPI (каллаут и лента «Пайплайн»
+        # добавили высоты) — нижние ряды «Запуска и управления» обрезались
+        # пополам (видна только верхняя половина кнопок). Вся вкладка —
+        # в скролле, как на «Обслуживании».
+        t_scroll = ctk.CTkScrollableFrame(tab_t, fg_color="transparent")
+        t_scroll.pack(fill="both", expand=True)
+        tab_t = t_scroll
 
         # --- 04.11 (UI): вкладка «Сравнение» — дифф данных двух lni-карт ---
         # tool_map_diff.py сравнивает table/*.ini (юниты/способности/предметы/
@@ -2620,7 +2695,12 @@ class App(ctk.CTk):
                 kw['border_color'] = ACCENT
             b = ctk.CTkButton(parent, text=shown, height=32, font=FONT_SMALL,
                               command=cmd, **kw)
-            b.pack(side="left", padx=3)
+            # 08.11 (v6.4.1): FlowRow раскладывает кнопки сам (place,
+            # паддинг 6px, перенос строк); обычный фрейм — pack как раньше
+            if isinstance(parent, _FlowRow):
+                parent.add(b)
+            else:
+                b.pack(side="left", padx=3)
             if _opens_window(cmd) and color is None:
                 self._reg_accent(b, 'border_color')
             if hint_text:
@@ -2628,9 +2708,10 @@ class App(ctk.CTk):
             return b
 
         # строка 1 карточки «Запуск»: подготовка (всё безопасно)
+        # 08.11 (v6.4.1): ряды — _FlowRow (перенос при нехватке ширины)
         _row_label(runi, "Подготовка — ничего не пишут в приёмник:")
-        row1 = ctk.CTkFrame(runi, fg_color="transparent")
-        row1.pack(fill="x")
+        row1 = _FlowRow(runi)
+        row1.pack(fill="x", pady=(0, 2))
         ab(row1, "Сохранить конфиг", self._save_cfg_user,
            "Записать все настройки в transfer_config.json")
         self.b_plan = ab(row1, "План", lambda: self._run(['--plan']),
@@ -2648,8 +2729,8 @@ class App(ctk.CTk):
 
         # строка 2: боевые команды (пишут) + управление прогрессом
         _row_label(runi, "Прогон — пишут в приёмник (снапшоты автоматически):")
-        row2 = ctk.CTkFrame(runi, fg_color="transparent")
-        row2.pack(fill="x")
+        row2 = _FlowRow(runi)
+        row2.pack(fill="x", pady=(0, 2))
         self.b_run = ab(row2, "ЗАПУСК (запись!)", self._run_all,
            "Боевой прогон с записью в приёмник. Снапшоты делаются автоматически,\nоткат — кнопка «Откат».", color='danger', w=170)
         self.b_loop = ab(row2, "Полный цикл (повторы)", self._run_loop,
@@ -2663,8 +2744,8 @@ class App(ctk.CTk):
 
         # строка 3: донорные операции и диагностика (открывают окна)
         _row_label(runi, "Донор и диагностика — открывают свои окна:")
-        row3 = ctk.CTkFrame(runi, fg_color="transparent")
-        row3.pack(fill="x")
+        row3 = _FlowRow(runi)
+        row3.pack(fill="x", pady=(0, 2))
         # 22.10 (рефактор A): перенос триггеров и TestSpawn — донорные
         # операции, переехали с вкладки Обслуживание в строку переноса
         self.b_triggers = ab(row3, "Триггеры...", self._triggers_window,
