@@ -59,8 +59,14 @@
 #  V2 дубли имён; V3 Array-строка не «Array : N»; V4 пустой тип.
 #
 # Цель: lni-карта (папка с trigger/), папка trigger/ или один файл
-# .lml/.txt. Файлы .j НЕ проверяются (для них tool_trig_scan/
-# tool_char_clean). Read-only, ничего не пишет в карту.
+# .lml/.txt. ГРАММАТИКА (E1-E7) — только .lml (catalog/variable/GUI);
+# .txt = ОПИСАНИЕ триггера (эталон: w3x2lni frontend_lml.lua:
+# «trigger.des = loader(path..'.txt')» — сырой текст, lml-парсером НЕ
+# читается; code.txt = комментарий кастом-кода) — в .txt только
+# СИМВОЛЬНЫЕ проверки (E6 NUL, W1-W5, смешанные концы строк):
+# мусорные для lml строки описания — норма, не ошибка. Файлы .j НЕ
+# проверяются (для них tool_trig_scan/tool_char_clean). Read-only,
+# ничего не пишет в карту.
 # Отчёт: консоль + lml_check_report.txt рядом с картой (только при
 # находках); --out FILE — всегда. Коды: 0 чисто, 1 находки, 2 ошибка входа.
 # Самотест: --selftest.
@@ -490,16 +496,19 @@ def check_file(path, map_root=None, stream=None):
                          % (e, bad)))
     crlf_stat = {}
     name = os.path.basename(path).lower()
-    # грамматика
-    state = {'in_str': False}
-    for ln_no, raw_l in enumerate(text.split('\n'), 1):
-        line = raw_l[:-1] if raw_l.endswith('\r') else raw_l
-        scan_line_grammar(line, ln_no, findings, state,
-                          first_line=(ln_no == 1))
-    if state['in_str']:
-        findings.append(('E1', len(text.split('\n')), 1,
-                         'НЕЗАКРЫТАЯ кавычка до конца файла — цикл lml-'
-                         'парсера (C++) уходит за буфер: UB/КРЭШ w3x2lni'))
+    # грамматика — ТОЛЬКО .lml: .txt = описание триггера (w3x2lni
+    # frontend_lml.lua: trigger.des = loader(path..'.txt') — сырой
+    # текст, lml-парсер его НЕ видит; code.txt = комментарий кода)
+    if name.endswith('.lml'):
+        state = {'in_str': False}
+        for ln_no, raw_l in enumerate(text.split('\n'), 1):
+            line = raw_l[:-1] if raw_l.endswith('\r') else raw_l
+            scan_line_grammar(line, ln_no, findings, state,
+                              first_line=(ln_no == 1))
+        if state['in_str']:
+            findings.append(('E1', len(text.split('\n')), 1,
+                             'НЕЗАКРЫТАЯ кавычка до конца файла — цикл lml-'
+                             'парсера (C++) уходит за буфер: UB/КРЭШ w3x2lni'))
     # символы
     scan_chars(text, name, findings, crlf_stat)
     if crlf_stat.get('mixed'):
@@ -707,6 +716,15 @@ def selftest():
     # чистая variable
     _one("Good: integer\n    Array : 6\nFine: real\n", set(),
          name='variable.lml')
+
+    # 09.11 (v6.4.9): .txt — описание триггера, грамматика НЕ применяется
+    _one('Дамагер: система урона\nвторая строка без двоеточия\n', set(),
+         name='1-AddDamage.txt')
+    # .txt: NUL и смешанные концы строк всё равно ловятся
+    _one('Текст\x00хвост\n', {'E6'}, name='note.txt')
+    _one('A: B C\r\nB: C D\n', {'W4'}, name='note.txt')
+    # .lml: тот же мусор — ошибка (грамматика применяется)
+    _one("UFS: UFS\n    A: B C\n", {'E5'})
 
     print('\nсамотест: %s' % ('ПРОЙДЕН' if ok else 'ПРОВАЛЕН'))
     return 0 if ok else 1
