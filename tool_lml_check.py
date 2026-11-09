@@ -56,7 +56,9 @@
 #  S9 пустой ключ или пустое значение записи;
 #  variable.lml:
 #  V1 имя не [A-Za-z0-9_]+ (редактор генерит udg_<имя> — мусор = ошибка);
-#  V2 дубли имён; V3 Array-строка не «Array : N»; V4 пустой тип.
+#  V2 дубли имён; V3 строка-флаг не «Array : N»/«Def : X»; V4 пустой тип;
+#  V5 КОНФЛИКТ ТИПОВ у дубля (две udg_<имя> с разными типами ->
+#     multiply defined; ремонт: tool_lml_var_fix).
 #
 # Цель: lni-карта (папка с trigger/), папка trigger/ или один файл
 # .lml/.txt. ГРАММАТИКА (E1-E7) — только .lml (catalog/variable/GUI);
@@ -441,7 +443,10 @@ def check_catalog(text, name, findings, map_root):
 
 
 def check_variable(text, name, findings):
-    """variable.lml: V1-V4."""
+    """variable.lml: V1-V5. V5 — КОНФЛИКТ ТИПОВ у дубля (09.11, v6.5.0,
+    заявка: «может там могут быть коллизии и конфликты типов»): один и
+    тот же var[1] с разными var[2] — после pack_var в wtg будут ДВЕ
+    udg_<имя> с разными типами (multiply defined / перекрытие)."""
     seen = {}
     for ln_no, raw in enumerate(text.split('\n'), 1):
         line = raw[:-1] if raw.endswith('\r') else raw
@@ -459,10 +464,20 @@ def check_variable(text, name, findings):
                                      'редактор генерит udg_%s: мусор в имени '
                                      '= ошибка компиляции' % (nm, nm)))
                 if nm in seen:
+                    tp0, ln0 = seen[nm]
                     findings.append(('V2', ln_no, 1,
-                                     'дубли переменной %r (строка %d)'
-                                     % (nm, seen[nm])))
-                seen[nm] = ln_no
+                                     'дубли переменной %r (строка %d, тип %s)'
+                                     % (nm, ln0, tp0)))
+                    if tp0 != tp:
+                        findings.append(('V5', ln_no, 1,
+                                         'КОНФЛИКТ ТИПОВ: %r объявлена %s '
+                                         '(строка %d) и %s — в wtg попадут '
+                                         'ДВЕ udg_%s, компилятор даст '
+                                         'multiply defined / перекрытие; '
+                                         'ремонт: tool_lml_var_fix '
+                                         '(останется первый тип)'
+                                         % (nm, tp0, ln0, tp, nm)))
+                seen[nm] = (tp, ln_no)
                 if not re.match(r'^[A-Za-z0-9_]+$', tp):
                     findings.append(('V4', ln_no, 1,
                                      'тип переменной %r не [A-Za-z0-9_]+ '
@@ -471,9 +486,13 @@ def check_variable(text, name, findings):
                 findings.append(('V4', ln_no, 1,
                                  'строка не вида «Имя: тип» (%r)' % body[:40]))
         elif indent == 4:
-            if not re.match(r"^Array\s*:\s*\d+\s*$", body):
+            # Array : N — флаг массива; Def : X — значение по умолчанию
+            # (backend_wtg pack_var читает обоих; локаль: 'Array ', 'Def   ')
+            if not (re.match(r"^Array\s*:\s*\d+\s*$", body)
+                    or re.match(r"^Def\s*:\s*", body)):
                 findings.append(('V3', ln_no, 5,
-                                 'флаг массива не «Array : N» (%r)' % body[:40]))
+                                 'флаг не «Array : N»/«Def : X» (%r)'
+                                 % body[:40]))
         else:
             findings.append(('S2', ln_no, indent + 1,
                              'отступ %d в variable.lml — канон 0 (запись), '
@@ -531,7 +550,7 @@ FMT = {'E1': 'ОШИБКА', 'E2': 'ОШИБКА', 'E3': 'ОШИБКА', 'E4': '
        'S3': 'структура', 'S4': 'структура', 'S5': 'структура',
        'S6': 'структура', 'S7': 'структура', 'S8': 'инфо',
        'S9': 'структура', 'V1': 'ОШИБКА', 'V2': 'структура',
-       'V3': 'структура', 'V4': 'структура'}
+       'V3': 'структура', 'V4': 'структура', 'V5': 'ОШИБКА'}
 
 
 def collect_files(target):
@@ -710,12 +729,12 @@ def selftest():
     _one("UFS: UFS\n    '01-A': 'A'\n        МусорныйФлаг\n", {'S3'})
     # чистый флаг под записью — находок нет
     _one("UFS: UFS\n    '01-A': 'A'\n        Disab\n", set())
-    # variable.lml: V1 имя-мусор, V2 дубль
+    # variable.lml: V1 имя-мусор, V2 дубль, V5 конфликт типов, V3 Def
     _one("Good: integer\n    Array : 6\nBad-Name: real\nGood: real\n",
-         {'V1', 'V2'}, name='variable.lml')
-    # чистая variable
-    _one("Good: integer\n    Array : 6\nFine: real\n", set(),
-         name='variable.lml')
+         {'V1', 'V2', 'V5'}, name='variable.lml')
+    # чистая variable + Def-флаг (pack_var читает Array и Def)
+    _one("Good: integer\n    Array : 6\n    Def : 5\nFine: real\n",
+         set(), name='variable.lml')
 
     # 09.11 (v6.4.9): .txt — описание триггера, грамматика НЕ применяется
     _one('Дамагер: система урона\nвторая строка без двоеточия\n', set(),

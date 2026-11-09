@@ -37,7 +37,7 @@ import tileset_ref  # 09.11 (v6.4.3): словарь тайлсетов/плит
 # 07.11: версия приложения — в заголовке окна, шапке и на вкладке
 # «Настройки». Правило: любое изменение transfer_gui_ctk.py повышает
 # версию (фича — второй разряд, фикс/правка — третий) в том же коммите.
-APP_VERSION = '6.4.9'
+APP_VERSION = '6.5.0'
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(HERE, 'transfer_config.json')
@@ -3083,6 +3083,22 @@ class App(ctk.CTk):
            "ОТКАЗ при грамматических ошибках (E*)/NUL/не-UTF-8 — сначала\n"
            "ручная правка. Бэкап + manifest при записи.",
            color='warn', pos=18)
+        # 09.11 (v6.5.0): ремонт глобалок variable.lml — заявка DarkDaro:
+        # «Посмотри еще файл в котором глобальные переменные — может там
+        # могут быть коллизии и конфликты типов»
+        self.b_varfix = ab_svc('Проверка и чистка',
+           "Глобалки .lml: ремонт...", self._var_fix_window,
+           "РЕМОНТ variable.lml (tool_lml_var_fix), dry-run по умолчанию.\n"
+           "Эталон: w3x2lni load_vars/pack_var — каждый узел файла уходит\n"
+           "в war3map.wtg, дубль имени = ДВЕ udg_<имя> -> multiply defined.\n"
+           "V2 дубли имён — поздние записи удаляются с Array/Def-детьми\n"
+           "(остаётся первая, как в dedup_globals_tree). V5 КОНФЛИКТ ТИПОВ\n"
+           "— отчёт: остаётся тип первой записи, если код ждёт другой —\n"
+           "правь вручную. BOM снимается, смешанные EOL — один стиль.\n"
+           "НЕ трогается: имена не [A-Za-z0-9_]+ (разорвёт udg_ в .j),\n"
+           "типы-мусор (V4), невидимки. ОТКАЗ при E-грамматике/NUL/\n"
+           "не-UTF-8. Бэкап + manifest при записи.",
+           color='warn', pos=19)
         # 06.11: валидатор целостности приложения (tool_integrity.py,
         # по образцу doctor из TextTools) — 07.11 переехал на вкладку
         # «Настройки» (карточка «Программа»)
@@ -8893,6 +8909,178 @@ class App(ctk.CTk):
             threading.Thread(target=work, daemon=True).start()
 
         self._win_reg('catfix', win)
+        return win
+
+    # 09.11 (v6.5.0): ремонт глобалок variable.lml — Обслуживание
+    # (tool_lml_var_fix)
+
+    def _var_fix_window(self):
+        """09.11 (v6.5.0): ремонт trigger/variable.lml (глобалки).
+        Заявка DarkDaro: «файл в котором глобальные переменные — может
+        там могут быть коллизии и конфликты типов». V2 дубли имён ->
+        удаляются поздние (остаётся первая), V5 конфликт типов -> отчёт
+        (остаётся тип первой). Бэкап + manifest, dry-run по умолчанию."""
+        w0 = self._win_existing('varfix')
+        if w0 is not None:
+            return w0
+        win = ctk.CTkToplevel(self)
+        win.title('Ремонт глобалок .lml')
+
+        def _front():
+            try:
+                win.lift()
+                win.focus_force()
+            except Exception:
+                pass
+        win.after(200, _front)
+
+        top, ti = self._card(win, 'Цель')
+        top.pack(fill='x', padx=8, pady=6)
+        row1 = ctk.CTkFrame(ti, fg_color="transparent")
+        row1.pack(fill="x", pady=(2, 0))
+        ctk.CTkLabel(row1, text='Карта / variable.lml:',
+                     font=FONT_SMALL).pack(side='left')
+        e_dir = ctk.CTkEntry(row1, font=FONT_MONO, height=30)
+        e_dir.pack(side='left', fill='x', expand=True, padx=6)
+        pre = self.cfg.get('varfix', {}).get('last_dir', '')
+        e_dir.insert(0, pre if pre else self.e_tgt.get().strip())
+        Tooltip(e_dir, 'Карта-lni (папка с trigger\\), папка trigger\\\n'
+                       'или файл variable.lml.')
+        self._add_hist(e_dir, 'map')
+        self._bind_cfg_path(e_dir, 'varfix', 'last_dir')
+
+        def _pick_dir():
+            import tkinter.filedialog as fd
+            d = fd.askdirectory(initialdir=e_dir.get().strip() or HERE)
+            if d:
+                e_dir.delete(0, 'end')
+                e_dir.insert(0, d.replace('/', '\\'))
+        ctk.CTkButton(row1, text='...', width=36, height=30,
+                      command=_pick_dir).pack(side='left')
+        ctk.CTkLabel(ti, text='Эталон: w3x2lni load_vars — КАЖДЫЙ узел '
+                              'variable.lml уходит в war3map.wtg: дубль '
+                              'имени = две udg_<имя> (multiply defined), '
+                              'конфликт типов = половина кода с чужим '
+                              'типом. Удаляются поздние дубли (остаётся '
+                              'первая запись). Имена-мусор (V1) и типы '
+                              '(V4) не трогаются: переименование здесь '
+                              'разорвёт udg_ в .j.',
+                     font=FONT_MICRO, text_color=T('muted'),
+                     justify='left', wraplength=560).pack(fill='x',
+                                                          pady=(6, 0))
+
+        out = ctk.CTkTextbox(win, font=FONT_MONO, height=300)
+        out.pack(fill='both', expand=True, padx=8, pady=6)
+        out.insert('1.0',
+            'Ремонт trigger/variable.lml (tool_lml_var_fix.py)\n\n'
+            '  V2 дубли имён   — поздние записи удаляются с их\n'
+            '                    Array/Def-детьми (остаётся первая).\n'
+            '  V5 конфликт типов — отчёт: остаётся тип ПЕРВОЙ записи;\n'
+            '                    если код ждёт другой — правь вручную.\n'
+            '  W2 BOM / W4 EOL — снимаются / один стиль.\n\n'
+            '  Скан      — план без записи (по умолчанию).\n'
+            '  Применить — запись с бэкапом variable.lml.bak-<штамп>\n'
+            '              и manifest json рядом.')
+        out.configure(state='disabled')
+
+        state = {'log': None}
+
+        def _log_line(msg):
+            out.configure(state='normal')
+            out.insert('end', msg + '\n')
+            out.see('end')
+            out.configure(state='disabled')
+
+        rowb = ctk.CTkFrame(win, fg_color="transparent")
+        rowb.pack(fill="x", padx=8, pady=(4, 6))
+        b_scan = ctk.CTkButton(rowb, text='Скан (без записи)', width=150,
+                               height=32, command=lambda: _run(False))
+        b_scan.pack(side='left', padx=3)
+        Tooltip(b_scan, 'План правок без записи. Лог в\n'
+                        '<конфиг>_work/varfix_<штамп>.log')
+        b_apply = ctk.CTkButton(rowb, text='Применить (запись!)', width=150,
+                                height=32, fg_color=WARN, hover_color=WARN_H,
+                                command=lambda: _run(True))
+        b_apply.pack(side='left', padx=3)
+        Tooltip(b_apply, 'Записать ремонт (сначала сделай Скан).\n'
+                         'Бэкап + manifest рядом с variable.lml.')
+        b_log = ctk.CTkButton(rowb, text='Открыть лог', width=120,
+                              height=32, state='disabled',
+                              command=lambda: _open_log())
+        b_log.pack(side='left', padx=3)
+        Tooltip(b_log, 'Открыть лог последнего прогона.')
+
+        def _open_log():
+            p = state.get('log')
+            if not p or not os.path.isfile(p):
+                self._toast('Лог ещё не создан — сначала Скан или '
+                            'Применить', kind='err')
+                return
+            try:
+                os.startfile(p)
+            except Exception as e:
+                self._toast('Не открыть лог: %s (%s)' % (e, p), kind='err')
+
+        def _run(apply_):
+            tgt = e_dir.get().strip().strip('"')
+            if not tgt:
+                self._toast('Укажи карту или файл variable.lml', kind='err')
+                return
+            if not os.path.exists(tgt):
+                self._toast('Не найдено: %s' % tgt, kind='err')
+                return
+            for b in (b_scan, b_apply):
+                b.configure(state='disabled')
+            out.configure(state='normal')
+            out.delete('1.0', 'end')
+            out.configure(state='disabled')
+            stamp = time.strftime('%Y%m%d_%H%M%S')
+            logp = cfgwork.file(self._cfg_path(),
+                                'varfix_%s.log' % stamp)
+            state['log'] = logp
+            cmd = [sys.executable, '-u', os.path.join(HERE,
+                   'tool_lml_var_fix.py'), tgt]
+            if apply_:
+                cmd.append('--apply')
+            cmd += ['--log', logp]
+            _log_line('=== Ремонт глобалок (%s) ==='
+                      % ('ЗАПИСЬ' if apply_ else 'план'))
+            _log_line('цель: %s' % tgt)
+            _log_line('')
+
+            def work():
+                err = None
+
+                def _on_line(ln):
+                    self._safe_after(win, lambda m=ln: _log_line(m))
+                    return False
+                try:
+                    rc, _ = self._run_streamed(cmd, on_line=_on_line)
+                except Exception as e:
+                    rc, err = 2, str(e)
+
+                def fin():
+                    for b in (b_scan, b_apply):
+                        try:
+                            b.configure(state='normal')
+                        except Exception:
+                            pass
+                    if err:
+                        _log_line('ОШИБКА: %s' % err)
+                    if state.get('log') and os.path.isfile(state['log']):
+                        b_log.configure(state='normal')
+                    _log_line('')
+                    _log_line('>>> %s' % (
+                        'Готово: чисто или записано (см. выше)' if rc == 0
+                        else ('Есть правки — план выше' if rc == 1 else
+                              ('Отказ: E-грамматика/NUL/не-UTF-8 — '
+                               'правь вручную' if rc == 3 else
+                               'Ошибка входа (путь/файл) — '
+                               'смотреть вывод выше'))))
+                self._safe_after(win, fin)
+            threading.Thread(target=work, daemon=True).start()
+
+        self._win_reg('varfix', win)
         return win
 
     # 03.11: тест-карта (--make-test-map) — диагностика крашей
