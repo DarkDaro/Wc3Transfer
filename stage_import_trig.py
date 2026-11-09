@@ -128,7 +128,15 @@ def copy_trigger_set(src, tgt, deploy_to='IMP', dry=False, dedup=True,
         # значит замена набора не оставляет старые флаги.
         if disabled:
             sec_lines.append('        Disab')
-    sec_text = chr(10).join(sec_lines) + chr(10)
+    # 09.11 (v6.4.8): дописка в стиле концевиков СУЩЕСТВУЮЩЕГО каталога —
+    # раньше секция писалась всегда с LF, а w3x2lni пишет CRLF
+    # (backend_lml.lua '\r\n') -> смешанные концы строк (W4 lml-проверки).
+    # Пустой каталог: CRLF (канон w3x2lni).
+    _crlf = cat.count(chr(13) + chr(10))
+    _lf = cat.count(chr(10)) - _crlf
+    _nl = (chr(13) + chr(10)) if (_crlf * 2 >= _lf and (_crlf or _lf)) \
+        or (not _crlf and not _lf) else chr(10)
+    sec_text = _nl.join(sec_lines) + _nl
     if disabled:
         log('каталог: записи с флагом Disab — импорт ОТКЛЮЧЁННЫМИ')
 

@@ -37,7 +37,7 @@ import tileset_ref  # 09.11 (v6.4.3): словарь тайлсетов/плит
 # 07.11: версия приложения — в заголовке окна, шапке и на вкладке
 # «Настройки». Правило: любое изменение transfer_gui_ctk.py повышает
 # версию (фича — второй разряд, фикс/правка — третий) в том же коммите.
-APP_VERSION = '6.4.7'
+APP_VERSION = '6.4.8'
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(HERE, 'transfer_config.json')
@@ -3063,6 +3063,24 @@ class App(ctk.CTk):
            "в variable.lml. Лог: файл:строка:колонка + код (E/W/S/V).\n"
            "Цель: папка ИЛИ один файл (кнопки «папка/файл»).",
            pos=17)
+        # 09.11 (v6.4.8): ремонт каталога (tool_lml_catalog_fix) — заявка
+        # DarkDaro по логу lml-проверки: «все что с триггерами связано
+        # чиним и доделываем ремонт каталога»
+        self.b_catfix = ab_svc('Проверка и чистка', "Каталог .lml: ремонт...",
+           self._catalog_fix_window,
+           "РЕМОНТ catalog.lml (tool_lml_catalog_fix), dry-run по "
+           "умолчанию:\n"
+           "S7 записи без файла на диске — удаляются с флагами (w3x2lni:\n"
+           "запись без файла = фантомная папка, «сорванный импорт»);\n"
+           "S6 дубли ЗНАЧЕНИЙ — поздним добавляется « 2», « 3» (InitTrig-\n"
+           "коллизия уходит); S5 дубли записей и S9 пустые — удаляются;\n"
+           "флаг с отступом 4 пере-отступается на 8 (канон), флаг-сирота\n"
+           "удаляется; BOM снимается; смешанные концы строк — один стиль\n"
+           "(канон w3x2lni CRLF). НЕ трогается: U+FFFD/невидимки в именах\n"
+           "(разорвёт связку запись<->файл), неизвестные флаги (локали).\n"
+           "ОТКАЗ при грамматических ошибках (E*)/NUL/не-UTF-8 — сначала\n"
+           "ручная правка. Бэкап + manifest при записи.",
+           color='warn', pos=18)
         # 06.11: валидатор целостности приложения (tool_integrity.py,
         # по образцу doctor из TextTools) — 07.11 переехал на вкладку
         # «Настройки» (карточка «Программа»)
@@ -8699,6 +8717,180 @@ class App(ctk.CTk):
             threading.Thread(target=work, daemon=True).start()
 
         self._win_reg('charclean', win)
+        return win
+
+    # 09.11 (v6.4.8): ремонт каталога — режим Обслуживания
+    # (tool_lml_catalog_fix)
+
+    def _catalog_fix_window(self):
+        """09.11 (v6.4.8): ремонт trigger/catalog.lml.
+        Заявка DarkDaro (лог lml-проверки): в каталоге сотни S7 (записи
+        без файла — «сорванный импорт»), S6 (дубли значений — InitTrig-
+        коллизии), S5/S9, смешанные EOL. Скан = план без записи,
+        «Применить» = запись с бэкапом + manifest. Отказ при E-грамматике
+        (код 3) — модель строк ненадёжна, сначала ручная правка."""
+        w0 = self._win_existing('catfix')
+        if w0 is not None:
+            return w0
+        win = ctk.CTkToplevel(self)
+        win.title('Ремонт каталога .lml')
+
+        def _front():
+            try:
+                win.lift()
+                win.focus_force()
+            except Exception:
+                pass
+        win.after(200, _front)
+
+        top, ti = self._card(win, 'Цель')
+        top.pack(fill='x', padx=8, pady=6)
+        row1 = ctk.CTkFrame(ti, fg_color="transparent")
+        row1.pack(fill="x", pady=(2, 0))
+        ctk.CTkLabel(row1, text='Карта / каталог:',
+                     font=FONT_SMALL).pack(side='left')
+        e_dir = ctk.CTkEntry(row1, font=FONT_MONO, height=30)
+        e_dir.pack(side='left', fill='x', expand=True, padx=6)
+        pre = self.cfg.get('catfix', {}).get('last_dir', '')
+        e_dir.insert(0, pre if pre else self.e_tgt.get().strip())
+        Tooltip(e_dir, 'Карта-lni (папка с trigger\\) или файл\n'
+                       'catalog.lml. Записи сверяются с диском:\n'
+                       'trigger\\<секция>\\<ключ>.{j,lml,txt}.')
+        self._add_hist(e_dir, 'map')
+        self._bind_cfg_path(e_dir, 'catfix', 'last_dir')
+
+        def _pick_dir():
+            import tkinter.filedialog as fd
+            d = fd.askdirectory(initialdir=e_dir.get().strip() or HERE)
+            if d:
+                e_dir.delete(0, 'end')
+                e_dir.insert(0, d.replace('/', '\\'))
+        ctk.CTkButton(row1, text='...', width=36, height=30,
+                      command=_pick_dir).pack(side='left')
+        ctk.CTkLabel(ti, text='Удаляется: запись без файла + её флаги '
+                              '(S7), поздний дубль записи (S5), пустые '
+                              '(S9), флаг-сирота (S4). Переименуется: '
+                              'дубли значений « 2», « 3» (S6). '
+                              'Ре-отступ: флаг с отступом 4 -> 8. '
+                              'НЕ трогается: невидимки/U+FFFD в именах, '
+                              'неизвестные флаги (локали).',
+                     font=FONT_MICRO, text_color=T('muted'),
+                     justify='left', wraplength=560).pack(fill='x',
+                                                          pady=(6, 0))
+
+        out = ctk.CTkTextbox(win, font=FONT_MONO, height=300)
+        out.pack(fill='both', expand=True, padx=8, pady=6)
+        out.insert('1.0',
+            'Ремонт trigger/catalog.lml (tool_lml_catalog_fix.py)\n\n'
+            '  Эталон: w3x2lni frontend_lml.lua — запись каталога без\n'
+            '  файла на диске становится ФАНТОМНОЙ ПАПКОЙ в редакторе\n'
+            '  («сорванный импорт»); InitTrig_<значение> генерится из\n'
+            '  значения записи, дубли значений = коллизия функций.\n\n'
+            '  Скан      — план правок без записи (по умолчанию).\n'
+            '  Применить — запись с бэкапом catalog.lml.bak-<штамп>\n'
+            '              и manifest json рядом с каталогом.\n'
+            '  ОТКАЗ     — при грамматических ошибках (E*), NUL или\n'
+            '              не-UTF-8: сначала ручная правка / чистка.')
+        out.configure(state='disabled')
+
+        state = {'log': None}
+
+        def _log_line(msg):
+            out.configure(state='normal')
+            out.insert('end', msg + '\n')
+            out.see('end')
+            out.configure(state='disabled')
+
+        rowb = ctk.CTkFrame(win, fg_color="transparent")
+        rowb.pack(fill="x", padx=8, pady=(4, 6))
+        b_scan = ctk.CTkButton(rowb, text='Скан (без записи)', width=150,
+                               height=32, command=lambda: _run(False))
+        b_scan.pack(side='left', padx=3)
+        Tooltip(b_scan, 'План правок: что будет удалено/переименовано —\n'
+                        'без записи. Лог в <конфиг>_work/catfix_<штамп>.log')
+        b_apply = ctk.CTkButton(rowb, text='Применить (запись!)', width=150,
+                                height=32, fg_color=WARN, hover_color=WARN_H,
+                                command=lambda: _run(True))
+        b_apply.pack(side='left', padx=3)
+        Tooltip(b_apply, 'Записать ремонт (сначала сделай Скан).\n'
+                         'Бэкап + manifest рядом с catalog.lml.')
+        b_log = ctk.CTkButton(rowb, text='Открыть лог', width=120,
+                              height=32, state='disabled',
+                              command=lambda: _open_log())
+        b_log.pack(side='left', padx=3)
+        Tooltip(b_log, 'Открыть лог последнего прогона.')
+
+        def _open_log():
+            p = state.get('log')
+            if not p or not os.path.isfile(p):
+                self._toast('Лог ещё не создан — сначала Скан или '
+                            'Применить', kind='err')
+                return
+            try:
+                os.startfile(p)
+            except Exception as e:
+                self._toast('Не открыть лог: %s (%s)' % (e, p), kind='err')
+
+        def _run(apply_):
+            tgt = e_dir.get().strip().strip('"')
+            if not tgt:
+                self._toast('Укажи карту или файл catalog.lml', kind='err')
+                return
+            if not os.path.exists(tgt):
+                self._toast('Не найдено: %s' % tgt, kind='err')
+                return
+            for b in (b_scan, b_apply):
+                b.configure(state='disabled')
+            out.configure(state='normal')
+            out.delete('1.0', 'end')
+            out.configure(state='disabled')
+            stamp = time.strftime('%Y%m%d_%H%M%S')
+            logp = cfgwork.file(self._cfg_path(),
+                                'catfix_%s.log' % stamp)
+            state['log'] = logp
+            cmd = [sys.executable, '-u', os.path.join(HERE,
+                   'tool_lml_catalog_fix.py'), tgt]
+            if apply_:
+                cmd.append('--apply')
+            cmd += ['--log', logp]
+            _log_line('=== Ремонт каталога (%s) ==='
+                      % ('ЗАПИСЬ' if apply_ else 'план'))
+            _log_line('цель: %s' % tgt)
+            _log_line('')
+
+            def work():
+                err = None
+
+                def _on_line(ln):
+                    self._safe_after(win, lambda m=ln: _log_line(m))
+                    return False
+                try:
+                    rc, _ = self._run_streamed(cmd, on_line=_on_line)
+                except Exception as e:
+                    rc, err = 2, str(e)
+
+                def fin():
+                    for b in (b_scan, b_apply):
+                        try:
+                            b.configure(state='normal')
+                        except Exception:
+                            pass
+                    if err:
+                        _log_line('ОШИБКА: %s' % err)
+                    if state.get('log') and os.path.isfile(state['log']):
+                        b_log.configure(state='normal')
+                    _log_line('')
+                    _log_line('>>> %s' % (
+                        'Готово: чисто или записано (см. выше)' if rc == 0
+                        else ('Есть правки — план выше' if rc == 1 else
+                              ('Отказ: E-грамматика/NUL/не-UTF-8 — '
+                               'правь вручную' if rc == 3 else
+                               'Ошибка входа (путь/каталог) — '
+                               'смотреть вывод выше'))))
+                self._safe_after(win, fin)
+            threading.Thread(target=work, daemon=True).start()
+
+        self._win_reg('catfix', win)
         return win
 
     # 03.11: тест-карта (--make-test-map) — диагностика крашей

@@ -242,7 +242,14 @@ def main():
                     nums = [int(m.group(1)) for m in re.finditer(r"^'?(\d{3})-", cat, re.M)]
                     nxt = max(nums) + 1 if nums else 1
                     line = "'%03d-%s': '%s'" % (nxt, deploy_to, deploy_to)
-                    cat = cat.rstrip() + chr(10) + line + chr(10)
+                    # 09.11 (v6.4.8): дописка в стиле концевиков файла
+                    # (LF-дописка в CRLF-каталог = смешанные концы строк,
+                    # W4 lml-проверки)
+                    _crlf = cat.count(chr(13) + chr(10))
+                    _lf = cat.count(chr(10)) - _crlf
+                    _nl = (chr(13) + chr(10)) if _crlf * 2 >= _lf and _lf \
+                        else chr(10)
+                    cat = cat.rstrip() + _nl + line + _nl
                     io.open(cat_p, 'wb').write(cat.encode('utf-8'))
                     print('catalog.lml: дописана папка %03d-%s' % (nxt, deploy_to))
                 else:
