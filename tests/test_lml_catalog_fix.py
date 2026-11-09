@@ -75,9 +75,11 @@ def main():
     check('dry-run код 1', r.returncode == 1, 'rc=%r' % r.returncode)
     check('dry-run не пишет', before == after)
     check('dry-run пишет S7 в выводе', '[S7]' in r.stdout)
-    rep = [f for f in os.listdir(os.path.join(root, 'trigger'))
+    rep = [f for f in os.listdir(root)
            if f.startswith('catalog_fix_report_')]
-    check('dry-run оставил отчёт', len(rep) == 1)
+    check('dry-run оставил отчёт В КОРНЕ карты (не в trigger/, иначе '
+          'следующая lml-проверка ловит сам отчёт)', len(rep) == 1,
+          repr(os.listdir(root)))
 
     # 2. apply: S7 удалён, бэкап + manifest, живая осталась
     r = run_tool([root, '--apply'])

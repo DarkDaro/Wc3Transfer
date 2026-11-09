@@ -435,7 +435,8 @@ def run(target, apply_=False, eol_target='crlf', outpath=None,
     if not apply_:
         say('dry-run: файл не изменён. Для записи добавь --apply '
             '(бэкап + manifest создадутся автоматически).')
-        _write_report(cat, target, notes, outpath, applied=False)
+        _write_report(cat, target, notes, outpath, applied=False,
+                      base=map_root)
         return 1
     eol_nl = '\r\n' if eff_eol == 'crlf' else '\n'
     new_text = apply_actions(lines, actions, eol_nl)
@@ -470,13 +471,14 @@ def run(target, apply_=False, eol_target='crlf', outpath=None,
     if actions2:
         say('ВНИМАНИЕ: после ремонта остались правки (%d) — прогони '
             'ремонт ещё раз (каскад).' % len(actions2))
-        _write_report(cat, target, notes + notes2, outpath, applied=True)
+        _write_report(cat, target, notes + notes2, outpath, applied=True,
+                      base=map_root)
         return 1
-    _write_report(cat, target, notes, outpath, applied=True)
+    _write_report(cat, target, notes, outpath, applied=True, base=map_root)
     return 1
 
 
-def _write_report(cat, target, notes, outpath, applied):
+def _write_report(cat, target, notes, outpath, applied, base=None):
     lines = ['ремонт catalog.lml (эталон: w3x2lni frontend_lml.lua)',
              'цель: %s' % target,
              'каталог: %s' % cat,
@@ -490,7 +492,9 @@ def _write_report(cat, target, notes, outpath, applied):
     rep = outpath
     if not rep:
         stamp = time.strftime('%Y%m%d_%H%M%S')
-        rep = os.path.join(os.path.dirname(cat),
+        # 09.11: отчёт — В КОРЕНЬ карты (не в trigger/): иначе .txt-отчёт
+        # сам же ловится следующим прогоном lml-проверки (W2 BOM)
+        rep = os.path.join(base or os.path.dirname(cat),
                            'catalog_fix_report_%s.txt' % stamp)
     try:
         io.open(rep, 'wb').write(

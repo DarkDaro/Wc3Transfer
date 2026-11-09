@@ -143,11 +143,16 @@ def run(target, apply_=False, eol_target='crlf', outpath=None,
 
     if os.path.isdir(os.path.join(target, 'trigger')):
         var = os.path.join(target, 'trigger', 'variable.lml')
+        map_root = target
     elif os.path.basename(os.path.abspath(target)).lower() == 'trigger':
         var = os.path.join(target, 'variable.lml')
+        map_root = os.path.dirname(os.path.abspath(target))
     elif os.path.isfile(target) \
             and os.path.basename(target).lower() == 'variable.lml':
         var = target
+        d = os.path.dirname(os.path.abspath(target))
+        map_root = os.path.dirname(d) \
+            if os.path.basename(d).lower() == 'trigger' else None
     else:
         say('нужна карта-lni, папка trigger/ или файл variable.lml: %s'
             % target)
@@ -222,7 +227,8 @@ def run(target, apply_=False, eol_target='crlf', outpath=None,
     if not apply_:
         say('dry-run: файл не изменён. Для записи добавь --apply '
             '(бэкап + manifest создадутся автоматически).')
-        _write_report(var, target, notes, outpath, applied=False)
+        _write_report(var, target, notes, outpath, applied=False,
+                      base=map_root)
         return 1
     drop_set = set(drops)
     nl = '\r\n' if eff_eol == 'crlf' else '\n'
@@ -263,13 +269,14 @@ def run(target, apply_=False, eol_target='crlf', outpath=None,
     if d2:
         say('ВНИМАНИЕ: после ремонта остались дубли (%d) — прогони ещё '
             'раз.' % len(d2))
-        _write_report(var, target, notes, outpath, applied=True)
+        _write_report(var, target, notes, outpath, applied=True,
+                      base=map_root)
         return 1
-    _write_report(var, target, notes, outpath, applied=True)
+    _write_report(var, target, notes, outpath, applied=True, base=map_root)
     return 1
 
 
-def _write_report(var, target, notes, outpath, applied):
+def _write_report(var, target, notes, outpath, applied, base=None):
     lines = ['ремонт variable.lml (эталон: w3x2lni load_vars/pack_var)',
              'цель: %s' % target,
              'файл: %s' % var,
@@ -282,7 +289,9 @@ def _write_report(var, target, notes, outpath, applied):
     rep = outpath
     if not rep:
         stamp = time.strftime('%Y%m%d_%H%M%S')
-        rep = os.path.join(os.path.dirname(var),
+        # 09.11: отчёт — В КОРЕНЬ карты (не в trigger/): иначе .txt-отчёт
+        # сам же ловится следующим прогоном lml-проверки (W2 BOM)
+        rep = os.path.join(base or os.path.dirname(var),
                            'var_fix_report_%s.txt' % stamp)
     try:
         io.open(rep, 'wb').write(
