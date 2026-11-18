@@ -58,7 +58,7 @@ FORMAT_RESEARCH.md §4 (дословно из кода w3x2lni), PROJECT_MAP.md.
 
 - `table/imp.ini` и бинарный `war3map.imp` — СПИСОК УПАКОВКИ, а не
   ссылки: наличие пути в imp не значит, что карта реально использует
-  ассет (tool_unused_models distinguishes). При сборке w3x2lni
+  ассет (это различает tool_unused_models). При сборке w3x2lni
   ПЕРЕСОБИРАЕТ imp: итог = все не-движковые файлы вывода + старые
   импорты вне игнор-листа (`core/map-builder/save.lua:build_imp`).
 - Известные причины отказа WE из-за импортов на 1.26 (WC3 Map Doctor):
