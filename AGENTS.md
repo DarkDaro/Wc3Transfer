@@ -223,7 +223,7 @@ bash scripts/pipeline.sh   # код 0 = можно коммитить; код 1 
 | `docs/state.md` | `DEVELOPMENT.md` | Архитектура, ключи конфига, правила эксплуатации, известные особенности |
 | `docs/dev-log.md` | `CHANGELOG.md` | Хронология правок по датам |
 | `README.md` | `README.md` | Визитка: что это, запуск, ограничения, ссылки на документацию |
-| `PROJECT_MAP.md` | `PROJECT_MAP.md` | Карта проекта: какой файл за что отвечает (обновлена 22.10.2026) |
+| `PROJECT_MAP.md` | `PROJECT_MAP.md` | Карта проекта: какой файл за что отвечает (обновлена 19.11.2026) |
 | `GUI_GUIDE.md` | `GUI_GUIDE.md` | Работа в GUI: какие кнопки и в какой последовательности |
 
 Дублировать `DEVELOPMENT.md` и `CHANGELOG.md` файлами `docs/state.md` и
