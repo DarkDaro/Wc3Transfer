@@ -7,6 +7,7 @@
 #   3. Следы незакрытых правок: TODO/FIXME/XXX и git-конфликты
 #      в трекаемых .py/.json/.md (исключая этот скрипт и CHANGELOG — там TODO уместны)
 #   4. Принадлежность секретов: в трекаемых файлах нет github_pat_/ghp_/.gt-ссылок
+#   5. (опционально, флаг --tests) прогон tests/test_*.py через scripts/run_tests.sh
 #
 # Что НЕ проверяет (вне зоны pipeline):
 #   - .j/.ini/.lml — игровое содержимое, его верифицирует stage_verify.py
@@ -14,15 +15,22 @@
 #   - форматирование/код-стайл — вне дисциплины проекта
 #
 # Выход: 0 = зелёный (можно коммитить), 1 = красный (чанк не закрыт).
-# Запуск: bash scripts/pipeline.sh [—quiet для краткого вывода]
+# Запуск: bash scripts/pipeline.sh [--quiet] [--tests]
 
 set -uo pipefail
 
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO_DIR"
 
-QUIET="${1:-}"
-[ "$QUIET" = "--quiet" ] && QUIET=1 || QUIET=0
+QUIET=0
+RUN_TESTS=0
+for _arg in "$@"; do
+    case "$_arg" in
+        --quiet) QUIET=1 ;;
+        --tests) RUN_TESTS=1 ;;
+        *) ;;
+    esac
+done
 
 red()    { [ "$QUIET" = 1 ] || printf '\033[31m%s\033[0m\n' "$*"; }
 green()  { [ "$QUIET" = 1 ] || printf '\033[32m%s\033[0m\n' "$*"; }
@@ -34,7 +42,7 @@ fail=0
 bold "=== pipeline.sh: Wc3Transfer ==="
 
 # ---------- 1. Python: py_compile ----------
-bold "[1/4] Python: py_compile"
+bold "[1/5] Python: py_compile"
 py_files=$(git ls-files '*.py')
 if [ -z "$py_files" ]; then
     yellow "  (нет .py файлов для проверки)"
@@ -54,7 +62,7 @@ else
 fi
 
 # ---------- 2. JSON-валидация ----------
-bold "[2/4] JSON: валидность"
+bold "[2/5] JSON: валидность"
 json_files=$(git ls-files '*.json' | grep -v '\.bak$')
 if [ -z "$json_files" ]; then
     yellow "  (нет .json файлов для проверки)"
@@ -74,7 +82,7 @@ else
 fi
 
 # ---------- 3. Следы незакрытых правок ----------
-bold "[3/4] Следы правок: TODO/FIXME/XXX и git-конфликты"
+bold "[3/5] Следы правок: TODO/FIXME/XXX и git-конфликты"
 # Исключения: CHANGELOG (история, там TODO уместны) и сам pipeline.sh
 # (в его комментариях упоминаются слова TODO/FIXME/XXX как описание проверок).
 # Паттерн с двоеточием на конце: git grep -n возвращает «файл:строка:текст»,
@@ -107,7 +115,7 @@ else
 fi
 
 # ---------- 4. Секреты ----------
-bold "[4/4] Секреты: утечек токенов в трекаемых файлах"
+bold "[4/5] Секреты: утечек токенов в трекаемых файлах"
 # Ищем типичные паттерны PAT и classic gh-токенов
 secret_hits=$(git grep -nE 'github_pat_[0-9A-Za-z_]{20,}|ghp_[0-9A-Za-z]{36,}' 2>/dev/null || true)
 if [ -n "$secret_hits" ]; then
@@ -118,6 +126,17 @@ if [ -n "$secret_hits" ]; then
     fail=1
 else
     green "  ✓ токенов в трекаемых файлах нет"
+fi
+
+# ---------- 5. Тесты (опционально) ----------
+if [ "$RUN_TESTS" = 1 ]; then
+    bold "[5/5] Тесты: tests/test_*.py (scripts/run_tests.sh)"
+    if bash scripts/run_tests.sh; then
+        green "  ✓ тесты зелёные"
+    else
+        red "  ✗ тесты красные"
+        fail=1
+    fi
 fi
 
 # ---------- Итог ----------
