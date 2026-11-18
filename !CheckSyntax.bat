@@ -9,3 +9,10 @@ setlocal
 cd /d "%~dp0"
 set MAP=C:\AgentLetta\LOWWWW222
 call check_pjass.bat "%MAP%"
+set RC=%ERRORLEVEL%
+if not "%RC%"=="0" (
+    echo [ERROR] check_pjass.bat finished with exit code %RC%.
+    echo Report: pjass_report.txt next to this bat, if a check ran.
+    pause
+)
+exit /b %RC%
