@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """07.11 (v6.3): все поля ввода/вывода имеют меню буфера обмена (ПКМ).
-Запуск: xvfb-run -a python3 tests/test_clip_menu.py
+Запуск: bash scripts/run_tests.sh (Xvfb поднимается сам)
+или xvfb-run -a python3 tests/test_clip_menu.py.
+Коды: 0 — пройден, 1 — провал, 3 — среда (нет GUI-стека/дисплея).
 """
 import os, sys, time
 
@@ -8,10 +10,17 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 os.chdir(HERE)
 
-import tkinter as tk
-import customtkinter as ctk
+# 19.11 (TD-05): в чистой среде без customtkinter тест падал молчаливым
+# ImportError — печатаем причину и подсказку.
+try:
+    import tkinter as tk
+    import customtkinter as ctk
 
-import transfer_gui_ctk as g
+    import transfer_gui_ctk as g
+except ImportError as e:
+    print('FAIL среда: нет GUI-стека (%s).' % e)
+    print('Подсказка: pip install -r requirements.txt')
+    sys.exit(3)
 
 FAILED = []
 
@@ -53,7 +62,15 @@ def walk(w, found, missing, seen):
 
 
 def main():
-    app = g.App()
+    try:
+        app = g.App()
+    except Exception as e:
+        # 19.11 (TD-05): отсутствие дисплея — внятная подсказка вместо traceback
+        if 'display' in str(e).lower():
+            print('FAIL среда: нет дисплея (%s).' % str(e)[:80])
+            print('Подсказка: bash scripts/run_tests.sh (сам поднимает Xvfb)')
+            sys.exit(3)
+        raise
     app.update_idletasks()
     app.update()
 

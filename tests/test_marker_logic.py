@@ -10,14 +10,31 @@
 #   - метод/функция/lambda без *_window в коде   -> прямой запуск (False);
 #   - '_window' только внутри СТРОКИ в lambda    -> False (ложных
 #     срабатываний на текстовые константы нет — co_names их не содержит).
-# Запуск: python3 tests/test_marker_logic.py (оффлайн). Коды 0/1/2.
+# Запуск: python3 tests/test_marker_logic.py (оффлайн). Коды 0/1/2,
+# 3 — среда (нет customtkinter).
 import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, ROOT)
-import transfer_gui_ctk as G  # noqa: E402
+
+# 19.11 (TD-05): модуль GUI импортирует customtkinter на уровне пакета;
+# его собственный гвард (20.10, для pythonw) при отсутствии библиотеки
+# пишет в logs/gui_crash.log и делает sys.exit(1) — из теста это видно
+# как SystemExit без подсказки в консоли. Обе ситуации -> код 3 с подсказкой.
+try:
+    import transfer_gui_ctk as G  # noqa: E402
+except ImportError as e:
+    print('FAIL среда: нет GUI-стека (%s).' % e)
+    print('Подсказка: pip install -r requirements.txt')
+    sys.exit(3)
+except SystemExit:
+    print('FAIL среда: transfer_gui_ctk завершился на импорте '
+          '(обычно нет customtkinter).')
+    print('Подсказка: pip install -r requirements.txt; '
+          'подробности — logs/gui_crash.log')
+    sys.exit(3)
 
 
 class Fake:

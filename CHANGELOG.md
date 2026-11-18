@@ -1,4 +1,18 @@
 # Список изменений Wc3Transfer
+## 19.11 — подсказки среды в GUI-тестах: test_clip_menu и test_marker_logic (SG-DEBT5-1119A)
+
+- В чистой среде (нет customtkinter/дисплея) оба теста завершались
+  молчаливым кодом выхода. Теперь: причина + подсказка
+  («pip install -r requirements.txt» / «bash scripts/run_tests.sh —
+  сам поднимает Xvfb»), код 3.
+- Нюанс: transfer_gui_ctk при отсутствии customtkinter сам печатает
+  диалог (pythonw) и делает sys.exit(1) с записью в logs/gui_crash.log —
+  из теста это видно только как SystemExit; test_marker_logic ловит и
+  этот путь, отсылая к gui_crash.log.
+- Коды тестов: 0 — пройден, 1 — провал, 2 — внутренний, 3 — среда.
+- Замер 19.11: чистая среда (python3 -S) — rc 3 с подсказкой; полный
+  набор с customtkinter — 17/17 зелёный.
+
 ## 19.11 — единый прогон тестов: scripts/run_tests.sh + pipeline --tests (SG-DEBT4-1119A)
 
 - `scripts/run_tests.sh` — прогон ВСЕХ автономных тестов `tests/test_*.py`
