@@ -1,4 +1,30 @@
 # Список изменений Wc3Transfer
+## 20.11 — префлайт-валидатор карты: tool_preflight.py (R-01/TD-12)
+
+- Новый инструмент «один запуск = один вердикт»: шаг 1 tool_lml_check,
+  шаг 2 tool_trigger_check, шаг 3 при найденной базе w3x2lni — сборка
+  lni->w3x ВО ВРЕМЕННУЮ папку (исходники не трогаются, tmp удаляется)
+  с разбором протокола CLI w3x2lni (Content-Length, script/share/
+  protocol.lua), report уровней 1/2 и <база>/log/report.log.
+- База ищется по transfer_config.json (source -> родитель папки;
+  mapping.prebuilt_dir -> корень до компонента data), либо --base.
+- Коды префлайта PF-E1..PF-E6 (блокируют), PF-W1..PF-W4 (не блокируют),
+  PF-I1 (сборка пропущена — без базы вердикт ГОТОВО с пометкой, код
+  выхода отражает только фактические находки). Известные маркеры сборки:
+  WTG_UI_NOT_FOUND, WTG_ERROR_ARG, TEXT_TOO_LONG_IN_WTG, «commas and
+  double quotes», «Need complete (listfile)».
+- Коды выхода: 0 ГОТОВО, 1 НЕ ГОТОВО, 2 ошибка входа. Отчёт
+  preflight_report.txt рядом с картой (utf-8-sig) при НЕ ГОТОВО или
+  предупреждениях; --out FILE — всегда. Read-only.
+- Самотест --selftest (12 фикс на синтетических lni-папках: контракт
+  catalog.lml, mark .w3x = шапка+«W2L\01», протокол w2l, find_base);
+  тест-обёртка tests/test_preflight.py (9 проверок: CLI, отчёт,
+  read-only, prebuilt_dir). Сборка w2l.exe в песочнице невозможна —
+  шаг 3 деградирует «сборка пропущена», как и задумано в REWORK_PLAN.
+- Основание: knowledge/05_W3X2LNI.md § «Команды CLI» — отдельного
+  CLI-валидатора у w3x2lni нет, самый сильный интегральный тест
+  lni-папки — сама сборка.
+
 ## 19.11 — !CheckSyntax.bat: обработка кода выхода check_pjass.bat (SG-DEBT7-1119A)
 
 - Внешний батник раньше просто вызывал check_pjass.bat: при раннем
