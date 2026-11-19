@@ -3099,6 +3099,34 @@ class App(ctk.CTk):
            "типы-мусор (V4), невидимки. ОТКАЗ при E-грамматике/NUL/\n"
            "не-UTF-8. Бэкап + manifest при записи.",
            color='warn', pos=19)
+        # 20.11 (R-02/TD-12): префлайт карты перед выдачей (tool_preflight)
+        # — REWORK_PLAN R-01: «один запуск = один вердикт», самый сильный
+        # интегральный тест лни-папки — сама сборка lni->w3x
+        self.b_preflight = ab_svc('Проверка и чистка', "Префлайт карты...",
+           lambda: self._diag_window(
+               'preflight', 'Префлайт карты (готовность к выдаче)',
+               [('Карта (lni):', lambda: self.e_tgt.get().strip(), 'dir',
+                 'lni-папка карты. Проверки: tool_lml_check (грамматика lml),\n'
+                 'tool_trigger_check (код), при найденной базе w3x2lni —\n'
+                 'сборка lni->w3x ВО ВРЕМЕННУЮ папку (исходники не трогаются).\n'
+                 'Вердикт: ГОТОВО / НЕ ГОТОВО. Только чтение.'),
+                ('База w3x2lni (необязательно):', lambda: '', 'dir',
+                 'Путь к базе w3x2lni (папка с w2l.exe/w3x2lni.exe).\n'
+                 'Пусто — база берётся из transfer_config.json (source /\n'
+                 'mapping.prebuilt_dir); не найдена — сборка пропускается\n'
+                 'с пометкой PF-I1, вердикт по фактическим находкам.')],
+               lambda v: self._cmd_preflight(v),
+               btn_label='Префлайт'),
+           "ПРЕФЛАЙТ (tool_preflight, R-01/TD-12): один запуск = один\n"
+           "вердикт ГОТОВО/НЕ ГОТОВО. Шаг 1 — грамматика lml по эталону\n"
+           "LmlParse.h, шаг 2 — баланс кода (tool_trigger_check), шаг 3 —\n"
+           "сборка lni->w3x во временную папку: StormLib + все конвертеры\n"
+           "+ checker — у w3x2lni отдельного CLI-валидатора нет, сборка —\n"
+           "самый сильный интегральный тест (knowledge/05_W3X2LNI.md).\n"
+           "PF-E* (ошибки) блокируют выдачу, PF-W* — предупреждения.\n"
+           "Известные маркеры сборки: WTG_UI_NOT_FOUND, WTG_ERROR_ARG,\n"
+           "TEXT_TOO_LONG_IN_WTG. Родственный батник: preflight_map.bat.",
+           color='warn', pos=20)
         # 06.11: валидатор целостности приложения (tool_integrity.py,
         # по образцу doctor из TextTools) — 07.11 переехал на вкладку
         # «Настройки» (карточка «Программа»)
@@ -5777,6 +5805,17 @@ class App(ctk.CTk):
         cmd = [sys.executable, '-u', os.path.join(HERE, 'tool_lml_check.py'), tgt]
         if len(vals) > 1 and vals[1]:
             cmd += ['--out', vals[1]]
+        return cmd
+
+    def _cmd_preflight(self, vals):
+        # 20.11 (R-02/TD-12): префлайт карты (tool_preflight) — только чтение
+        tgt = vals[0] if vals else ''
+        if not tgt:
+            raise ValueError('Укажи карту (lni-папку).')
+        cmd = [sys.executable, '-u',
+               os.path.join(HERE, 'tool_preflight.py'), tgt]
+        if len(vals) > 1 and vals[1]:
+            cmd += ['--base', vals[1]]
         return cmd
 
     def _cmd_pjass_check(self, vals):
