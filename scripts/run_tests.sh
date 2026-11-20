@@ -98,8 +98,16 @@ for t in tests/test_*.py; do
         skipped=$((skipped + 1))
         continue
     fi
+    # 21.11: не-GUI тесты не должны видеть X-сервер. Xvfb, поднятый для
+    # соседнего GUI-теста, превращал «быстрый отказ без ctk» (код 3) в
+    # вечное молчаливое зависание: гвард импорта transfer_gui_ctk открывал
+    # модальный диалог, некому нажать OK (см. v6.5.1 в CHANGELOG).
+    case "$GUI_DISPLAY_TESTS" in
+        *" $name "*) _py="python3" ;;
+        *) _py="env -u DISPLAY python3" ;;
+    esac
     _start=$(date +%s)
-    if timeout "$TIMEOUT_SECS" python3 "$t" >"$_last" 2>&1; then
+    if timeout "$TIMEOUT_SECS" $_py "$t" >"$_last" 2>&1; then
         _rc=0
     else
         _rc=$?
