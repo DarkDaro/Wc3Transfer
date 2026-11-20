@@ -57,7 +57,9 @@ NOT_CALL = {'if', 'elseif', 'not', 'function', 'type', 'native', 'globals',
 
 def _code_part(line):
     """Строка без содержимого строковых литералов и без комментария.
-    Возвращает (код, незакрытая_ли_строка)."""
+    Возвращает (код, незакрытая_ли_строка). Внутри строки \\X пропускает
+    2 символа — экранирование pjass token.l (TD-20; как в tool_trig_scan
+    и tool_cjass_check с 05.11)."""
     out = []
     ins = False
     i = 0
@@ -65,6 +67,10 @@ def _code_part(line):
     while i < n:
         c = line[i]
         if ins:
+            if c == '\\' and i + 1 < n:
+                # экранирование JASS (pjass token.l): \" и \\ не закрывают
+                i += 2
+                continue
             if c == '"':
                 ins = False
                 out.append('"')
