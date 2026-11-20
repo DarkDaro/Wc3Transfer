@@ -109,8 +109,14 @@ def check_catalog(root, trig_dir, bare_names, out):
             os.path.dirname(trig_dir)
             if os.path.basename(trig_dir).lower() == 'trigger' else root)
     except Exception as e:
-        out.append('catalog.lml: не разобран (%s) — сверка пропущена' % e)
-        return 0
+        # 21.11 (TD-24): молчаливый пропуск (return 0) маскировал
+        # сломанный каталог — проверка завершалась «успехом», сборка
+        # шла вслепую и падала у редактора. Разбор каталога =
+        # блокирующая ошибка: без сверки результат недостоверен.
+        out.append('catalog.lml: РАЗБОР УПАЛ (%s) — сверка каталога НЕ'
+                   ' выполнена, результат проверки НЕДОСТОВЕРЕН (раньше'
+                   ' пропуск маскировал поломку)' % e)
+        return 1
     n_no_file = n_no_init = n_bad_name = 0
     san2disp = {}   # TD-22: санированное имя -> [display-имена]
     for t in trigs:
