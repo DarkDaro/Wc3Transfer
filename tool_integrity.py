@@ -92,12 +92,15 @@ CONSIST = [
      'зеркало правила в тесте — единый счётчик'),
     ('tool_paren_repair.py', "if c == '\\\\' and i + 1 < n:",
      'экранирование строк \"/\\\\ по pjass token.l (TD-20)'),
-    ('tool_code_check.py', "if c == '\\\\' and i + 1 < n:",
-     'экранирование строк \"/\\\\ по pjass token.l (TD-20)'),
-    ('tool_cjass_check.py', "if c == '\\\\' and i + 1 < n:",
-     'экранирование строк \"/\\\\ по pjass token.l (TD-20)'),
-    ('tool_trig_scan.py', "if c == '\\\\' and i + 1 < n:",
-     'экранирование строк \"/\\\\ по pjass token.l (TD-20)'),
+    # 21.11 (v6.7.0): cjass/trig_scan — зонный find вместо посимвольного
+    # цикла (оптимизация, вывод эквивалентен: верификаторы scripts/);
+    # code_check импортирует кодовую часть из единого источника
+    ('tool_cjass_check.py', "bs = line.find('\\\\', j)",
+     'экранирование строк \"/\\\\ по pjass token.l (TD-20) — зонный find'),
+    ('tool_trig_scan.py', "bs = line.find('\\\\', j)",
+     'экранирование строк \"/\\\\ по pjass token.l (TD-20) — зонный find'),
+    ('tool_code_check.py', 'from tool_cjass_check import _code_part',
+     'кодовая часть строки — единый источник tool_cjass_check (TD-20)'),
     ('tool_lml_check.py', 'from stage_triggers import TRIGGER_FLAGS',
      'флаги lml — единственный источник stage_triggers'),
     ('stage_code.py', 'from stage_triggers import lml_unquote',

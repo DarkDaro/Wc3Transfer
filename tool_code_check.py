@@ -53,39 +53,16 @@ IMPORT_RE = re.compile(r'^\s*//!\s*import\s+(.+?)\s*$')
 # ключевые слова, которые не могут быть именем вызываемой функции
 NOT_CALL = {'if', 'elseif', 'not', 'function', 'type', 'native', 'globals',
             'endglobals', 'debug', 'library', 'endlibrary', 'scope', 'endscope'}
+# 21.11 (v6.7.0): суррогаты битой кодировки — один C-проход вместо
+# per-char genexpr в _read
+_SURROG_RE = re.compile(r'[\uDC80-\uDCFF]')
 
 
-def _code_part(line):
-    """Строка без содержимого строковых литералов и без комментария.
-    Возвращает (код, незакрытая_ли_строка). Внутри строки \\X пропускает
-    2 символа — экранирование pjass token.l (TD-20; как в tool_trig_scan
-    и tool_cjass_check с 05.11)."""
-    out = []
-    ins = False
-    i = 0
-    n = len(line)
-    while i < n:
-        c = line[i]
-        if ins:
-            if c == '\\' and i + 1 < n:
-                # экранирование JASS (pjass token.l): \" и \\ не закрывают
-                i += 2
-                continue
-            if c == '"':
-                ins = False
-                out.append('"')
-            i += 1
-            continue
-        if c == '"':
-            ins = True
-            out.append('"')
-            i += 1
-            continue
-        if c == '/' and i + 1 < n and line[i + 1] == '/':
-            break
-        out.append(c)
-        i += 1
-    return ''.join(out), ins
+# 21.11 (v6.7.0): кодовая часть строки — единый источник с
+# tool_cjass_check (была локальная посимвольная копия — второй по
+# горячести узел профиля на монолите). Экранирование \" и \\ по
+# pjass token.l (TD-20) внутри — зонный find.
+from tool_cjass_check import _code_part
 
 
 def _read(path):
@@ -93,7 +70,9 @@ def _read(path):
     raw = io.open(path, 'rb').read()
     bom = raw.startswith(b'\xef\xbb\xbf')
     s = raw.decode('utf-8', errors='surrogateescape').replace('\ufeff', '')
-    bad = sum(1 for c in s if 0xDC80 <= ord(c) <= 0xDCFF)
+    # 21.11 (v6.7.0): был genexpr на каждый символ (15 млн вызовов на
+    # монолите) — теперь один C-проход регэкспом
+    bad = len(_SURROG_RE.findall(s))
     return s, bom, bad
 
 

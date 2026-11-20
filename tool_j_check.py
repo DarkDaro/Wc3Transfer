@@ -59,6 +59,9 @@ except ImportError as _e:
 
 SEV_ERR = 'ОШИБКА'
 SEV_WARN = 'ПРЕДУПРЕЖДЕНИЕ'
+# 21.11 (v6.7.0): зоны 1/2 (строка/комментарий) в байтовой маске —
+# для C-уровневой сборки кодовой части строки (был genexpr на символ)
+_ZONE_RE = re.compile(rb'[\x01\x02]+')
 # порядок категорий в сводке и приоритет на строке
 CATS = ('vjass', 'cjass', 'directive', 'zinc', 'globals', 'decl')
 CAT_TITLE = {
@@ -193,8 +196,31 @@ def scan_text(text, rel, dialect=False, skip_balance=False):
                             '//! %s — нестандартная директива' % d))
             continue
         # ---- кодовая часть строки (строки/комментарии вырезаны маской)
-        code = ''.join(ch if z == 0 else ' '
-                       for ch, z in zip(raw, mask + [2] * len(raw))).strip()
+        # 21.11 (v6.7.0): был genexpr на КАЖДЫЙ символ (15 млн вызовов
+        # на монолите 300k строк) — теперь: чистый код берётся как есть,
+        # зоны собираются срезами по байтовой маске. Вывод тот же:
+        # каждый символ зоны 1/2 заменяется на пробел.
+        lr = len(raw)
+        lm = len(mask)
+        if lm < lr:
+            mask = mask + [2] * (lr - lm)
+        elif lm > lr:
+            mask = mask[:lr]
+        mb = bytes(mask)
+        if _ZONE_RE.search(mb) is None:
+            code = raw.strip()
+        else:
+            _parts = []
+            pos = 0
+            for _zm in _ZONE_RE.finditer(mb):
+                a, b = _zm.span()
+                if a > pos:
+                    _parts.append(raw[pos:a])
+                _parts.append(' ' * (b - a))
+                pos = b
+            if pos < lr:
+                _parts.append(raw[pos:])
+            code = ''.join(_parts).strip()
         if not code:
             continue
         # CJass: #-директива

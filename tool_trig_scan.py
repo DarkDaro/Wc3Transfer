@@ -92,38 +92,45 @@ def line_mask(line, in_blk=False):
     (// до конца строки или /* ... */ — может тянуться на следующие
     строки через in_blk). Учитывает JASS-экранирование в строках:
     \\" и \\\\ (как и любой \\X) не закрывают строку. Возвращает
-    (маска, in_blk_после_строки)."""
-    mask = []
-    ins = False
-    i, n = 0, len(line)
+    (маска, in_blk_после_строки).
+    21.11 (v6.7.0): результат тот же, сканирование — по ЗОНАМ через
+    str.find со срезами-умножением; раньше — посимвольный цикл с append
+    на каждый символ (на монолите 300k+ строк — 30+ млн append)."""
+    n = len(line)
     if in_blk:
         end = line.find('*/')
         if end < 0:
             return [2] * n, True
         mask = [2] * (end + 2)
         i = end + 2
+    else:
+        mask = []
+        i = 0
     while i < n:
         c = line[i]
-        if ins:
-            mask.append(1)
-            if c == '\\' and i + 1 < n:
-                # экранирование: \" не закрывает строку, \\ — литеральный \
-                mask.append(1)
-                i += 2
-                continue
-            if c == '"':
-                ins = False
-            i += 1
-            continue
         if c == '"':
-            mask.append(1)
-            ins = True
-            i += 1
+            # строка: пары \X пропускаются целиком (внутри зоны); \ в
+            # самом конце строки — обычный символ зоны (как в старом
+            # посимвольном цикле); незакрытая — до конца строки
+            j = i + 1
+            while True:
+                bs = line.find('\\', j)
+                qt = line.find('"', j)
+                if bs != -1 and bs + 1 < n and (qt == -1 or bs < qt):
+                    j = bs + 2
+                    continue
+                if qt != -1:
+                    j = qt + 1
+                else:
+                    j = n
+                break
+            mask.extend([1] * (j - i))
+            i = j
             continue
-        if c == '/' and i + 1 < n and line[i + 1] == '/':
+        if c == '/' and line.startswith('//', i):
             mask.extend([2] * (n - i))
             break
-        if c == '/' and i + 1 < n and line[i + 1] == '*':
+        if c == '/' and line.startswith('/*', i):
             end = line.find('*/', i + 2)
             if end < 0:
                 mask.extend([2] * (n - i))
@@ -131,8 +138,19 @@ def line_mask(line, in_blk=False):
             mask.extend([2] * (end + 2 - i))
             i = end + 2
             continue
-        mask.append(0)
-        i += 1
+        # код до ближайшего маркера (" // /*) — срезом
+        q = line.find('"', i)
+        sl = line.find('//', i)
+        bl = line.find('/*', i)
+        k = n
+        if q != -1 and q < k:
+            k = q
+        if sl != -1 and sl < k:
+            k = sl
+        if bl != -1 and bl < k:
+            k = bl
+        mask.extend([0] * (k - i))
+        i = k
     return mask, False
 
 
