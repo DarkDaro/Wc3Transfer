@@ -1,6 +1,6 @@
 # 18.09: GUI для утилиты переноса — CustomTkinter (переписан с transfer_gui.py, поведение 1-в-1)
 # Запуск: Утилита переноса.bat (pythonw)
-import io, os, sys, json, re, subprocess, threading, queue   # 20.10: +re — был NameError в _load_cfg (geometry глотался молча)
+import io, os, sys, json, re, subprocess, threading, queue, shutil   # 21.11: +shutil — бэкап конфигов в окне обновления (v6.6.0)
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 import time
@@ -43,7 +43,7 @@ import tileset_ref  # 09.11 (v6.4.3): словарь тайлсетов/плит
 # 07.11: версия приложения — в заголовке окна, шапке и на вкладке
 # «Настройки». Правило: любое изменение transfer_gui_ctk.py повышает
 # версию (фича — второй разряд, фикс/правка — третий) в том же коммите.
-APP_VERSION = '6.5.1'
+APP_VERSION = '6.6.0'
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(HERE, 'transfer_config.json')
@@ -3292,6 +3292,16 @@ class App(ctk.CTk):
            "git-гигиена (незакоммиченное, НЕЗАПУШЕННЫЕ коммиты —\n"
            "риск при откате песочницы). Только чтение.\n"
            "Коды 0/1/2; ВНИМАНИЕ не считается провалом.", w=210)
+        # 21.11 (v6.6.0): обновление с GitHub прямо из Настроек — те же
+        # шаги, что у Обновить_утилиту.bat, вывод построчно в журнал
+        self.b_update = ab(st_row_prog, "Обновить с GitHub...",
+           self._update_window,
+           "Обновить приложение из своего клона на GitHub: конфиги\n"
+           "сохраняются в *.local.bak, локальные правки откатываются,\n"
+           "git pull --ff-only, конфиги возвращаются поверх свежих,\n"
+           "ярлык на рабочем столе пересоздаётся. После успеха —\n"
+           "«Перезапустить сейчас». Тот же порядок, что у\n"
+           "Обновить_утилиту.bat. Нужен Git for Windows и сеть.", w=170)
         self.b_openprog = ab(st_row_prog, "Открыть папку программы", self._open_here,
            "Открыть папку программы (transfer_gui_ctk.py, конфиги,\nинструменты) в проводнике.", w=200)
         # 08.11 (v6.4): документация из окна — инструкция и история изменений
@@ -6267,6 +6277,227 @@ class App(ctk.CTk):
                  'доки, конфиг (source/target, stage_enabled), git-гигиена.\n'
                  'ВНИМАНИЕ не считается провалом; код 1 — есть ПРОВАЛЫ.',
             btn_label='Проверить')
+
+    def _update_window(self):
+        # 21.11 (v6.6.0): обновление с GitHub из GUI. Те же шаги, что у
+        # Обновить_утилиту.bat: конфиги -> *.local.bak, откат локальных
+        # правок (git checkout -- .), git pull --ff-only, возврат конфигов,
+        # пересоздание ярлыка (Windows). git обязателен: его нет — окно
+        # подсказывает батник. Ничего не молчит: каждый шаг пишет строку.
+        w0 = self._win_existing('update')
+        if w0 is not None:
+            return w0
+        win = ctk.CTkToplevel(self)
+        win.title('Обновление с GitHub')
+
+        def _front():
+            try:
+                win.lift()
+                win.focus_force()
+            except Exception:
+                pass
+        win.after(200, _front)
+
+        top, ti = self._card(win, 'Обновление с GitHub')
+        top.pack(fill='x', padx=8, pady=6)
+        ctk.CTkLabel(ti, text=(
+            'Обновление из клона репозитория. Конфиги сохраняются в\n'
+            '*.local.bak, локальные правки откатываются, git pull --ff-only,\n'
+            'конфиги возвращаются поверх свежих, ярлык пересоздаётся.\n'
+            'Нужен Git for Windows и сеть. При любом сбое конфиги\n'
+            'остаются в *.local.bak — ничего не теряется.'), font=FONT_MICRO,
+            justify='left', anchor='w').pack(fill='x', pady=(0, 4))
+
+        rb, ri = self._card(win, 'Результат')
+        rb.pack(fill='both', expand=True, padx=8, pady=(0, 6))
+        brow = ctk.CTkFrame(ri, fg_color='transparent')
+        brow.pack(fill='x')
+        st = ctk.CTkLabel(brow, text='', font=FONT_SMALL, anchor='w')
+        st.pack(side='left', fill='x', expand=True)
+        b_restart = ctk.CTkButton(brow, text='Перезапустить сейчас',
+                                  width=170, height=28, state='disabled',
+                                  command=lambda: self._update_restart(win))
+        b_restart.pack(side='right', padx=(0, 6))
+        b_run = ctk.CTkButton(brow, text='Обновить сейчас', width=150,
+                              height=28, fg_color=OKGREEN,
+                              hover_color=OKGREEN_H)
+        b_run.pack(side='right')
+        out = ctk.CTkTextbox(ri, font=FONT_MONO)
+        out.pack(fill='both', expand=True, pady=(4, 0))
+
+        # тот же список, что в Обновить_утилиту.bat
+        cfg_backup = ('transfer_config.json', 'transfer_config2.json',
+                      'ufs_config.json', 'transfer_config_set.json',
+                      'transfer_set.py')
+        flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+
+        def _cap(cmd):
+            # короткий шаг с захватом вывода (is-inside-work-tree/fetch/rev-parse)
+            p = subprocess.run(cmd, cwd=HERE, capture_output=True, text=True,
+                               encoding='utf-8', errors='replace',
+                               creationflags=flags)
+            return p.returncode, ((p.stdout or '') + (p.stderr or '')).strip()
+
+        def _stream(cmd, lines):
+            # шаг с построчным выводом (checkout/pull); текст дублируется
+            # в главный журнал через self.q из _run_streamed
+            code, text = self._run_streamed(cmd, prefix='  ')
+            for ln in text.splitlines():
+                lines.append(ln)
+            return code
+
+        def work():
+            lines = []
+
+            def _line(s):
+                lines.append(s)
+
+            rc, so = _cap(['git', 'rev-parse', '--is-inside-work-tree'])
+            if rc != 0 or so != 'true':
+                _line('эта папка — НЕ клон репозитория.')
+                _line('Обновление с GitHub работает из клона: открой папку')
+                _line('репозитория Wc3Transfer и запусти Обновить_утилиту.bat.')
+                return (1, '\n'.join(lines))
+            _line('шаг 1/5: git fetch origin...')
+            rc, so = _cap(['git', 'fetch', 'origin'])
+            if rc != 0:
+                _line(so[:400] or 'нет вывода')
+                _line('git fetch не прошёл: нет сети или нет доступа к GitHub.')
+                _line('Локальная копия продолжает работать как есть.')
+                return (1, '\n'.join(lines))
+            rc, loc = _cap(['git', 'rev-parse', 'HEAD'])
+            rc2, rem = _cap(['git', 'rev-parse', 'origin/main'])
+            if rc != 0 or rc2 != 0:
+                _line('не смог определить версии (git rev-parse).')
+                return (1, '\n'.join(lines))
+            loc, rem = loc.strip(), rem.strip()
+            _line('локально:  %s' % loc[:12])
+            _line('на GitHub: %s' % rem[:12])
+            if loc == rem:
+                _line('копия уже свежая — обновление не нужно.')
+                return (0, '\n'.join(lines))
+            _line('на GitHub новее — обновляю...')
+            _line('шаг 2/5: конфиги -> *.local.bak')
+            saved = []
+            for f in cfg_backup:
+                src = os.path.join(HERE, f)
+                if os.path.exists(src):
+                    try:
+                        shutil.copy2(src, src + '.local.bak')
+                        saved.append(f)
+                    except Exception as e:
+                        _line('НЕ сохранил %s (%s) — продолжаю' % (f, e))
+            _line('сохранены: %s' % (', '.join(saved) or 'нет файлов'))
+            _line('шаг 3/5: откат локальных правок (git checkout -- .)')
+            if _stream(['git', 'checkout', '--', '.'], lines) != 0:
+                _line('git checkout не прошёл — конфиги остались в *.local.bak.')
+                return (1, '\n'.join(lines))
+            _line('шаг 4/5: git pull --ff-only')
+            if _stream(['git', 'pull', '--ff-only', 'origin', 'main'],
+                       lines) != 0:
+                _line('git pull не прошёл — смотри вывод выше.')
+                _line('Конфиги остались в *.local.bak. Если делал')
+                _line('«Отправить прогон» — запусти его сначала.')
+                return (1, '\n'.join(lines))
+            _line('шаг 5/5: возврат конфигов')
+            for f in saved:
+                src = os.path.join(HERE, f)
+                try:
+                    shutil.copy2(src + '.local.bak', src)
+                    _line('вернул: %s' % f)
+                except Exception as e:
+                    _line('НЕ вернул %s (%s) — лежит в *.local.bak' % (f, e))
+            if sys.platform == 'win32':
+                _line('ярлык: пересоздаю на рабочем столе...')
+                self._update_shortcut(_line)
+            _line('обновлено до %s.' % rem[:12])
+            return (0, '\n'.join(lines))
+
+        def done(res):
+            code = res[0] if isinstance(res, tuple) else 1
+            text = res[1] if isinstance(res, tuple) else ''
+            if text:
+                out.insert('end', text + '\n')
+            out.see('end')
+            out.insert('end', '>>> код выхода: %d\n' % code)
+            st.configure(text='готово, код %d' % code,
+                         text_color=(OKGREEN if code == 0 else DANGER))
+            if code == 0:
+                try:
+                    b_restart.configure(state='normal')
+                except Exception:
+                    pass
+            try:
+                b_run.configure(state='normal')
+            except Exception:
+                pass
+
+        def _go():
+            out.delete('1.0', 'end')
+            # 03.11: text_color=None в CTkLabel запрещён — нейтральный цвет
+            st.configure(text='идёт...', text_color=("gray35", "gray62"))
+            b_run.configure(state='disabled')
+            b_restart.configure(state='disabled')
+            self._log('>>> Обновление с GitHub', 'ok')
+            self._bg(work, done)
+
+        b_run.configure(command=_go)
+        self._fit_toplevel(win, min_w=760, min_h=480)
+        self._win_reg('update', win)
+        return win
+
+    def _update_shortcut(self, _line=None):
+        # 21.11 (v6.6.0): пересоздание ярлыка «Wc3Transfer GUI» на рабочем
+        # столе — тот же вызов PowerShell, что в Создать_ярлык.bat.
+        # Вне Windows — тихо (ярлык - виндовая сущность).
+        if sys.platform != 'win32':
+            if _line:
+                _line('ярлык: не Windows — пропущено')
+            return
+        bat = os.path.join(HERE, 'Утилита переноса.bat')
+        if not os.path.exists(bat):
+            if _line:
+                _line('ярлык: нет Утилита переноса.bat — пропущено')
+            return
+        ps = ("$ws = New-Object -ComObject WScript.Shell; "
+              "$p = [Environment]::GetFolderPath('Desktop') + "
+              "'\\Wc3Transfer GUI.lnk'; "
+              "$s = $ws.CreateShortcut($p); "
+              "$s.TargetPath = '%s'; "
+              "$s.WorkingDirectory = '%s'; "
+              "$s.Description = 'Wc3Transfer GUI (zapusk s proverkoj obnovlenij)'; "
+              "if ($env:PYW) { $s.IconLocation = $env:PYW + ',0' }; "
+              "$s.Save(); Write-Host ('OK: ' + $p)" % (bat, HERE))
+        try:
+            p = subprocess.run(
+                ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass',
+                 '-Command', ps], capture_output=True, text=True,
+                encoding='utf-8', errors='replace',
+                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+            if _line:
+                _line((p.stdout or '').strip()[:300] or
+                      ('ярлык: код %d' % p.returncode))
+        except Exception as e:
+            if _line:
+                _line('ярлык: не пересоздал (%s) — работает старый' % e)
+
+    def _update_restart(self, win=None):
+        # 21.11 (v6.6.0): перезапуск после обновления — новый процесс GUI,
+        # текущее окно закрывается. sys.executable под pythonw даёт новый
+        # процесс тоже без консоли. Запуск напрямую (не через лаунчер):
+        # версию только что подтянул сам git.
+        try:
+            subprocess.Popen(
+                [sys.executable, os.path.join(HERE, 'transfer_gui_ctk.py')],
+                cwd=HERE,
+                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        except Exception as e:
+            messagebox.showerror(
+                'Перезапуск',
+                'Не смог запустить новый процесс:\n%s\n\n'
+                'Открой ярлык «Wc3Transfer GUI» вручную.' % e)
+            return
+        self.destroy()
 
     def _umodels_window(self):
         w0 = self._win_existing('umodels')

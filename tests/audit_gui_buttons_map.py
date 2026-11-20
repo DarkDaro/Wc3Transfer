@@ -70,6 +70,8 @@ SCHEMA = [
     # (карточка «Программа», pack-ряд st_row_prog)
     ('b_openprog',   'Настройки', None, '_open_here'),
     ('b_integrity',  'Настройки', None, '_integrity_window'),
+    # 21.11 (v6.6.0): обновление с GitHub из Настроек (v6.6.0)
+    ('b_update',     'Настройки', None, '_update_window'),
     # Бэкап и восстановление (0-2)
     ('b_baknew',     'Бэкап и восстановление', 0, '_cmd_backup_new'),
     ('b_bakrestore', 'Бэкап и восстановление', 1, '_cmd_backup_restore'),
