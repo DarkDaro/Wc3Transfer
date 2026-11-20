@@ -111,7 +111,8 @@ def check_catalog(root, trig_dir, bare_names, out):
     except Exception as e:
         out.append('catalog.lml: не разобран (%s) — сверка пропущена' % e)
         return 0
-    n_no_file = n_no_init = 0
+    n_no_file = n_no_init = n_bad_name = 0
+    san2disp = {}   # TD-22: санированное имя -> [display-имена]
     for t in trigs:
         # 04.11: строка 0 каталога — ЗАГОЛОВОК файла (не запись),
         # parse_catalog возвращает её как триггер — пропускаем
@@ -138,6 +139,16 @@ def check_catalog(root, trig_dir, bare_names, out):
                           else ' — НЕТ ФАЙЛОВ ВООБЩЕ (запись висит)'))
             if not is_comment:
                 n_no_file += 1
+        # 21.11 (TD-22): имя каталога, НЕ валидное как JASS-идентификатор
+        # (кириллица/пробелы/юникод), раньше ПРОСКАКИВАЛО молча —
+        # InitTrig_<имя> для него не проверялся. Редактор санирует имя
+        # сам ('2-InicHero' -> 'InicHero'), но два РАЗНЫХ имени могут
+        # санироваться в ОДНО -> дубль InitTrig_ -> падение парсера
+        # (класс «карта не собралась, парсеры падали»).
+        if disp and not is_comment and not IDENT.match(disp):
+            n_bad_name += 1
+            san = re.sub(r'[^A-Za-z0-9_]', '', disp).lstrip('0123456789')
+            san2disp.setdefault(san or '_', []).append(disp)
         # InitTrig_<имя>: только для валидных имён (функция зовётся
         # InitTrig_<значение записи>, см. 20.09 fix №10 stage_import_trig)
         if IDENT.match(disp) and ('InitTrig_' + disp) not in bare_names:
@@ -145,16 +156,28 @@ def check_catalog(root, trig_dir, bare_names, out):
             out.append('  %s/%s: InitTrig_%s НЕ найдена ни в одном .j'
                        ' (запись каталога без кода — редактор не соберёт)'
                        % (cat_disk or '.', disk, disp))
+    n_coll = 0
+    for san in sorted(san2disp):
+        if len(san2disp[san]) > 1:
+            n_coll += 1
+            out.append('  InitTrig_%s: разные имена каталога санируются в'
+                       ' ОДНО: %s — дубль InitTrig_ (редактор не соберёт)'
+                       % (san, ' / '.join(repr(v) for v in san2disp[san])))
+    if n_bad_name:
+        out.append('catalog.lml: имён НЕ валидных как JASS-идентификатор'
+                   ' — %d (InitTrig_<имя> для них не проверяется;'
+                   ' недопустимые символы в именах — класс падения сборки)'
+                   % n_bad_name)
     if n_no_file:
         out.append('catalog.lml: записей без .j-файла — %d (сорванный'
                    ' импорт/перенос файлов)' % n_no_file)
     if n_no_init:
         out.append('catalog.lml: записей без InitTrig_<имя> — %d'
                    % n_no_init)
-    if not n_no_file and not n_no_init:
+    if not n_no_file and not n_no_init and not n_bad_name and not n_coll:
         out.append('catalog.lml: %d записей — файлы и InitTrig_ на месте'
                    % len(trigs))
-    return n_no_file + n_no_init
+    return n_no_file + n_no_init + n_bad_name + n_coll
 
 
 def run(root, report_path=None):
