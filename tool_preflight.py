@@ -35,6 +35,8 @@
 #   PF-W2 tool_lml_check: только предупреждения (W-класс);
 #   PF-W3 сборка: предупреждения (report уровня 2);
 #   PF-W4 в папке нет map/ (бинарных данных карты);
+#   PF-W5 база w3x2lni изменилась с прошлого прогона (отпечаток канон-файлов
+#       §7 FORMAT_RESEARCH.md в logs/w3x2lni_base.json) — прогони сверку;
 #   PF-I1 информ: сборка пропущена (база не найдена / --skip-build).
 #
 # Коды выхода: 0 ГОТОВО (в т.ч. «сборка пропущена» без ошибок),
@@ -46,6 +48,8 @@
 import io
 import os
 import re
+import hashlib
+import json
 import shutil
 import subprocess
 import sys
@@ -256,6 +260,90 @@ def _mark_ok(path):
     return len(buf) >= 12 and buf[8:12] == b'W2L\x01'
 
 
+# --------------------------------------------------- канон базы (TD-14)
+# 21.11 (TD-14): канонические файлы базы w3x2lni (FORMAT_RESEARCH.md §7).
+# Смена базы/обновление меняет канон lml молча — сверка автоматизирована:
+# отпечаток (sha1) хранится в logs/w3x2lni_base.json (logs/ в .gitignore —
+# файл машинно-специфичный), при расхождении — предупреждение PF-W5.
+# LmlParse.h (репо lml) сюда не входит: он в refs/-клонах, не в базе.
+CANON_BASE_FILES = (
+    'script/core/slk/frontend_lml.lua',
+    'script/core/slk/backend_lml.lua',
+    'script/core/slk/frontend_wtg.lua',
+    'script/core/slk/backend_wtg.lua',
+    'script/core/slk/frontend_wct.lua',
+    'script/core/slk/backend_wct.lua',
+    'script/locale/enUS/lml.lng',
+)
+
+
+def base_fingerprint(base):
+    """-> (dict rel->sha1, список отсутствующих канон-файлов §7)."""
+    fp, missing = {}, []
+    for rel in CANON_BASE_FILES:
+        p = os.path.join(base, rel.replace('/', os.sep))
+        if not os.path.isfile(p):
+            missing.append(rel)
+            continue
+        try:
+            with io.open(p, 'rb') as f:
+                fp[rel] = hashlib.sha1(f.read()).hexdigest()
+        except OSError:
+            missing.append(rel)
+    return fp, missing
+
+
+def check_base_fingerprint(base, lines, warns_all, snap_p=None):
+    """TD-14: сверка канона базы с отпечатком прошлого прогона.
+    Отпечаток: <репо>/logs/w3x2lni_base.json, ключ — путь базы (у
+    владельца может быть несколько баз — каждая со своим отпечатком).
+    Первый прогон = запись; смена = PF-W5 + отпечаток обновляется.
+    Чистая сверка не блокирует вердикт (сборка может быть валидной и на
+    новой базе) — решение за владельцем после сверки §7."""
+    snap_p = snap_p or os.path.join(REPO, 'logs', 'w3x2lni_base.json')
+    base_abs = os.path.abspath(base)
+    fp, missing = base_fingerprint(base)
+    if missing:
+        lines.append('база w3x2lni: нет %d канон-файлов §7 (%s...)'
+                     % (len(missing), ', '.join(missing[:3])))
+    if not fp:
+        warns_all.append(('PF-W5', 'канон-файлы §7 не найдены в базе — '
+                          'сверка FORMAT_RESEARCH.md §7 невозможна'))
+        return
+    snap = {}
+    if os.path.isfile(snap_p):
+        try:
+            with io.open(snap_p, 'r', encoding='utf-8') as f:
+                snap = json.load(f) or {}
+        except (OSError, ValueError):
+            snap = {}
+    prev = snap.get(base_abs)
+    if prev is None:
+        lines.append('база w3x2lni: отпечаток записан (первый прогон, '
+                     '%d файлов §7)' % len(fp))
+    elif prev != fp:
+        changed = [k for k in sorted(fp) if fp.get(k) != prev.get(k)]
+        warns_all.append(('PF-W5',
+                          'база w3x2lni ИЗМЕНИЛАСЬ с прошлого прогона '
+                          '(%d): %s — прогони сверку FORMAT_RESEARCH.md '
+                          '§7; перенос триггеров — только в базы одного '
+                          'патча (1.26)'
+                          % (len(changed), ', '.join(changed[:4]))))
+        lines.append('база w3x2lni: канон изменился — отпечаток обновлён')
+    else:
+        lines.append('база w3x2lni: отпечаток совпадает '
+                     '(%d файлов §7)' % len(fp))
+    try:
+        d = os.path.dirname(snap_p)
+        if d and not os.path.isdir(d):
+            os.makedirs(d)
+        snap[base_abs] = fp
+        with io.open(snap_p, 'w', encoding='utf-8') as f:
+            json.dump(snap, f, sort_keys=True, indent=1)
+    except OSError:
+        pass
+
+
 def preflight(map_dir, base=None, cfg_path=None, out=None, timeout=None,
               skip_build=False):
     """-> (rc, строка_вердикта, список_строк_отчёта). Read-only."""
@@ -361,6 +449,9 @@ def preflight(map_dir, base=None, cfg_path=None, out=None, timeout=None,
             infos.append(('PF-I1', 'сборка пропущена: %s' % how))
         else:
             lines.append('  база: %s (%s)' % (base_found, how))
+            # 21.11 (TD-14): сверка канона базы с отпечатком прошлого
+            # прогона (FORMAT_RESEARCH.md §7); смена базы = PF-W5.
+            check_base_fingerprint(base_found, lines, warns_all)
             tmp = tempfile.mkdtemp(prefix='preflight_')
             try:
                 out_w3x = os.path.join(tmp, 'preflight.w3x')
@@ -555,6 +646,39 @@ def selftest():
     b, how = find_base(os.path.join(d9, 'cfg.json'))
     _check('F9 find_base: source -> родитель', b == fake and 'source' in how,
            '%s %s' % (b, how))
+
+    # F10 (TD-14): отпечаток канона базы — чистая функция + сверка
+    d10 = tempfile.mkdtemp(prefix='pf_')
+    os.makedirs(os.path.join(d10, 'script', 'core', 'slk'))
+    os.makedirs(os.path.join(d10, 'script', 'locale', 'enUS'))
+    f10a = os.path.join(d10, 'script', 'core', 'slk', 'frontend_lml.lua')
+    f10b = os.path.join(d10, 'script', 'locale', 'enUS', 'lml.lng')
+    io.open(f10a, 'wb').write(b'lua v1')
+    io.open(f10b, 'wb').write(b'lng')
+    fp10, miss10 = base_fingerprint(d10)
+    _check('F10 отпечаток: 2 файла, 5 отсутствуют',
+           len(fp10) == 2 and len(miss10) == 5, '%s %s' % (fp10, miss10))
+    io.open(f10a, 'wb').write(b'lua v2 CHANGED')
+    fp10b, _ = base_fingerprint(d10)
+    _check('F10 отпечаток ловит смену файла',
+           fp10['script/core/slk/frontend_lml.lua']
+           != fp10b['script/core/slk/frontend_lml.lua'], '')
+    lines10, w10 = [], []
+    snap10 = os.path.join(d10, 'snap.json')
+    check_base_fingerprint(d10, lines10, w10, snap_p=snap10)
+    check_base_fingerprint(d10, lines10, w10, snap_p=snap10)
+    _check('F10 сверка: первый прогон = запись, второй = совпадение',
+           not w10
+           and any('отпечаток записан' in l for l in lines10)
+           and any('отпечаток совпадает' in l for l in lines10),
+           '\n'.join(lines10))
+    io.open(f10a, 'wb').write(b'lua v3 NEW')
+    lines10, w10 = [], []
+    check_base_fingerprint(d10, lines10, w10, snap_p=snap10)
+    _check('F10 смена канона -> PF-W5, отпечаток обновлён',
+           any(c == 'PF-W5' for c, _ in w10)
+           and any('отпечаток обновлён' in l for l in lines10),
+           '\n'.join(lines10))
 
     print('\nсамотест: %s' % ('ПРОЙДЕН' if ok else 'ПРОВАЛЕН'))
     return 0 if ok else 1
