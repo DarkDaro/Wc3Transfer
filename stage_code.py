@@ -120,16 +120,13 @@ SHIFT_FIX_TAG = 'SG-PAREN-FIX-0711C'
 
 
 def _paren_bal(line):
-    """Баланс скобок ОДНОЙ строки теми же правилами, что
-    stage_verify.paren_depth: без //комментариев и содержимого
-    строковых литералов. Используется предохранителем сдвига."""
-    if line.strip().startswith('//'):
-        return 0
-    i2 = line.find('//')
-    if i2 >= 0:
-        line = line[:i2]
-    line = re.sub(r'"[^"]*"', '""', line)
-    return line.count('(') - line.count(')')
+    """Баланс скобок ОДНОЙ строки. 21.11 (согласованность): правила ЕДИНЫ
+    с tool_paren_repair._balance и stage_verify.paren_depth (автомат
+    строк/комментариев) — раньше «//» внутри кавычек срезалось как
+    комментарий и давало ложный минус. Используется предохранителем
+    сдвига."""
+    from tool_paren_repair import _balance
+    return _balance(line)
 
 
 def _repair_corrupt_line(line):

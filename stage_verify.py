@@ -355,17 +355,13 @@ def main():
     # файлы с родным мусором. Если файл несбалансирован И В ДОНОРЕ с той же
     # глубиной — это унаследовано 1:1, не порча от переноса: предупреждение.
     def paren_depth(path):
+        # 21.11 (согласованность): счётчик ЕДИН с tool_paren_repair._balance
+        # (автомат строк/комментариев). Раньше «//» срезалось В ЛЮБОМ
+        # месте строки, в т. ч. внутри кавычек — «"путь // rest"» давал
+        # ложный минус в балансе (расхождение с repair: там баланс 0).
+        from tool_paren_repair import _balance
         s = io.open(path, 'rb').read().decode('utf-8', errors='replace')
-        depth = 0
-        for l in s.splitlines():
-            if l.strip().startswith('//'):
-                continue
-            i2 = l.find('//')
-            if i2 >= 0:
-                l = l[:i2]
-            l2 = re.sub(r'"[^"]*"', '""', l)
-            depth += l2.count('(') - l2.count(')')
-        return depth
+        return sum(_balance(l) for l in s.splitlines())
 
     def paren_first_neg(path):
         """07.11: первая строка, где накопленный баланс уходит в минус
@@ -376,15 +372,10 @@ def main():
             s = io.open(path, 'rb').read().decode('utf-8', errors='replace')
         except OSError:
             return None
+        from tool_paren_repair import _balance
         bal = 0
         for i, l in enumerate(s.splitlines(), 1):
-            if l.strip().startswith('//'):
-                continue
-            i2 = l.find('//')
-            if i2 >= 0:
-                l = l[:i2]
-            l2 = re.sub(r'"[^"]*"', '""', l)
-            bal += l2.count('(') - l2.count(')')
+            bal += _balance(l)
             if bal < 0:
                 return i, l.strip()[:110]
         return None

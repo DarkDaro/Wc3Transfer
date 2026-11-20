@@ -12,6 +12,9 @@ TextTools (tools/app_check.py). Проверяет БЕЗ запуска опе�
     регистр (правило 21.11): КАЖДЫЙ tool_*.py корня упомянут в
     PROJECT_MAP.md — добавил инструмент/батник — пропиши в карте файлов,
     иначе целостность не сходится (ПРОВАЛ);
+  - согласованность (21.11): общие правила (счётчик скобок, флаги lml,
+    эскейпы lni) в едином источнике, потребители импортируют, а не
+    копируют (нет маркера = ПРОВАЛ);
   - Parser/: pjass.exe + common.j + Blizzard.j (без common/Blizzard —
     синтаксический режим, ВНИМАНИЕ), лишние файлы в Parser/ — мусор;
   - third_party/pjass: LICENSE + README (распространение);
@@ -75,6 +78,23 @@ ARCHIVED = ['archive/check_report_last.txt',
             'archive/!CheckSyntax  warmap.bat']
 GATES = ['tests/audit_gui_buttons_map.py', 'tests/audit_gui_selectors.py',
          'tests/audit_gui_layout.py', 'tests/smoke_gui.py']
+# согласованность (21.11, «слаженный механизм, не пачка скриптов»):
+# общие правила живут в ОДНОМ месте, потребители обязаны импортировать,
+# а не копировать — маркер-строки в источниках (нет маркера = ПРОВАЛ)
+CONSIST = [
+    ('stage_verify.py', 'from tool_paren_repair import _balance',
+     'счётчик скобок verify — единый с tool_paren_repair'),
+    ('stage_code.py', 'from tool_paren_repair import _balance',
+     'предохранитель сдвига считает скобки как tool_paren_repair'),
+    ('tests/test_shift_coords.py', 'from tool_paren_repair import _balance',
+     'зеркало правила в тесте — единый счётчик'),
+    ('tool_lml_check.py', 'from stage_triggers import TRIGGER_FLAGS',
+     'флаги lml — единственный источник stage_triggers'),
+    ('tool_lni_escape_fix.py', 'import lni_escape',
+     'эскейп-правила чистки — единый источник lni_escape'),
+    ('stage_tables.py', 'import lni_escape',
+     'эскейп-правила этапа tables — единый источник lni_escape'),
+]
 TESTS_MIN = 5          # тестов test_*.py не меньше
 DOCS = ['docs/roadmap.md', 'docs/gui_buttons_map.md', 'CHANGELOG.md',
         'PROJECT_MAP.md', 'docs/agent-lessons.md']
@@ -176,6 +196,20 @@ def check(root, out=print):
                  + ', '.join(unreg))
         else:
             out2(OK, f'регистр: все tool_*.py ({total}) в PROJECT_MAP.md')
+
+    # 3в. согласованность: общие правила в едином источнике (21.11)
+    bad = []
+    for _fname, _marker, _why in CONSIST:
+        _p = root / _fname
+        if not _p.is_file():
+            continue  # отсутствие файла ловят другие гейты
+        if _marker not in _p.read_text(encoding='utf-8', errors='ignore'):
+            bad.append((_fname, _why))
+    for _fname, _why in bad:
+        out2(FAIL, f'согласованность: {_fname} — {_why}')
+    if CONSIST and not bad:
+        out2(OK, f'согласованность: {len(CONSIST)} правил в едином '
+                 f'источнике')
 
     # 4. Parser/ (pjass)
     pexe = root / PARSER[0]

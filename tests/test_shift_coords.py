@@ -39,17 +39,13 @@ def check(name, cond, detail=''):
 
 
 def line_bal(text):
-    """Построчный дисбаланс как в stage_verify.paren_depth:
-    комментарии и строковые литералы вырезаются, ( и ) считаются."""
+    """Построчный дисбаланс. 21.11 (согласованность): счётчик ЕДИН с
+    stage_verify.paren_depth — tool_paren_repair._balance (автомат
+    строк/комментариев)."""
+    from tool_paren_repair import _balance
     bad = []
     for i, l in enumerate(text.splitlines(), 1):
-        if l.strip().startswith('//'):
-            continue
-        i2 = l.find('//')
-        if i2 >= 0:
-            l = l[:i2]
-        l2 = re.sub(r'"[^"]*"', '""', l)
-        if l2.count('(') != l2.count(')'):
+        if _balance(l):
             bad.append((i, l.strip()))
     return bad
 
