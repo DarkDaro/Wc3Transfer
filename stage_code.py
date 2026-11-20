@@ -1061,6 +1061,20 @@ def main():
         cnf = sorted(
             v for v in own_vals if v in ext_vals
             and re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', v))
+        # 21.11 (TD-25): невалидные JASS-имена в конфликте НЕ
+        # переименовываются (фильтр выше) — раньше МОЛЧА. Печатаем:
+        # InitTrig_<такое имя> редактор не соберёт, мусор в именах
+        # должен быть виден в логе, а не спрятан (класс «парсеры
+        # падали, карту не собрали»).
+        _bad_cnf = sorted(
+            v for v in own_vals if v in ext_vals
+            and not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', v))
+        if _bad_cnf:
+            print('ВНИМАНИЕ: конфликтов имён с НЕвалидными JASS-именами: '
+                  '%d, не переименованы: %s — InitTrig_ для таких имён '
+                  'редактор не соберёт'
+                  % (len(_bad_cnf),
+                     ', '.join(repr(v) for v in _bad_cnf[:8])))
         if cnf:
             rp = (prefix or deploy_to)
             rp = re.sub(r'[^A-Za-z0-9_]', '', rp) or 'XFER'
