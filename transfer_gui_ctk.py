@@ -3453,6 +3453,24 @@ class App(ctk.CTk):
         self.b_chlog = ab(st_row_prog, "История изменений...",
            lambda: self._open_doc('CHANGELOG.md'),
            "Открыть CHANGELOG.md: что и когда менялось, с версиями.", w=170)
+        # 21.11 (v6.8.0, N1 из proposal-tools): проверка целостности при
+        # старте — раннее предупреждение (затёрт файл/батник не в той
+        # кодировке/незапушенное) ещё ДО первого падения этапа;
+        # по умолчанию ВЫКЛ (прогон занимает пару секунд)
+        st_row_istart = ctk.CTkFrame(sti1, fg_color="transparent")
+        st_row_istart.pack(fill="x", pady=(8, 0))
+        self.v_istart = tk.BooleanVar(value=False)
+        c_ist = ctk.CTkCheckBox(st_row_istart,
+                                text="Проверять целостность при старте",
+                                variable=self.v_istart, font=FONT_SMALL,
+                                checkbox_width=18, checkbox_height=18)
+        c_ist.pack(anchor="w")
+        Tooltip(c_ist, "При запуске приложения фоново прогнать\n"
+                       "tool_integrity.py (файлы/этапы/батники/гейты/\n"
+                       "конфиг/git), итог — тостом и строкой в журнал.\n"
+                       "Один прогон за сессию; ВНИМАНИЕ не считается\n"
+                       "провалом. По умолчанию ВЫКЛ. Хранится в конфиге:\n"
+                       "gui.integrity_on_start.")
 
         # Вид: тема (дубль шапочного переключателя) + акцент + шрифт журнала
         stf2, sti2 = self._card(st_scroll, "Вид",
@@ -3669,6 +3687,13 @@ class App(ctk.CTk):
         # окна — поля вкладок, журнал, поиск. Подокна подключаются в
         # _win_reg. after_idle: внутренние _entry/_textbox уже созданы.
         self.after_idle(lambda: _walk_clip_menus(self))
+
+        # 21.11 (v6.8.0, N1): проверка целостности при старте — по
+        # галочке из конфига, один прогон за сессию; задержка 1.5с —
+        # окно успевает отрисоваться (итог идёт в журнал/тост)
+        self._istart_done = False
+        if self.cfg.get('gui', {}).get('integrity_on_start', False):
+            self.after(1500, self._startup_integrity)
 
     # --- строки ввода с кнопкой выбора папки ---
 
@@ -4888,6 +4913,10 @@ class App(ctk.CTk):
         cfg.setdefault('gui', {})['toast'] = bool(self.v_toast.get())
         cfg.setdefault('gui', {})['sounds'] = bool(self.v_sounds.get())
         cfg['gui']['autolog'] = self.v_autolog.get()
+        # 21.11 (v6.8.0, N1): целостность при старте — конфиг↔UI вместе
+        cfg['gui']['integrity_on_start'] = bool(
+            getattr(self, 'v_istart', None) is not None
+            and self.v_istart.get())
         cfg['gui']['log_font'] = self.log_size
         cfg['gui']['theme'] = APPEARANCE
         try:
@@ -5231,6 +5260,8 @@ class App(ctk.CTk):
         self.v_sounds.set(bool(g.get('sounds', g.get('sound_on_done', True))))
         # 22.10: toast/звуки — восстановление из конфига (по умолчанию ВКЛ)
         self.v_autolog.set(g.get('autolog', False))
+        # 21.11 (v6.8.0, N1): целостность при старте (по умолчанию ВЫКЛ)
+        self.v_istart.set(bool(g.get('integrity_on_start', False)))
         self.log_size = g.get('log_font', 9)
         self.log.configure(font=('Consolas', self.log_size))
         # 07.11: подпись размера на «Настройках» — вместе с журналом
@@ -6459,6 +6490,50 @@ class App(ctk.CTk):
                  'доки, конфиг (source/target, stage_enabled), git-гигиена.\n'
                  'ВНИМАНИЕ не считается провалом; код 1 — есть ПРОВАЛЫ.',
             btn_label='Проверить')
+
+    def _startup_integrity(self):
+        """21.11 (v6.8.0, N1): фоновая проверка целостности при старте
+        (галочка «Настройки -> Программа -> Проверять целостность при
+        старте», gui.integrity_on_start, дефолт ВЫКЛ). Один прогон за
+        сессию; итог — тост + строки в журнал. ВНИМАНИЕ не считается
+        провалом (как в окне целостности)."""
+        if getattr(self, '_istart_done', False):
+            return
+        self._istart_done = True
+        cmd = [sys.executable, '-u',
+               os.path.join(HERE, 'tool_integrity.py')]
+        self._log('>>> Целостность при старте: запущена '
+                  '(gui.integrity_on_start)')
+
+        def work():
+            err = None
+
+            def _on_line(ln):
+                self._safe_after(self, lambda m=ln: self._log('  ' + m))
+                return False
+            try:
+                rc, _ = self._run_streamed(cmd, on_line=_on_line)
+            except Exception as e:
+                rc, err = 2, str(e)
+
+            def fin():
+                if err:
+                    self._log('>>> Целостность при старте: ошибка запуска '
+                              '(%s)' % err, 'err')
+                    self._toast('Целостность при старте: ошибка запуска',
+                                kind='err')
+                    return
+                if rc == 0:
+                    self._log('>>> Целостность при старте: ок', 'ok')
+                    self._toast('Целостность при старте: ок', kind='ok')
+                else:
+                    self._log('>>> Целостность при старте: код %d — '
+                              'смотри строки выше (ВНИМАНИЕ не провал)'
+                              % rc, 'err' if rc != 1 else 'warn')
+                    self._toast('Целостность при старте: есть '
+                                'замечания — смотри журнал', kind='err')
+            self._safe_after(self, fin)
+        threading.Thread(target=work, daemon=True).start()
 
     def _update_window(self):
         # 21.11 (v6.6.0): обновление с GitHub из GUI. Те же шаги, что у
