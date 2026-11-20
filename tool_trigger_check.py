@@ -360,6 +360,59 @@ def run(root, report_path=None):
     else:
         out.append('дубли глобалов: нет')
 
+    # --- 2b. мусор питона и недопустимые символы в .j (TD-23)
+    # 21.11: вторая половина класса «карта не собралась, парсеры
+    # падали»: питон-комментарии (# ...), литералы None/True/False,
+    # непечатаемые символы, следы traceback'ов и НЕвалидные имена
+    # функций в текстах .j — парсер редактора такое не прощает.
+    # Комментарии JASS не трогаем: tjc._code_part срезает хвост //
+    # по грамматике pjass (экранирование \" учтено, TD-20), поэтому
+    # None/True/False внутри строк и // не ловятся.
+    n_garbage = 0
+    for rel, p in files:
+        if rel == MONO:
+            continue
+        try:
+            text, _bom, _bad = tjc._read(p)
+        except OSError:
+            continue
+        g = []
+        for n, raw in enumerate(text.split('\n'), 1):
+            hits = []
+            # питон-комментарий: строка начинается с # и это не
+            # CJass-директива (легальны только #[A-Za-z_]: #define и пр.)
+            if re.match(r'\s*#', raw) and not re.match(r'\s*#[A-Za-z_]', raw):
+                hits.append('питон-комментарий (в JASS комментарии только //)')
+            code, _ = tjc._code_part(raw)
+            mt = re.search(r'\b(None|True|False)\b', code)
+            if mt:
+                hits.append('литерал питона %s (в JASS: null/true/false)'
+                            % mt.group(0))
+            mb = re.search(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]', raw)
+            if mb:
+                hits.append('непечатаемый символ U+%04X' % ord(mb.group(0)))
+            if 'Traceback (most recent call last)' in raw:
+                hits.append('текст traceback питона в .j')
+            mf = re.match(r'\s*(?:public\s+|private\s+)?(?:constant\s+)?'
+                          r'function\s+(\S+)', code)
+            if mf and not IDENT.match(mf.group(1)):
+                hits.append('имя функции %r не валидно для JASS'
+                            % mf.group(1))
+            if hits:
+                g.append((n, hits))
+        if g:
+            errs += len(g)
+            n_garbage += len(g)
+            out.append('МУСОР В ТЕКСТЕ %s: %d строк (парсер редактора'
+                       ' такое не прощает)' % (rel, len(g)))
+            for n, hits in g[:6]:
+                out.append('  %s:%d — %s' % (rel, n, '; '.join(hits)))
+            if len(g) > 6:
+                out.append('  ... +%d строк' % (len(g) - 6))
+    if not n_garbage:
+        out.append('мусор питона в .j: чисто (#-комментарии, None/True/'
+                   'False, непечатаемые, невалидные имена функций)')
+
     # --- 3. catalog.lml <-> файлы <-> InitTrig_<имя>
     errs += check_catalog(root, trig_dir, bare, out)
 
