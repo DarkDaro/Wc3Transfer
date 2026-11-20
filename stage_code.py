@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work
 import deploy_manifest
 from tool_char_clean import INVIS_ALL, UNI_SPACE, char_desc  # 09.11 v6.4.7
+from stage_triggers import lml_unquote, lml_unescape  # 21.11 TD-21: разворот '' — единый источник
 
 
 # 09.11 (v6.4.7): защита каталога при записи. Заявка DarkDaro: «в той
@@ -535,12 +536,13 @@ def cat_parse_flags(text):
     for l in text.splitlines():
         if re.match(r'^\S', l):              # 0-индент: папка/разделитель
             m = re.match(r"^'?(.*?)'?:", l)
-            folder = m.group(1) if m else None
+            folder = lml_unescape(m.group(1)) if m else None
             cur_key = None
         elif re.match(r'^    \S', l):        # 4-индент: запись
             m = re.match(r"^    '?(.*?)'?:", l)
             if m and m.group(1):
-                cur_key = (folder + ' ' + m.group(1)) if folder else m.group(1)
+                k = lml_unescape(m.group(1))
+                cur_key = (folder + ' ' + k) if folder else k
                 out.setdefault(cur_key, [])
             else:
                 cur_key = None
@@ -1026,10 +1028,11 @@ def main():
             if not mm:
                 continue
             if ind == 0:
-                cur_sec = mm.group(1)
+                cur_sec = lml_unescape(mm.group(1))
                 rec_vals.setdefault(cur_sec, [])
             elif cur_sec is not None:
-                rec_vals[cur_sec].append(mm.group(2).strip().strip("'"))
+                rec_vals[cur_sec].append(
+                    lml_unquote(mm.group(2).strip()))
         ext_vals = {}
         for sec, vals in rec_vals.items():
             if sec in prev_secs:
@@ -1767,7 +1770,7 @@ def main():
                     ext_vals = {}
                     for mv in re.finditer(r"^( {2,})('?)(.*?)\2\s*:\s*(.*?)\s*$",
                                           cat, re.M):
-                        v = mv.group(4).strip().strip("'")
+                        v = lml_unquote(mv.group(4).strip())
                         if v:
                             ext_vals[v] = ext_vals.get(v, 0) + 1
                     dups = sorted(v for v, c in ext_vals.items() if c > 1)

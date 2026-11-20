@@ -56,7 +56,8 @@
 #  S5 дубли ключей секций/записей;
 #  S6 дубли значений (InitTrig_<значение> коллизия);
 #  S7 запись без файла на диске trigger/<секция>/<ключ>.{j,lml,txt};
-#  S8 '' в ключе/значении (lml развернёт в ', наш parse_catalog — нет);
+#  S8 '' в ключе/значении — эскейп донора; lml и читатели утилиты
+#     разворачивают (21.11 TD-21) — инфо о данных;
 #  S9 пустой ключ или пустое значение записи;
 #  variable.lml:
 #  V1 имя не [A-Za-z0-9_]+ (редактор генерит udg_<имя> — мусор = ошибка);
@@ -88,10 +89,17 @@ from tool_char_clean import (UNI_SPACE, CTRL, EXTRA_INVIS, INVIS_ALL,
                              char_desc, _ctx)
 
 try:
-    from stage_triggers import TRIGGER_FLAGS
+    from stage_triggers import TRIGGER_FLAGS, lml_unquote
 except Exception:                                  # standalone-запуск
     TRIGGER_FLAGS = {'Disab', 'Disable', 'Closed', 'Close', 'Comment',
                      'Run', 'Отключён', 'Отключен', 'Закрыт', 'Комментарий'}
+
+    def lml_unquote(s):
+        """Автономная копия для standalone-запуска (эталон — stage_triggers)."""
+        s = s.strip()
+        if len(s) >= 2 and s.startswith("'") and s.endswith("'"):
+            return s[1:-1].replace("''", "'")
+        return s
 
 # 20.11 (R-06/TD-17): узнаваемые ключи СТАРОГО диалекта lml (v0/v1):
 # frontend_lml_v0/v1.lua w3x2lni понимают «ошибочный английский lml»
@@ -104,14 +112,6 @@ OLD_DIALECT_FLAGS = {'Call', 'Preset', 'Var', 'Array', 'Def'}
 
 # нецитированное значение кончается на этих символах (LmlParse.parse_value)
 _VALUE_STOP = set(":' \t\v\f\r\n\x00")
-
-
-def lml_unquote(s):
-    """Разворот цитированной строки по грамматике (в т.ч. '' -> ')."""
-    s = s.strip()
-    if len(s) >= 2 and s.startswith("'") and s.endswith("'"):
-        return s[1:-1].replace("''", "'")
-    return s
 
 
 def _scan_quoted(line, j):
@@ -431,10 +431,9 @@ def check_catalog(text, name, findings, map_root):
                 seen_values.setdefault(val, ln_no)
                 if "''" in (key or '') or "''" in (val or ''):
                     findings.append(('S8', ln_no, 5,
-                                     "удвоенный апостроф '' в записи — lml "
-                                     'развернёт в один, но parse_catalog '
-                                     'наших инструментов нет: флаги/сверка '
-                                     'имени разъедутся'))
+                                     "удвоенный апостроф '' в записи — эскейп "
+                                     'донора: lml и читатели утилиты разворачивают '
+                                     '(21.11 TD-21) — инфо о данных'))
             # S7: файл на диске
             if map_root and cur_section:
                 base = os.path.join(map_root, 'trigger', cur_section, key)

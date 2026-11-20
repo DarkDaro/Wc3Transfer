@@ -24,6 +24,28 @@ FLAG_CLOSE = {'Closed', 'Close', 'Закрыт'}
 FLAG_COMMENT = {'Comment', 'Комментарий'}
 
 
+def lml_unquote(s):
+    """Разворот цитированной строки lml по грамматике w3x2lni (21.11,
+    TD-21): снять ОДНУ обрамляющую пару кавычек (если есть) и развернуть
+    '' -> ' ВНУТРИ пары — экранирование апострофа определено только
+    внутри кавычек (LmlParse, knowledge/04_LML_GRAMMAR.md). Эталон:
+    tool_lml_check импортирует (сырье с '' доходит до S8); для
+    внутренностей, где кавычки уже сняты разбором, — lml_unescape."""
+    s = s.strip()
+    if len(s) >= 2 and s.startswith("'") and s.endswith("'"):
+        return s[1:-1].replace("''", "'")
+    return s
+
+
+def lml_unescape(s):
+    """Разворот '' -> ' во внутренности lml-значения (21.11, TD-21):
+    для мест, где обрамляющие кавычки уже сняты разбором (parse_catalog,
+    cat_parse_flags). Некавыченные имена по грамматике апострофов не
+    содержат — разворот для них идентичен; имя 'Grog''Tar' больше не
+    читается сырьём (путь файла, флаги донора, InitTrig-линковка)."""
+    return s.replace("''", "'")
+
+
 def rp(path):
     return io.open(path, 'rb').read().decode('utf-8', errors='replace')
 
@@ -76,8 +98,12 @@ def parse_catalog(tgt):
             else:
                 name, disp = u.split(':', 1)
             disp_name = disp.strip()
-            if disp_name.startswith("'") and disp_name.endswith("'") and len(disp_name) >= 2:
-                disp_name = disp_name[1:-1]
+            # 21.11 (TD-21): единый разворот — обрамляющие кавычки
+            # (lml_unquote) + '' -> ' во внутренности (lml_unescape);
+            # раньше имя 'Grog''Tar' читалось сырьём — путь файла,
+            # флаги донора и InitTrig-линковка разъедались молча
+            name = lml_unescape(name)
+            disp_name = lml_unescape(lml_unquote(disp_name))
             if indent == 0 and i > 0:
                 # категория (первая строка файла — заголовок)
                 disk = name
