@@ -148,9 +148,10 @@ def check_catalog(root, trig_dir, bare_names, out):
         # 21.11 (TD-22): имя каталога, НЕ валидное как JASS-идентификатор
         # (кириллица/пробелы/юникод), раньше ПРОСКАКИВАЛО молча —
         # InitTrig_<имя> для него не проверялся. Редактор санирует имя
-        # сам ('2-InicHero' -> 'InicHero'), но два РАЗНЫХ имени могут
-        # санироваться в ОДНО -> дубль InitTrig_ -> падение парсера
-        # (класс «карта не собралась, парсеры падали»).
+        # сам ('2-InicHero' -> 'InicHero'), поэтому САМО имя —
+        # предупреждение (не блокирует); но два РАЗНЫХ имени могут
+        # санироваться в ОДНО -> дубль InitTrig_ -> падение парсера —
+        # коллизия это ОШИБКА.
         if disp and not is_comment and not IDENT.match(disp):
             n_bad_name += 1
             san = re.sub(r'[^A-Za-z0-9_]', '', disp).lstrip('0123456789')
@@ -163,16 +164,27 @@ def check_catalog(root, trig_dir, bare_names, out):
                        ' (запись каталога без кода — редактор не соберёт)'
                        % (cat_disk or '.', disk, disp))
     n_coll = 0
+    n_coll_w = 0
     for san in sorted(san2disp):
         if len(san2disp[san]) > 1:
-            n_coll += 1
-            out.append('  InitTrig_%s: разные имена каталога санируются в'
-                       ' ОДНО: %s — дубль InitTrig_ (редактор не соберёт)'
-                       % (san, ' / '.join(repr(v) for v in san2disp[san])))
+            # 21.11: коллизия по ОСМЫСЛЕННОЙ ASCII-основе = гарантированный
+            # дубль InitTrig_ (ошибка); вырожденная основа '_' (несколько
+            # чисто-кириллических имён) = предупреждение — редактор сам
+            # уникализирует InitTrig_ для не-ASCII имён.
+            msg = ('InitTrig_%s: разные имена каталога санируются в ОДНО:'
+                   ' %s — дубль InitTrig_ (редактор не соберёт)'
+                   % (san, ' / '.join(repr(v) for v in san2disp[san])))
+            if san == '_':
+                n_coll_w += 1
+                out.append('  ПРЕДУПРЕЖДЕНИЕ (не блокирует): ' + msg)
+            else:
+                n_coll += 1
+                out.append('  ' + msg)
     if n_bad_name:
-        out.append('catalog.lml: имён НЕ валидных как JASS-идентификатор'
-                   ' — %d (InitTrig_<имя> для них не проверяется;'
-                   ' недопустимые символы в именах — класс падения сборки)'
+        out.append('catalog.lml: ПРЕДУПРЕЖДЕНИЕ: имён НЕ валидных как'
+                   ' JASS-идентификатор — %d (не блокирует: редактор'
+                   ' санирует InitTrig_<имя> сам; InitTrig для них не'
+                   ' проверяется — раньше этот список прятался молча)'
                    % n_bad_name)
     if n_no_file:
         out.append('catalog.lml: записей без .j-файла — %d (сорванный'
@@ -180,10 +192,10 @@ def check_catalog(root, trig_dir, bare_names, out):
     if n_no_init:
         out.append('catalog.lml: записей без InitTrig_<имя> — %d'
                    % n_no_init)
-    if not n_no_file and not n_no_init and not n_bad_name and not n_coll:
+    if not n_no_file and not n_no_init and not n_coll:
         out.append('catalog.lml: %d записей — файлы и InitTrig_ на месте'
                    % len(trigs))
-    return n_no_file + n_no_init + n_bad_name + n_coll
+    return n_no_file + n_no_init + n_coll
 
 
 def run(root, report_path=None):
