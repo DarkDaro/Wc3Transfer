@@ -69,7 +69,9 @@ BATS = ['backup_map.bat', 'check_garbage.bat', 'check_lml.bat',
         'check_mono.bat', 'check_pjass.bat', 'check_triggers.bat',
         'fix_gg_null.bat', 'fix_lni_escape.bat', 'fix_paren_donor.bat',
         'get_pjass.bat', 'preflight_map.bat', 'receiver_repair.bat',
-        'restore_map.bat', 'restore_monolith.bat', '!CheckSyntax.bat']
+        'restore_map.bat', 'restore_monolith.bat', '!CheckSyntax.bat',
+        # 21.11 (v6.6.0): валидатор целостности в консоли (ASCII+CRLF)
+        'Проверка целостности.bat']
 BATS_OWNER = ['1WC3mapRunner.bat']  # не обязателен в репо
 # архив выбывших (правило 21.11: мусор из гита НЕ удаляем — переносим
 # в archive/, история сохраняется; TD-08)
