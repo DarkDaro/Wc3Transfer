@@ -17,6 +17,8 @@ TextTools (tools/app_check.py). Проверяет БЕЗ запуска опе�
   - third_party/pjass: LICENSE + README (распространение);
   - батники: присутствие + правило ASCII+CRLF (лишний байт или
     LF-only = ПРОВАЛ — правило проекта);
+  - archive/: выбывшие файлы на месте (ВНИМАНИЕ при пропуске —
+    история переносов неполна);
   - гейты и тесты tests/ (4 гейта GUI + минимум тестов);
   - доки: roadmap, CHANGELOG, PROJECT_MAP, gui_buttons_map;
   - transfer_config.json: валидный JSON, source/target, stage_enabled
@@ -65,7 +67,12 @@ BATS = ['backup_map.bat', 'check_garbage.bat', 'check_lml.bat',
         'fix_gg_null.bat', 'fix_lni_escape.bat', 'fix_paren_donor.bat',
         'get_pjass.bat', 'preflight_map.bat', 'receiver_repair.bat',
         'restore_map.bat', 'restore_monolith.bat', '!CheckSyntax.bat']
-BATS_OWNER = ['1WC3mapRunner.bat', '!CheckSyntax  warmap.bat']  # не обяз.
+BATS_OWNER = ['1WC3mapRunner.bat']  # не обязателен в репо
+# архив выбывших (правило 21.11: мусор из гита НЕ удаляем — переносим
+# в archive/, история сохраняется; TD-08)
+ARCHIVED = ['archive/check_report_last.txt',
+            'archive/config_local_changes.txt',
+            'archive/!CheckSyntax  warmap.bat']
 GATES = ['tests/audit_gui_buttons_map.py', 'tests/audit_gui_selectors.py',
          'tests/audit_gui_layout.py', 'tests/smoke_gui.py']
 TESTS_MIN = 5          # тестов test_*.py не меньше
@@ -214,6 +221,14 @@ def check(root, out=print):
         if not (root / f).is_file():
             out2(WARN, f'владельческий батник не найден (не обязателен '
                        f'в репо): {f}')
+
+    # 5б. архив выбывших (21.11, TD-08: мусор из гита не удаляем)
+    miss = [f for f in ARCHIVED if not (root / f).is_file()]
+    if miss:
+        out2(WARN, 'архив выбывших: нет: ' + ', '.join(miss)
+             + ' — история переносов неполна')
+    else:
+        out2(OK, f'архив выбывших: {len(ARCHIVED)} файлов на месте')
 
     # 6. гейты и тесты
     miss = [f for f in GATES if not (root / f).is_file()]

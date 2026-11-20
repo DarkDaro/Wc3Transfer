@@ -29,6 +29,7 @@
 | Как | Что |
 | --- | --- |
 | `Утилита переноса.bat` | Лаунчер GUI (`pyw -3.14`, pythonw). Ошибки старта: `logs/gui_crash.log` |
+| `archive/` | 21.11 (TD-08, решение владельца): выбывшие файлы НЕ удаляются из гита — переносятся сюда, история сохраняется. Внутри: check_report_last.txt (перегенерируемый отчёт check_triggers.bat; свежий в корне не трекается с 21.11), config_local_changes.txt (пустой, писателя нет — мёртвый артефакт), «!CheckSyntax  warmap.bat» (дубль !CheckSyntax.bat с двумя пробелами в имени; сам errorlevel-фикс применён в TD-07 19.11) |
 | `python transfer_run.py --all` | Весь пайплайн без GUI; `--plan`, `--dry-run`, `--stage X`, `--loop`, `--rollback`, `--status`, `--reset`, `--remap`; `--check` (04.11) — валидация конфига; `--allow-naked-donor` (20.11, TD-15) — осознанный прогон с оголённым донором |
 | `python stage_<имя>.py <конфиг>` | Одиночный этап с конфигом в аргументе |
 
