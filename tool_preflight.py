@@ -548,7 +548,9 @@ def selftest():
     fake = os.path.join(d9, 'w3x2lni_base')
     os.makedirs(os.path.join(fake, 'script'))
     io.open(os.path.join(fake, 'w2l.exe'), 'wb').write(b'MZ')
-    io.open(os.path.join(d9, 'cfg.json'), 'w').write(
+    # 21.11 (аудит молчаливых сбоев): текстовый open без encoding на
+    # cp1251-машине запек бы не-ASCII путь в fixture молча
+    io.open(os.path.join(d9, 'cfg.json'), 'w', encoding='utf-8').write(
         '{"source": "%s/FW"}' % fake.replace('\\', '/'))
     b, how = find_base(os.path.join(d9, 'cfg.json'))
     _check('F9 find_base: source -> родитель', b == fake and 'source' in how,
