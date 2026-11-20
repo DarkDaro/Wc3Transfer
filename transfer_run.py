@@ -498,6 +498,41 @@ def snap_after(cfg):
         log(cfg, 'ВНИМАНИЕ: дифф приёмника до/после не удался: %s' % e)
 
 
+def check_donor_naked(cfg):
+    """TD-15 (20.11): оголённый донор — read-only, ДО переноса.
+    Защита/оптимизатор (Vexorian и т.п.) вырезает WE-данные триггеров:
+    карта играет, но WE-слой пуст — catalog.lml без записей или его
+    нет вовсе, при этом war3map.j живой. Перенос молча даёт пустоту.
+    Возвращает список проблем; пусто = признаков нет."""
+    src = cfg.get('source') or ''
+    j_p = os.path.join(src, 'map', 'war3map.j')
+    try:
+        j_size = os.path.getsize(j_p)
+    except OSError:
+        return []          # map/war3map.j нет — путь поймает validate_cfg
+    if j_size < 2048:      # кода нет — оголять нечего (пустышка и есть пустышка)
+        return []
+    out = []
+    cat_p = os.path.join(src, 'trigger', 'catalog.lml')
+    if os.path.isfile(cat_p):
+        entries = 0
+        try:
+            for l in io.open(cat_p, 'rb').read().decode(
+                    'utf-8', errors='replace').splitlines():
+                if l.startswith("    '"):
+                    entries += 1
+        except OSError:
+            pass
+        if entries == 0:
+            out.append('catalog.lml без единой записи (0 триггеров/категорий)')
+    else:
+        out.append('catalog.lml отсутствует в trigger\\ донора')
+    if not out:
+        return []
+    out.append('war3map.j живой (%d байт) — вероятно, WE-данные вырезаны '
+               'защитой/оптимизатором (оголённый донор)' % j_size)
+    return out
+
 def main():
     import argparse
     ap = argparse.ArgumentParser()
@@ -520,6 +555,11 @@ def main():
     # 19.09: пересчёт реестра+маппинга под текущую пару карт
     ap.add_argument('--remap', action='store_true',
                     help='пересчитать реестр занятых ID и маппинг (после смены source/target)')
+    # 20.11 (TD-15): осознанный прогон с оголённым донором
+    ap.add_argument('--allow-naked-donor', action='store_true',
+                    help='разрешить прогон, если у донора catalog.lml пуст '
+                         'при живом war3map.j (защита/оптимизатор вырезали '
+                         'WE-данные)')
     args = ap.parse_args()
 
     if args.stage and args.stage not in STAGES:
@@ -724,6 +764,21 @@ def main():
                 log(cfg, 'конфиг не готов — прогон остановлен до этапов '
                          '(детали: python transfer_run.py --check)')
                 sys.exit(2)
+        # 20.11 (TD-15): оголённый донор — громкий отказ ДО этапов,
+        # иначе перенос молча даст пустоту (главная причина «хрупкости»)
+        _naked = check_donor_naked(cfg)
+        if _naked and not args.allow_naked_donor:
+            log(cfg, 'ОГОЛЁННЫЙ ДОНОР — перенос триггеров даст пустоту:')
+            for _n in _naked:
+                log(cfg, '  - ' + _n)
+            log(cfg, 'СТОП: проверь донор в редакторе или tool_preflight.py')
+            log(cfg, 'Если осознанно — перезапусти с --allow-naked-donor')
+            sys.exit(2)
+        if _naked:
+            log(cfg, 'ВНИМАНИЕ: оголённый донор, прогон разрешён '
+                     '(--allow-naked-donor):')
+            for _n in _naked:
+                log(cfg, '  - ' + _n)
         # 22.10 (аудит): шапка прогона в файловом журнале — после смены
         # донора/приёмника/конфига прогоны в logs/*.log были
         # неразличимы (append без маркеров)
