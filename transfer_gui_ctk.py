@@ -3227,6 +3227,47 @@ class App(ctk.CTk):
            "кавычек только РЕПОРТЯТСЯ — править вручную.\n"
            "Цель: карта-lni, каталог table ИЛИ конфиг .json.",
            color='warn', pos=22)
+        # 21.11 (v6.8.0, доки/proposal-tools §2): проверки — лимиты
+        # импортов WE 1.26 (tool_import_limits; раньше ТОЛЬКО CLI, батника
+        # не было) и монолит vs дерево (tool_mono_diff) — только чтение
+        self.b_implim = ab_svc('Проверка и чистка',
+           "Лимиты импортов: проверить...",
+           lambda: self._diag_window(
+               'implim', 'Лимиты импортов WE 1.26',
+               [('Карта (lni):', lambda: self.e_tgt.get().strip(), 'dir',
+                 'lni-папка приёмника: проверяется table/imp.ini.\n'
+                 'E1 точка в имени файла (больше одной) = отказ редактора,\n'
+                 'E2 .tif/.tiff = отказ редактора, E3 недопустимые символы\n'
+                 'пути = отказ MPQ, W1 имя без расширения, W2 текстура\n'
+                 '>512 px (критично для 1.26). Только чтение.')],
+               lambda v: self._cmd_import_limits(v)),
+           "ЛИМИТЫ ИМПОРТОВ 1.26 (tool_import_limits, TD-16): WE 1.26\n"
+           "отказывается от импортов с точкой в имени файла, .tif,\n"
+           "недопустимыми символами пути (<>:\"|?* и /) и может отказать\n"
+           "на текстурах > 512 px. Вердикт ГОТОВО / ГОТОВО С ЗАМЕЧАНИЯМИ /\n"
+           "НЕ ГОТОВО (есть E*). Проверять ПЕРЕД сборкой карты.\n"
+           "Раньше — только консольный CLI, кнопки не было.",
+           pos=23)
+        self.b_monodiff = ab_svc('Проверка и чистка',
+           "Монолит vs дерево: сравнить...",
+           lambda: self._diag_window(
+               'monodiff', 'Монолит map\\war3map.j vs дерево trigger\\',
+               [('Карта (lni):', lambda: self.e_tgt.get().strip(), 'dir',
+                 'lni-папка карты (папка с map\\ и trigger\\). Сравниваются\n'
+                 'функции (только в монолите / только в дереве / разные\n'
+                 'тела), дубли имени внутри дерева и globals.\n'
+                 'Отключённые (Disab) триггеры исключены. Только чтение.')],
+               lambda v: self._cmd_mono_diff(v)),
+           "СВЕРКА «МОНОЛИТ vs ДЕРЕВО» (tool_mono_diff): правки\n"
+           "war3map.j напрямую бесполезны — редактор/w3x2lni переписывает\n"
+           "монолит из триггер-состояния карты; монолит и trigger-дерево\n"
+           "могут разъехаться. Показывает: функции-сироты (только в\n"
+           "монолите), разные тела, дубли имени в дереве, globals\n"
+           "(пересечения = multiply defined при сборке). Код 0 — монолит\n"
+           "покрыт деревом. Если монолит — исходник CJass/vJass, сначала\n"
+           "«CJass: проверить...» (парсер здесь читает только чистый JASS).\n"
+           "Родственный батник: check_mono.bat.",
+           pos=24)
         # 06.11: валидатор целостности приложения (tool_integrity.py,
         # по образцу doctor из TextTools) — 07.11 переехал на вкладку
         # «Настройки» (карточка «Программа»)
@@ -5957,6 +5998,23 @@ class App(ctk.CTk):
         if len(vals) > 1 and vals[1]:
             cmd += ['--base', vals[1]]
         return cmd
+
+    def _cmd_import_limits(self, vals):
+        # 21.11 (v6.8.0): лимиты импортов WE 1.26 (tool_import_limits,
+        # TD-16) — только чтение
+        tgt = vals[0] if vals else ''
+        if not tgt:
+            raise ValueError('Укажи карту (lni-папку приёмника).')
+        return [sys.executable, '-u',
+                os.path.join(HERE, 'tool_import_limits.py'), tgt]
+
+    def _cmd_mono_diff(self, vals):
+        # 21.11 (v6.8.0): монолит vs дерево (tool_mono_diff) — только чтение
+        tgt = vals[0] if vals else ''
+        if not tgt:
+            raise ValueError('Укажи карту (lni-папку с map\\ и trigger\\).')
+        return [sys.executable, '-u',
+                os.path.join(HERE, 'tool_mono_diff.py'), tgt]
 
     def _cmd_pjass_check(self, vals):
         # 05.11 (ночь 3): эталонный pjass по монолиту (tool_pjass) — только

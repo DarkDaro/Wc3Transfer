@@ -74,6 +74,9 @@ SCHEMA = [
     ('b_preflight',  'Проверка и чистка', 20, '_cmd_preflight'),
     ('b_parenfix',   'Проверка и чистка', 21, '_paren_fix_window'),
     ('b_escfix',     'Проверка и чистка', 22, '_escape_fix_window'),
+    # 21.11 (v6.8.0): проверки без кнопки остались только в CLI
+    ('b_implim',     'Проверка и чистка', 23, '_cmd_import_limits'),
+    ('b_monodiff',   'Проверка и чистка', 24, '_cmd_mono_diff'),
     # 07.11: валидатор целостности переехал на вкладку «Настройки»
     # (карточка «Программа», pack-ряд st_row_prog)
     ('b_openprog',   'Настройки', None, '_open_here'),
