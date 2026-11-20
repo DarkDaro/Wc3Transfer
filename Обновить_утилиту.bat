@@ -28,7 +28,7 @@ copy /y transfer_set.py transfer_set.py.local.bak >nul 2>nul
 echo Konfigy sohraneny v *.local.bak
 
 git checkout -- .
-git pull --ff-only
+git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 pull --ff-only
 if errorlevel 1 (
   echo git pull ne proshel - smotri soobshhenie vyshe.
   echo Konfigy ostalis v *.local.bak, nikto nichego ne poteryal.

@@ -43,7 +43,7 @@ if errorlevel 1 goto no_git
 if not exist .git goto no_git
 
 echo Proverka obnovlenij...
-git fetch origin --quiet
+git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 fetch origin --quiet
 if errorlevel 1 goto chk_fail
 
 set "LOCAL="
@@ -62,7 +62,7 @@ copy /y transfer_config_set.json transfer_config_set.json.local.bak >nul 2>nul
 copy /y transfer_set.py transfer_set.py.local.bak >nul 2>nul
 
 git checkout -- .
-git pull --ff-only --quiet
+git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 pull --ff-only --quiet
 if errorlevel 1 goto upd_fail
 
 copy /y transfer_config.json.local.bak transfer_config.json >nul 2>nul
