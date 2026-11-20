@@ -16,6 +16,10 @@
 #   python tool_lni_escape_fix.py transfer_config2.json --dry-run # показать
 #   python tool_lni_escape_fix.py C:/AgentLetta/LOWWWW222         # по каталогу
 #
+# 21.11 (v6.8.0): перед записью оригинал бэкапится рядом как
+# <имя>.ini.bak_escapeN (домашний стиль пишущих инструментов; GUI-окно
+# «Эскейпы lni: починить...» подставляет --dry-run для скана).
+#
 # Правило то же, что в санитайзере этапа tables (lni_escape.py):
 # НЕ трогаются только данные самого w3x2lni (он пишет через Lua %q):
 #   \\ \" \r и \ddd <= 255; ВСЁ иное после одиночного `\` удваивается —
@@ -86,6 +90,15 @@ def main():
                   % (name, n, len(esc), ', '.join(secs[:6]),
                      ' ...' if len(secs) > 6 else ''))
             if not dry:
+                # 21.11 (v6.8.0): бэкап перед записью — домашний стиль
+                # пишущих инструментов (tool_paren_repair бэкапит
+                # .bak_parenN); окно GUI и фикс_lni_escape.bat раньше
+                # перезаписывали .ini поверх без копии
+                bak = fp
+                n_bak = 1
+                while os.path.exists(bak + '.bak_escape%d' % n_bak):
+                    n_bak += 1
+                io.open(bak + '.bak_escape%d' % n_bak, 'wb').write(raw)
                 tmp = fp + '.tmp'
                 io.open(tmp, 'wb').write(
                     new_text.encode('utf-8', errors='surrogateescape'))

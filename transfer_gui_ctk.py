@@ -43,7 +43,7 @@ import tileset_ref  # 09.11 (v6.4.3): словарь тайлсетов/плит
 # 07.11: версия приложения — в заголовке окна, шапке и на вкладке
 # «Настройки». Правило: любое изменение transfer_gui_ctk.py повышает
 # версию (фича — второй разряд, фикс/правка — третий) в том же коммите.
-APP_VERSION = '6.7.0'
+APP_VERSION = '6.8.0'
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(HERE, 'transfer_config.json')
@@ -3191,6 +3191,42 @@ class App(ctk.CTk):
            "Известные маркеры сборки: WTG_UI_NOT_FOUND, WTG_ERROR_ARG,\n"
            "TEXT_TOO_LONG_IN_WTG. Родственный батник: preflight_map.bat.",
            color='warn', pos=20)
+        # 21.11 (v6.8.0, доки/proposal-tools §2): ремкомплект кода —
+        # дисбаланс скобок (tool_paren_repair, батник fix_paren_donor.bat;
+        # инцидент LOWSG: донор тащил 31 лишнюю ')' в 1-Init.j) —
+        # двухшаговое окно «Скан (без записи) / Применить (запись!)»
+        self.b_parenfix = ab_svc('Проверка и чистка', "Скобки .j: починить...",
+           self._paren_fix_window,
+           "РЕМОНТ дисбаланса круглых скобок в .j (tool_paren_repair).\n"
+           "Окно: Скан (план без записи) -> Применить (запись, бэкап\n"
+           "<имя>.bak_parenN рядом с файлом). Лечит ЛИШНИЕ ')': скан\n"
+           "находит строки, где накопленный баланс уходит в минус, фикс\n"
+           "удаляет РОВНО одну лишнюю ')' в месте первого минуса.\n"
+           "Правила счёта — pjass token.l (TD-20): строки \"...\" и //\n"
+           "не считаются, экранирование \\\" и \\\\ строку не закрывает.\n"
+           "Файлы с ПОЛОЖИТЕЛЬНЫМ балансом (нехватка ')') не правятся —\n"
+           "только сообщение. Обычно чинят ДОНОРА (LOWSG тащил 31\n"
+           "лишнюю ')' из своего прошлого приёмника).\n"
+           "Цель: папка с .j ИЛИ один файл.",
+           color='warn', pos=21)
+        # 21.11 (v6.8.0, доки/proposal-tools §2): починка невалидных
+        # Lua-escape в table/*.ini готового приёмника (tool_lni_escape_fix,
+        # батник fix_lni_escape.bat; прогон LOWWWW222: сборка падала
+        # «invalid escape sequence near '\В'»). В CLI пишущая по умолчанию
+        # — в GUI перевёрнуто: Скан = dry-run, Применить = запись.
+        self.b_escfix = ab_svc('Проверка и чистка', "Эскейпы lni: починить...",
+           self._escape_fix_window,
+           "РЕМОНТ невалидных Lua-escape в table/*.ini ГОТОВОГО приёмника\n"
+           "(tool_lni_escape_fix). Окно: Скан (dry-run, ничего не пишет)\n"
+           "-> Применить (запись, бэкап <имя>.ini.bak_escapeN).\n"
+           "Парсер lni (actboy168/lni) принимает в кавычках только\n"
+           "\\\" \\' \\\\ \\a\\b\\f\\n\\r\\t\\v \\ddd(<=255); всё ИНОЕ после\n"
+           "'\\' удваивается — и краш-векторы (\\В, \\x, \\u, \\z, \\ddd>255),\n"
+           "и молчаливая порча путей донора (\\t -> таб, \\n -> перенос).\n"
+           "Блоки [=[ ]=] не трогаются; незакрытые строки и backslash вне\n"
+           "кавычек только РЕПОРТЯТСЯ — править вручную.\n"
+           "Цель: карта-lni, каталог table ИЛИ конфиг .json.",
+           color='warn', pos=22)
         # 06.11: валидатор целостности приложения (tool_integrity.py,
         # по образцу doctor из TextTools) — 07.11 переехал на вкладку
         # «Настройки» (карточка «Программа»)
@@ -3305,6 +3341,12 @@ class App(ctk.CTk):
                           self.b_codechk, self.b_cjasschk, self.b_buildchk,
                           self.b_iconchk, self.b_dupchk, self.b_garbchk,
                           self.b_jcheck, self.b_pjasschk, self.b_w3rchk,
+                          # 21.11 (v6.8.0): 17-20 добавлены в подсветку
+                          # режима Обслуживания (появились v6.4.7-v6.5.0,
+                          # в списке пропущены были по недосмотру);
+                          # 21-22 — новые ремкомплекты
+                          self.b_lmlchk, self.b_catfix, self.b_varfix,
+                          self.b_preflight, self.b_parenfix, self.b_escfix,
                           self.b_baknew, self.b_bakrestore, self.b_ggfix,
                           self.b_rawconv, self.b_deob, self.b_import_trig,
                           self.b_split_mono, self.b_manifest,
@@ -9446,6 +9488,392 @@ class App(ctk.CTk):
             threading.Thread(target=work, daemon=True).start()
 
         self._win_reg('varfix', win)
+        return win
+
+    # 21.11 (v6.8.0): ремкомплект кода/таблиц — двухшаговые окна
+    # «Скан (без записи) / Применить (запись!)» по образцу
+    # _catalog_fix_window: tool_paren_repair (скобки .j) и
+    # tool_lni_escape_fix (Lua-escape в table/*.ini). Бэкапы делают
+    # сами инструменты (.bak_parenN / .ini.bak_escapeN); журнал прогона
+    # окно пишет само в <конфиг>_work (у этих инструментов своего
+    # журнала нет — только stdout).
+
+    def _paren_fix_window(self):
+        """21.11 (v6.8.0): ремонт дисбаланса скобок в .j
+        (tool_paren_repair). Инцидент LOWSG: донор тащил 31 лишнюю ')'
+        в 1-Init.j — каждый перенос доставлял порчу в новый приёмник.
+        Скан = отчёт без записи; «Применить» = --fix: у каждой строки
+        первого минуса удаляется ровно одна лишняя ')', оригинал ->
+        <имя>.bak_parenN рядом с файлом."""
+        w0 = self._win_existing('parenfix')
+        if w0 is not None:
+            return w0
+        win = ctk.CTkToplevel(self)
+        win.title('Ремонт скобок в .j')
+
+        def _front():
+            try:
+                win.lift()
+                win.focus_force()
+            except Exception:
+                pass
+        win.after(200, _front)
+
+        top, ti = self._card(win, 'Цель')
+        top.pack(fill='x', padx=8, pady=6)
+        row1 = ctk.CTkFrame(ti, fg_color="transparent")
+        row1.pack(fill="x", pady=(2, 0))
+        ctk.CTkLabel(row1, text='Папка .j / файл:',
+                     font=FONT_SMALL).pack(side='left')
+        e_dir = ctk.CTkEntry(row1, font=FONT_MONO, height=30)
+        e_dir.pack(side='left', fill='x', expand=True, padx=6)
+        pre = self.cfg.get('parenfix', {}).get('last_dir', '')
+        if not pre:
+            pre = self.e_src.get().strip() or self.e_tgt.get().strip()
+        if pre:
+            e_dir.insert(0, pre)
+        Tooltip(e_dir, 'Папка с .j (скан рекурсивный) или один файл .j.\n'
+                       'Обычно это ДОНОР: лишние ")" живут в его коде и\n'
+                       'при каждом переносе едут в приёмник 1-в-1.')
+        self._add_hist(e_dir, 'map')
+        self._bind_cfg_path(e_dir, 'parenfix', 'last_dir')
+
+        def _pick_dir():
+            import tkinter.filedialog as fd
+            d = fd.askdirectory(initialdir=e_dir.get().strip() or HERE)
+            if d:
+                e_dir.delete(0, 'end')
+                e_dir.insert(0, d.replace('/', '\\'))
+
+        def _pick_file():
+            import tkinter.filedialog as fd
+            d = fd.askopenfilename(initialdir=e_dir.get().strip() or HERE,
+                                   filetypes=[('JASS', '*.j'),
+                                              ('Все файлы', '*.*')])
+            if d:
+                e_dir.delete(0, 'end')
+                e_dir.insert(0, d.replace('/', '\\'))
+
+        ctk.CTkButton(row1, text='папка', width=58, height=30,
+                      command=_pick_dir).pack(side='left', padx=(0, 2))
+        ctk.CTkButton(row1, text='файл', width=48, height=30,
+                      command=_pick_file).pack(side='left')
+        ctk.CTkLabel(ti, text='Лечатся только ЛИШНИЕ ")": где накопленный '
+                              'баланс ушёл в минус, удаляется ровно одна '
+                              'лишняя ")". Нехватка ")" (положительный '
+                              'баланс) автоматически НЕ лечится — только '
+                              'сообщение.',
+                     font=FONT_MICRO, text_color=T('muted'),
+                     justify='left', wraplength=560).pack(fill='x',
+                                                          pady=(6, 0))
+
+        out = ctk.CTkTextbox(win, font=FONT_MONO, height=300)
+        out.pack(fill='both', expand=True, padx=8, pady=6)
+        out.insert('1.0',
+            'Ремонт скобок .j (tool_paren_repair.py)\n\n'
+            '  Скан      — отчёт: где лишние ")", сколько снято бы.\n'
+            '  Применить — запись: оригинал -> <имя>.bak_parenN рядом.\n'
+            '  Правила счёта — pjass token.l (TD-20): строки "..." и\n'
+            '  комментарии // не считаются, \\" и \\\\ строку не закрывают.')
+        out.configure(state='disabled')
+
+        state = {'log': None}
+
+        def _log_line(msg):
+            out.configure(state='normal')
+            out.insert('end', msg + '\n')
+            out.see('end')
+            out.configure(state='disabled')
+            if state.get('log'):
+                try:
+                    io.open(state['log'], 'a', encoding='utf-8').write(
+                        msg + '\n')
+                except OSError:
+                    pass
+
+        rowb = ctk.CTkFrame(win, fg_color="transparent")
+        rowb.pack(fill="x", padx=8, pady=(4, 6))
+        b_scan = ctk.CTkButton(rowb, text='Скан (без записи)', width=150,
+                               height=32, command=lambda: _run(False))
+        b_scan.pack(side='left', padx=3)
+        Tooltip(b_scan, 'Отчёт без записи: где лишние ")" и сколько.\n'
+                        'Журнал прогона: <конфиг>_work/parenfix_<штамп>.log')
+        b_apply = ctk.CTkButton(rowb, text='Применить (запись!)', width=150,
+                                height=32, fg_color=WARN, hover_color=WARN_H,
+                                command=lambda: _run(True))
+        b_apply.pack(side='left', padx=3)
+        Tooltip(b_apply, 'Записать ремонт (сначала сделай Скан).\n'
+                         'Бэкап <имя>.bak_parenN рядом с каждым файлом.')
+        b_log = ctk.CTkButton(rowb, text='Открыть лог', width=120,
+                              height=32, state='disabled',
+                              command=lambda: _open_log())
+        b_log.pack(side='left', padx=3)
+        Tooltip(b_log, 'Открыть журнал последнего прогона.')
+
+        def _open_log():
+            p = state.get('log')
+            if not p or not os.path.isfile(p):
+                self._toast('Лог ещё не создан — сначала Скан или '
+                            'Применить', kind='err')
+                return
+            try:
+                os.startfile(p)
+            except Exception as e:
+                self._toast('Не открыть лог: %s (%s)' % (e, p), kind='err')
+
+        def _run(apply_):
+            tgt = e_dir.get().strip().strip('"')
+            if not tgt:
+                self._toast('Укажи папку .j или файл', kind='err')
+                return
+            if not os.path.exists(tgt):
+                self._toast('Не найдено: %s' % tgt, kind='err')
+                return
+            for b in (b_scan, b_apply):
+                b.configure(state='disabled')
+            out.configure(state='normal')
+            out.delete('1.0', 'end')
+            out.configure(state='disabled')
+            stamp = time.strftime('%Y%m%d_%H%M%S')
+            logp = cfgwork.file(self._cfg_path(),
+                                'parenfix_%s.log' % stamp)
+            state['log'] = logp
+            cmd = [sys.executable, '-u',
+                   os.path.join(HERE, 'tool_paren_repair.py'), tgt]
+            if apply_:
+                cmd.append('--fix')
+            _log_line('=== Скобки .j: %s ==='
+                      % ('ЗАПИСЬ (--fix)' if apply_
+                         else 'отчёт, ничего не пишется'))
+            _log_line('цель: %s' % tgt)
+            _log_line('')
+
+            def work():
+                err = None
+
+                def _on_line(ln):
+                    self._safe_after(win, lambda m=ln: _log_line(m))
+                    return False
+                try:
+                    rc, _ = self._run_streamed(cmd, on_line=_on_line)
+                except Exception as e:
+                    rc, err = 2, str(e)
+
+                def fin():
+                    for b in (b_scan, b_apply):
+                        try:
+                            b.configure(state='normal')
+                        except Exception:
+                            pass
+                    if err:
+                        _log_line('ОШИБКА: %s' % err)
+                    if state.get('log') and os.path.isfile(state['log']):
+                        b_log.configure(state='normal')
+                    _log_line('')
+                    _log_line('>>> %s' % (
+                        'Готово (сводка выше; бэкапы .bak_parenN)'
+                        if rc == 0 else
+                        'Ошибка входа (путь/каталог) — смотреть вывод выше'))
+                    self._toast('Скобки .j: готово' if rc == 0 else
+                                'Скобки .j: ошибка входа (см. окно)',
+                                kind='ok' if rc == 0 else 'err')
+                self._safe_after(win, fin)
+            threading.Thread(target=work, daemon=True).start()
+
+        self._win_reg('parenfix', win)
+        return win
+
+    def _escape_fix_window(self):
+        """21.11 (v6.8.0): ремонт невалидных Lua-escape в table/*.ini
+        ГОТОВОГО приёмника (tool_lni_escape_fix). Прогон LOWWWW222:
+        сборка падала «invalid escape sequence near '\\В'». В CLI
+        инструмент пишет ПО УМОЛЧАНИЮ — в GUI перевёрнуто: Скан =
+        --dry-run, «Применить» = запись (бэкап .ini.bak_escapeN)."""
+        w0 = self._win_existing('escfix')
+        if w0 is not None:
+            return w0
+        win = ctk.CTkToplevel(self)
+        win.title('Ремонт Lua-escape в table/*.ini')
+
+        def _front():
+            try:
+                win.lift()
+                win.focus_force()
+            except Exception:
+                pass
+        win.after(200, _front)
+
+        top, ti = self._card(win, 'Цель')
+        top.pack(fill='x', padx=8, pady=6)
+        row1 = ctk.CTkFrame(ti, fg_color="transparent")
+        row1.pack(fill="x", pady=(2, 0))
+        ctk.CTkLabel(row1, text='Карта / каталог / конфиг:',
+                     font=FONT_SMALL).pack(side='left')
+        e_dir = ctk.CTkEntry(row1, font=FONT_MONO, height=30)
+        e_dir.pack(side='left', fill='x', expand=True, padx=6)
+        pre = self.cfg.get('escfix', {}).get('last_dir', '')
+        if not pre:
+            pre = self.e_tgt.get().strip()
+        if pre:
+            e_dir.insert(0, pre)
+        Tooltip(e_dir, 'lni-карта (берётся её table\\*.ini), каталог\\table\n'
+                       'ИЛИ конфиг переноса .json (берётся target из него).\n'
+                       'Чинится ГОТОВЫЙ приёмник: повторный этап tables\n'
+                       'существующие секции не переписывает.')
+        self._add_hist(e_dir, 'map')
+        self._bind_cfg_path(e_dir, 'escfix', 'last_dir')
+
+        def _pick_dir():
+            import tkinter.filedialog as fd
+            d = fd.askdirectory(initialdir=e_dir.get().strip() or HERE)
+            if d:
+                e_dir.delete(0, 'end')
+                e_dir.insert(0, d.replace('/', '\\'))
+
+        def _pick_cfg():
+            import tkinter.filedialog as fd
+            d = fd.askopenfilename(initialdir=e_dir.get().strip() or HERE,
+                                   filetypes=[('Конфиг JSON', '*.json'),
+                                              ('Все файлы', '*.*')])
+            if d:
+                e_dir.delete(0, 'end')
+                e_dir.insert(0, d.replace('/', '\\'))
+
+        ctk.CTkButton(row1, text='папка', width=58, height=30,
+                      command=_pick_dir).pack(side='left', padx=(0, 2))
+        ctk.CTkButton(row1, text='конфиг', width=64, height=30,
+                      command=_pick_cfg).pack(side='left')
+        ctk.CTkLabel(ti, text='Удваивается ВСЁ невалидное после одиночного '
+                              '"\\" (краш-векторы \\В \\x \\u \\z \\ddd>255 '
+                              'и порча путей \\t \\n). Валидные \\\\ \\" \\r '
+                              '\\ddd<=255 не трогаются. Незакрытые строки и '
+                              'backslash вне кавычек только РЕПОРТЯТСЯ.',
+                     font=FONT_MICRO, text_color=T('muted'),
+                     justify='left', wraplength=560).pack(fill='x',
+                                                          pady=(6, 0))
+
+        out = ctk.CTkTextbox(win, font=FONT_MONO, height=300)
+        out.pack(fill='both', expand=True, padx=8, pady=6)
+        out.insert('1.0',
+            'Ремонт Lua-escape (tool_lni_escape_fix.py)\n\n'
+            '  Скан      — dry-run: список правок, ничего не пишется.\n'
+            '  Применить — запись: оригинал -> <имя>.ini.bak_escapeN.\n'
+            '  Эталон правил: lni_escape.py (парсер actboy168/lni,\n'
+            '  lni_parser.h parse_string); тот же санитайзер стоит в\n'
+            '  этапе tables — этот инструмент чинит УЖЕ СОБРАННЫЙ\n'
+            '  приёмник, где этап tables секции не переписывает.')
+        out.configure(state='disabled')
+
+        state = {'log': None}
+
+        def _log_line(msg):
+            out.configure(state='normal')
+            out.insert('end', msg + '\n')
+            out.see('end')
+            out.configure(state='disabled')
+            if state.get('log'):
+                try:
+                    io.open(state['log'], 'a', encoding='utf-8').write(
+                        msg + '\n')
+                except OSError:
+                    pass
+
+        rowb = ctk.CTkFrame(win, fg_color="transparent")
+        rowb.pack(fill="x", padx=8, pady=(4, 6))
+        b_scan = ctk.CTkButton(rowb, text='Скан (без записи)', width=150,
+                               height=32, command=lambda: _run(False))
+        b_scan.pack(side='left', padx=3)
+        Tooltip(b_scan, 'Dry-run: список невалидных escape по файлам.\n'
+                        'Журнал прогона: <конфиг>_work/escfix_<штамп>.log')
+        b_apply = ctk.CTkButton(rowb, text='Применить (запись!)', width=150,
+                                height=32, fg_color=WARN, hover_color=WARN_H,
+                                command=lambda: _run(True))
+        b_apply.pack(side='left', padx=3)
+        Tooltip(b_apply, 'Записать ремонт (сначала сделай Скан).\n'
+                         'Бэкап <имя>.ini.bak_escapeN рядом с таблицей.')
+        b_log = ctk.CTkButton(rowb, text='Открыть лог', width=120,
+                              height=32, state='disabled',
+                              command=lambda: _open_log())
+        b_log.pack(side='left', padx=3)
+        Tooltip(b_log, 'Открыть журнал последнего прогона.')
+
+        def _open_log():
+            p = state.get('log')
+            if not p or not os.path.isfile(p):
+                self._toast('Лог ещё не создан — сначала Скан или '
+                            'Применить', kind='err')
+                return
+            try:
+                os.startfile(p)
+            except Exception as e:
+                self._toast('Не открыть лог: %s (%s)' % (e, p), kind='err')
+
+        def _run(apply_):
+            tgt = e_dir.get().strip().strip('"')
+            if not tgt:
+                self._toast('Укажи карту, каталог table или конфиг .json',
+                            kind='err')
+                return
+            if not os.path.exists(tgt):
+                self._toast('Не найдено: %s' % tgt, kind='err')
+                return
+            for b in (b_scan, b_apply):
+                b.configure(state='disabled')
+            out.configure(state='normal')
+            out.delete('1.0', 'end')
+            out.configure(state='disabled')
+            stamp = time.strftime('%Y%m%d_%H%M%S')
+            logp = cfgwork.file(self._cfg_path(),
+                                'escfix_%s.log' % stamp)
+            state['log'] = logp
+            cmd = [sys.executable, '-u',
+                   os.path.join(HERE, 'tool_lni_escape_fix.py'), tgt]
+            if not apply_:
+                cmd.append('--dry-run')
+            _log_line('=== Lua-escape: %s ==='
+                      % ('ЗАПИСЬ' if apply_
+                         else 'dry-run, ничего не пишется'))
+            _log_line('цель: %s' % tgt)
+            _log_line('')
+
+            def work():
+                err = None
+
+                def _on_line(ln):
+                    self._safe_after(win, lambda m=ln: _log_line(m))
+                    return False
+                try:
+                    rc, _ = self._run_streamed(cmd, on_line=_on_line)
+                except Exception as e:
+                    rc, err = 2, str(e)
+
+                def fin():
+                    for b in (b_scan, b_apply):
+                        try:
+                            b.configure(state='normal')
+                        except Exception:
+                            pass
+                    if err:
+                        _log_line('ОШИБКА: %s' % err)
+                    if state.get('log') and os.path.isfile(state['log']):
+                        b_log.configure(state='normal')
+                    _log_line('')
+                    _log_line('>>> %s' % (
+                        'Готово (сводка выше; бэкапы .ini.bak_escapeN)'
+                        if rc == 0 else
+                        ('Есть места, требующие РУЧНОГО внимания — '
+                         'список ВНИМАНИЕ выше' if rc == 1 else
+                         'Ошибка входа (путь/каталог/конфиг) — смотреть '
+                         'вывод выше')))
+                    self._toast('Lua-escape: готово' if rc == 0 else
+                                ('Lua-escape: есть ручные находки' if
+                                 rc == 1 else
+                                 'Lua-escape: ошибка входа (см. окно)'),
+                                kind='ok' if rc == 0 else 'err')
+                self._safe_after(win, fin)
+            threading.Thread(target=work, daemon=True).start()
+
+        self._win_reg('escfix', win)
         return win
 
     # 03.11: тест-карта (--make-test-map) — диагностика крашей
