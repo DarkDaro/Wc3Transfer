@@ -383,6 +383,13 @@ def selftest():
         (root / 'PROJECT_MAP.md').write_text(
             '\n'.join(sorted(set(TOOLS_MIN) | {p.name for p in root.glob('tool_*.py')}))
             + '\n', encoding='utf-8')
+        # гейт согласованности: маркеры в синтетические источники CONSIST
+        for _f, _m, _why in CONSIST:
+            _p = root / _f
+            if _p.is_file() and _m not in _p.read_text(
+                    encoding='utf-8', errors='ignore'):
+                with _p.open('a', encoding='utf-8') as _fh:
+                    _fh.write(_m + '\n')
         lines = []
         fails, _w = check(root, out=lines.append)
         assert fails == 0, '\n'.join(lines)
