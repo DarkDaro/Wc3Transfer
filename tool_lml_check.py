@@ -50,6 +50,8 @@
 #  каталог (catalog.lml):
 #  S1 отступ записи не 4 пробела; S2 отступ флага не 8;
 #  S3 неизвестная флаг-строка (не из TRIGGER_FLAGS);
+#  D1 узнаваемый СТАРЫЙ диалект v0/v1 w3x2lni (Call/Preset/Var/Array/Def)
+#     — ПРЕДУПРЕЖДЕНИЕ, не смешивается с E/S (20.11, R-06/TD-17);
 #  S4 флаг без записи-родителя;
 #  S5 дубли ключей секций/записей;
 #  S6 дубли значений (InitTrig_<значение> коллизия);
@@ -90,6 +92,15 @@ try:
 except Exception:                                  # standalone-запуск
     TRIGGER_FLAGS = {'Disab', 'Disable', 'Closed', 'Close', 'Comment',
                      'Run', 'Отключён', 'Отключен', 'Закрыт', 'Комментарий'}
+
+# 20.11 (R-06/TD-17): узнаваемые ключи СТАРОГО диалекта lml (v0/v1):
+# frontend_lml_v0/v1.lua w3x2lni понимают «ошибочный английский lml»
+# с Call/Preset/Var/Array/Def в телах (enUS-локаль: Call␣␣ Preset
+# Var␣␣␣ Array␣ Def␣␣ — knowledge/04_LML_GRAMMAR.md). Карта, сконвер-
+# тированная старой версией w3x2lni, даст здесь S3/S2 — ложные ошибки.
+# Классифицируем отдельным классом ПРЕДУПРЕЖДЕНИЙ D1. Русские варианты
+# этих ключей неизвестны (ruRU-локаль не исследована) — берем enUS.
+OLD_DIALECT_FLAGS = {'Call', 'Preset', 'Var', 'Array', 'Def'}
 
 # нецитированное значение кончается на этих символах (LmlParse.parse_value)
 _VALUE_STOP = set(":' \t\v\f\r\n\x00")
@@ -440,14 +451,35 @@ def check_catalog(text, name, findings, map_root):
                 findings.append(('S4', ln_no, 9,
                                  'флаг %r без записи-родителя (сирота)'
                                  % (key or val or '?')))
-            if key is not None and key not in TRIGGER_FLAGS:
-                findings.append(('S3', ln_no, 9,
-                                 'неизвестная строка под записью: %r — '
-                                 'известные флаги: %s' %
-                                 ((key + (':' + val if val else '')) if has_colon
-                                  else (key or '?'),
-                                  ', '.join(sorted(TRIGGER_FLAGS)))))
+            if key is not None:
+                _k = key.strip()
+                if _k in OLD_DIALECT_FLAGS:
+                    # 20.11 (R-06/TD-17): старый диалект — ПРЕДУПРЕЖДЕНИЕ,
+                    # не структура/ошибка (v0/v1 w3x2lni это читают)
+                    findings.append(('D1', ln_no, 9,
+                                     'старый диалект lml v0/v1 (ключ %r) — '
+                                     'карта конвертирована старой версией '
+                                     'w3x2lni; современная база может не '
+                                     'открыть — прогони префлайт' % _k))
+                elif _k not in TRIGGER_FLAGS:
+                    findings.append(('S3', ln_no, 9,
+                                     'неизвестная строка под записью: %r — '
+                                     'известные флаги: %s' %
+                                     ((key + (':' + val if val else '')) if has_colon
+                                      else (key or '?'),
+                                      ', '.join(sorted(TRIGGER_FLAGS)))))
             continue
+        if indent > 8:
+            _k = (key or '').strip()
+            if _k in OLD_DIALECT_FLAGS:
+                # 20.11 (TD-17): тела старого диалекта на уровнях 12+ —
+                # в современном каталоге канон глубже 8 не идёт
+                findings.append(('D1', ln_no, indent + 1,
+                                 'старый диалект lml v0/v1 (ключ %r на '
+                                 'уровне %d) — карта конвертирована старой '
+                                 'версией w3x2lni; прогони префлайт'
+                                 % (_k, indent)))
+                continue
         findings.append(('S1' if indent < 4 else 'S2', ln_no, indent + 1,
                          'отступ %d — у каталога канон 0 (секция), '
                          '4 (запись), 8 (флаг); парсер свяжет строку '
@@ -558,7 +590,8 @@ def check_file(path, map_root=None, stream=None):
 FMT = {'E1': 'ОШИБКА', 'E2': 'ОШИБКА', 'E3': 'ОШИБКА', 'E4': 'ОШИБКА',
        'E5': 'ОШИБКА', 'E6': 'ОШИБКА', 'E7': 'ОШИБКА',
        'W1': 'предупр', 'W2': 'предупр', 'W3': 'предупр', 'W4': 'предупр',
-       'W5': 'предупр', 'W6': 'предупр', 'S1': 'структура', 'S2': 'структура',
+       'W5': 'предупр', 'W6': 'предупр', 'D1': 'старый диалект (предупр)',
+       'S1': 'структура', 'S2': 'структура',
        'S3': 'структура', 'S4': 'структура', 'S5': 'структура',
        'S6': 'структура', 'S7': 'структура', 'S8': 'инфо',
        'S9': 'структура', 'V1': 'ОШИБКА', 'V2': 'структура',
@@ -752,6 +785,10 @@ def selftest():
     _one("UFS: UFS\n    '01-A': 'A'\n        МусорныйФлаг\n", {'S3'})
     # чистый флаг под записью — находок нет
     _one("UFS: UFS\n    '01-A': 'A'\n        Disab\n", set())
+    # 20.11 (R-06/TD-17): старый диалект v0/v1 — ПРЕДУПРЕЖДЕНИЕ D1,
+    # не S3/S2 (Call на уровне флага, Var в теле на уровне 12)
+    _one("UFS: UFS\n    '01-A': 'A'\n        Call  : 'X'\n", {'D1'})
+    _one("UFS: UFS\n    '01-A': 'A'\n            Var   : 'u'\n", {'D1'})
     # variable.lml: V1 имя-мусор, V2 дубль, V5 конфликт типов, V3 Def
     _one("Good: integer\n    Array : 6\nBad-Name: real\nGood: real\n",
          {'V1', 'V2', 'V5'}, name='variable.lml')
