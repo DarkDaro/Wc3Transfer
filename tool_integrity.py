@@ -9,6 +9,9 @@ TextTools (tools/app_check.py). Проверяет БЕЗ запуска опе�
   - этапы: STAGES берётся из transfer_run.py (динамически) — для каждого
     stage_<имя>.py должен существовать; лишние stage_* — на вид;
   - инструменты tool_*.py — минимальный обязательный набор + сколько всего;
+    регистр (правило 21.11): КАЖДЫЙ tool_*.py корня упомянут в
+    PROJECT_MAP.md — добавил инструмент/батник — пропиши в карте файлов,
+    иначе целостность не сходится (ПРОВАЛ);
   - Parser/: pjass.exe + common.j + Blizzard.j (без common/Blizzard —
     синтаксический режим, ВНИМАНИЕ), лишние файлы в Parser/ — мусор;
   - third_party/pjass: LICENSE + README (распространение);
@@ -46,16 +49,22 @@ CORE = ['transfer_run.py', 'transfer_gui_ctk.py', 'transfer_set.py',
         'cfgwork.py', 'build_exe.py', 'deploy_manifest.py',
         'make_manifest.py', 'table_quotes.py', 'deob2.py', 'split_mono.py',
         'tool_integrity.py']
-TOOLS_MIN = ['tool_cjass_check.py', 'tool_code_check.py',
-             'tool_dup_check.py', 'tool_gg_null.py', 'tool_icons_check.py',
-             'tool_j_check.py', 'tool_map_backup.py', 'tool_map_diag.py',
-             'tool_map_diff.py', 'tool_mono_diff.py', 'tool_pjass.py',
-             'tool_trig_scan.py', 'tool_trigger_check.py',
-             'tool_unused_models.py', 'tool_w3r_check.py']
-BATS = ['backup_map.bat', 'check_garbage.bat', 'check_mono.bat',
-        'check_pjass.bat', 'check_triggers.bat', 'fix_gg_null.bat',
-        'get_pjass.bat', 'receiver_repair.bat', 'restore_map.bat',
-        'restore_monolith.bat', '!CheckSyntax.bat']
+TOOLS_MIN = ['tool_cjass_check.py', 'tool_char_clean.py',
+             'tool_code_check.py', 'tool_dup_check.py',
+             'tool_gg_null.py', 'tool_icons_check.py',
+             'tool_import_limits.py', 'tool_j_check.py',
+             'tool_lml_catalog_fix.py', 'tool_lml_check.py',
+             'tool_lml_var_fix.py', 'tool_lni_escape_fix.py',
+             'tool_map_backup.py', 'tool_map_diag.py', 'tool_map_diff.py',
+             'tool_mono_diff.py', 'tool_paren_repair.py', 'tool_pjass.py',
+             'tool_preflight.py', 'tool_trig_scan.py',
+             'tool_trigger_check.py', 'tool_unused_models.py',
+             'tool_w3r_check.py']
+BATS = ['backup_map.bat', 'check_garbage.bat', 'check_lml.bat',
+        'check_mono.bat', 'check_pjass.bat', 'check_triggers.bat',
+        'fix_gg_null.bat', 'fix_lni_escape.bat', 'fix_paren_donor.bat',
+        'get_pjass.bat', 'preflight_map.bat', 'receiver_repair.bat',
+        'restore_map.bat', 'restore_monolith.bat', '!CheckSyntax.bat']
 BATS_OWNER = ['1WC3mapRunner.bat', '!CheckSyntax  warmap.bat']  # не обяз.
 GATES = ['tests/audit_gui_buttons_map.py', 'tests/audit_gui_selectors.py',
          'tests/audit_gui_layout.py', 'tests/smoke_gui.py']
@@ -145,6 +154,21 @@ def check(root, out=print):
     else:
         out2(OK, f'инструменты: минимум {len(TOOLS_MIN)} на месте, '
                  f'всего {total}')
+
+    # 3б. регистр: каждый tool_*.py корня упомянут в PROJECT_MAP.md
+    # (правило 21.11: добавил инструмент — пропиши в карте файлов)
+    pmap = root / 'PROJECT_MAP.md'
+    if not pmap.is_file():
+        out2(FAIL, 'регистр: нет PROJECT_MAP.md — некуда сверять tool_*')
+    else:
+        ptext = pmap.read_text(encoding='utf-8', errors='ignore')
+        unreg = sorted(p.name for p in root.glob('tool_*.py')
+                       if p.name not in ptext)
+        if unreg:
+            out2(FAIL, 'регистр: tool_*.py без строки в PROJECT_MAP.md: '
+                 + ', '.join(unreg))
+        else:
+            out2(OK, f'регистр: все tool_*.py ({total}) в PROJECT_MAP.md')
 
     # 4. Parser/ (pjass)
     pexe = root / PARSER[0]
@@ -283,7 +307,7 @@ def check(root, out=print):
 
 
 def selftest():
-    """Синтетическое дерево: чистое = 0 провалов; три порчи ловятся."""
+    """Синтетическое дерево: чистое = 0 провалов; 5 порч ловятся."""
     with tempfile.TemporaryDirectory() as td:
         root = Path(td)
         stages = ['registry', 'deps']
@@ -306,16 +330,20 @@ def selftest():
             'source': 'C:/donor', 'target': 'C:/receiver',
             'stage_enabled': {'registry': True}}),
             encoding='utf-8')
+        # PROJECT_MAP.md должен содержать имена инструментов (гейт регистра)
+        (root / 'PROJECT_MAP.md').write_text(
+            '\n'.join(sorted(set(TOOLS_MIN) | {p.name for p in root.glob('tool_*.py')}))
+            + '\n', encoding='utf-8')
         lines = []
         fails, _w = check(root, out=lines.append)
         assert fails == 0, '\n'.join(lines)
-        print('selftest 1/4: чистое дерево — 0 провалов')
+        print('selftest 1/5: чистое дерево — 0 провалов')
 
         (root / 'Parser' / 'pjass.exe').unlink()
         fails, _w = check(root, out=lines.append)
         assert fails == 1, '\n'.join(lines)
         (root / 'Parser' / 'pjass.exe').write_bytes(b'x')
-        print('selftest 2/4: пропавший pjass.exe ловится')
+        print('selftest 2/5: пропавший pjass.exe ловится')
 
         bad = root / 'check_pjass.bat'
         bad.write_bytes('@echo off\nрем по-русски\n'.encode('cp1251')
@@ -323,7 +351,7 @@ def selftest():
         fails, _w = check(root, out=lines.append)
         assert fails == 1, '\n'.join(lines)  # один ПРОВАЛ на файл
         bad.write_bytes(b'@echo off\r\nrem test\r\n')
-        print('selftest 3/4: не-ASCII/LF в батнике ловится')
+        print('selftest 3/5: не-ASCII/LF в батнике ловится')
 
         cfg = json.loads((root / 'transfer_config.json').read_text(
             encoding='utf-8'))
@@ -332,8 +360,18 @@ def selftest():
             json.dumps(cfg), encoding='utf-8')
         fails, _w = check(root, out=lines.append)
         assert fails == 1, '\n'.join(lines)  # только неизвестный этап
-        print('selftest 4/4: неизвестный этап в stage_enabled ловится')
-    print('САМОТЕСТ ПРОЙДЕН (4/4)')
+        cfg['stage_enabled'].pop('nosuchstage', None)
+        (root / 'transfer_config.json').write_text(
+            json.dumps(cfg), encoding='utf-8')
+        print('selftest 4/5: неизвестный этап в stage_enabled ловится')
+
+        unreg = root / 'tool_fake_unreg.py'
+        unreg.write_text('# unregistered\n', encoding='utf-8')
+        fails, _w = check(root, out=lines.append)
+        assert fails == 1, '\n'.join(lines)  # только незарегистрированный
+        unreg.unlink()
+        print('selftest 5/5: незарегистрированный tool_*.py ловится')
+    print('САМОТЕСТ ПРОЙДЕН (5/5)')
     return 0
 
 
