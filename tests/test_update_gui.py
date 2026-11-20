@@ -8,10 +8,11 @@
 #   C. В окне ровно 2 кнопки: «Обновить сейчас» (normal) и
 #      «Перезапустить сейчас» (изначально disabled).
 #   D. Методы _update_restart/_update_shortcut существуют.
-#   E. Целостность: APP_VERSION 6.6.0, кнопка b_integrity на месте.
+#   E. Целостность: APP_VERSION в формате x.y.z, кнопка b_integrity на месте.
 # Запуск: bash scripts/run_tests.sh (Xvfb поднимается сам).
 # Коды: 0 — пройден, 1 — провал, 3 — среда (нет GUI-стека/дисплея).
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -86,7 +87,13 @@ def main():
                callable(getattr(app, '_update_restart', None)))
         _check('метод _update_shortcut есть',
                callable(getattr(app, '_update_shortcut', None)))
-        _check('версия 6.6.0', g.APP_VERSION == '6.6.0', g.APP_VERSION)
+        # 21.11: пин на конкретную версию оказался хрупким (каждый бамп
+        # ломал тест) — проверяем формат x.y.z и что это 6.x+ (окно
+        # обновления появилось в 6.6.0)
+        _ver_ok = (isinstance(g.APP_VERSION, str)
+                   and re.fullmatch(r'\d+\.\d+\.\d+', g.APP_VERSION)
+                   and int(g.APP_VERSION.split('.')[0]) >= 6)
+        _check('версия в формате x.y.z и >= 6', _ver_ok, g.APP_VERSION)
     finally:
         app.destroy()
     if FAILED:

@@ -43,7 +43,7 @@ import tileset_ref  # 09.11 (v6.4.3): словарь тайлсетов/плит
 # 07.11: версия приложения — в заголовке окна, шапке и на вкладке
 # «Настройки». Правило: любое изменение transfer_gui_ctk.py повышает
 # версию (фича — второй разряд, фикс/правка — третий) в том же коммите.
-APP_VERSION = '6.6.0'
+APP_VERSION = '6.7.0'
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(HERE, 'transfer_config.json')
@@ -224,7 +224,10 @@ DEFAULT_CFG = {
                # 03.11: лимит stage-логов в logs/ (старые удаляются),
                # 0 = без лимита
                'stage_log_keep': 30,
-               'stage_timeout_min': 15},
+               'stage_timeout_min': 15,
+               # 21.11 (v6.7.0): предохранитель сервисных инструментов
+               # (сканы/проверки через _run_streamed), минуты; 0 = без лимита
+               'tool_timeout_min': 30},
     'deps': {'roots': []},
     'code_cut': {'enabled': False, 'entries': [], 'output': 'cut_heroes.j', 'auto_expand': True},
     'stage_enabled': {'mapping': True, 'registry': True, 'deps': True, 'tables': True,
@@ -1095,14 +1098,26 @@ class App(ctk.CTk):
     def _cfg_dir(self):
         return os.path.dirname(os.path.abspath(self._cfg_path()))
 
-    def _run_streamed(self, cmd, prefix='  ', on_line=None):
+    def _run_streamed(self, cmd, prefix='  ', on_line=None, timeout=None):
         """21.10: потоковый запуск инструмента — вывод идёт в журнал
         ПОСТРОЧНО. Раньше подокна собирали вывод subprocess.run до конца:
         GUI молчал минуты на тяжёлом скане. Возвращает (код, текст).
         21.10: on_line(строка) -> True — строка поглощена коллбэком
-        (например @@TRIG маркеры), она не идёт в lines и в журнал."""
+        (например @@TRIG маркеры), она не идёт в lines и в журнал.
+        21.11 (v6.7.0): ПРЕДОХРАНИТЕЛЬ — лимит времени. timeout=сек
+        перекрывает конфиг; по умолчанию safety.tool_timeout_min
+        (минуты; 0 = без лимита). Зависший инструмент валим целиком
+        (taskkill /T на Windows) — как «Стоп», только автоматически."""
         env = {**os.environ, 'PYTHONUTF8': '1', 'PYTHONIOENCODING': 'utf-8'}
         flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+        # 21.11: лимит — из конфига, явный timeout= перекрывает
+        if timeout is None:
+            try:
+                _m = float(self.cfg.get('safety', {}).get(
+                    'tool_timeout_min', 30))
+            except Exception:
+                _m = 30.0
+            timeout = _m * 60 if _m > 0 else None
         try:
             # 05.11 (аудит): stdin=DEVNULL — сервисные инструменты stdin не
             # читают; tool_map_backup restore без --yes на EOF спокойно
@@ -1115,24 +1130,67 @@ class App(ctk.CTk):
             return 1, 'ошибка запуска: %s' % e
         self._tool_proc = p
         lines = []
-        for ln in p.stdout:
-            ln = ln.rstrip()
-            if not ln:
-                continue
-            # 22.10 (аудит): коллбэк-сбой не должен хоронить весь поток —
-            # строка просто уходит в журнал, ошибка видна
+
+        def _reader():
+            # 21.11: чтение stdout в отдельном потоке — главный поток
+            # ждёт процесс с дедлайном (иначе p.wait не дожил бы до
+            # таймаута: for-ln по живому stdout блокируется навечно)
             try:
-                if on_line is not None and on_line(ln):
-                    continue
+                for ln in p.stdout:
+                    ln = ln.rstrip()
+                    if not ln:
+                        continue
+                    # 22.10 (аудит): коллбэк-сбой не должен хоронить весь
+                    # поток — строка просто уходит в журнал, ошибка видна
+                    try:
+                        if on_line is not None and on_line(ln):
+                            continue
+                    except Exception:
+                        self.q.put(('коллбэк потока упал: %s'
+                                    % sys.exc_info()[1], 'err', None))
+                    lines.append(ln)
+                    low = ln.lower()
+                    tag = 'err' if ('ошибка' in low or 'error' in low) else \
+                          ('warn' if ('внимание' in low or 'warning' in low)
+                           else None)
+                    self.q.put((prefix + ln[:160], tag, None))
             except Exception:
-                self.q.put(('коллбэк потока упал: %s' % sys.exc_info()[1], 'err', None))
-            lines.append(ln)
-            low = ln.lower()
-            tag = 'err' if ('ошибка' in low or 'error' in low) else \
-                  ('warn' if ('внимание' in low or 'warning' in low) else None)
-            self.q.put((prefix + ln[:160], tag, None))
-        p.wait()
+                pass
+
+        th = threading.Thread(target=_reader, daemon=True)
+        th.start()
+        killed = False
+        deadline = (time.time() + timeout) if timeout else None
+        while True:
+            rc = p.poll()
+            if rc is not None:
+                break
+            if deadline is not None and time.time() > deadline:
+                killed = True
+                try:
+                    if os.name == 'nt':
+                        subprocess.run(
+                            ['taskkill', '/F', '/T', '/PID', str(p.pid)],
+                            capture_output=True, creationflags=flags)
+                    else:
+                        p.kill()
+                    p.wait(timeout=15)
+                except Exception:
+                    try:
+                        p.kill()
+                    except Exception:
+                        pass
+                break
+            time.sleep(0.2)
+        th.join(timeout=10)
         self._tool_proc = None
+        if killed:
+            msg = ('ПРЕДОХРАНИТЕЛЬ: лимит %g мин — инструмент остановлен '
+                   '(safety.tool_timeout_min или кнопка «Стоп»)'
+                   % (timeout / 60.0))
+            self.q.put((prefix + msg, 'err', None))
+            lines.append(msg)
+            return 124, '\n'.join(lines)
         return p.returncode, '\n'.join(lines)
 
     def _win_beat(self, win, lbl, text, stop):
@@ -3418,6 +3476,19 @@ class App(ctk.CTk):
         Tooltip(self.e_tmo, "Сколько минут ждать один этап (например geometry).\n"
                             "0 = ждать сколько нужно (лимита нет).\n"
                             "Хранится в конфиге: safety.stage_timeout_min.")
+        # 21.11 (v6.7.0): предохранитель сервисных инструментов (сканы,
+        # проверки, деоб) — зависший инструмент останавливается сам
+        ctk.CTkLabel(st_row_tmo, text="Лимит инструмента, мин:",
+                     font=FONT_SMALL).pack(side="left", padx=(14, 0))
+        self.e_ttmo = ctk.CTkEntry(st_row_tmo, font=FONT_MONO, width=64, height=26)
+        self.e_ttmo.pack(side="left", padx=6)
+        self.e_ttmo.insert(0, "30")
+        Tooltip(self.e_ttmo, "Сколько минут ждать СЕРВИСНЫЙ инструмент\n"
+                             "(сканы, проверки, деоб — окна диагностики).\n"
+                             "Зависший процесс останавливается сам и в\n"
+                             "журнале пишется ПРЕДОХРАНИТЕЛЬ.\n"
+                             "0 = ждать сколько нужно (лимита нет).\n"
+                             "Хранится в конфиге: safety.tool_timeout_min.")
 
         # --- статусбар ---
         # 22.10 (UI): перенесён выше вкладок (до них по порядку паковки).
@@ -4459,6 +4530,13 @@ class App(ctk.CTk):
             # молча — поле выглядело изменённым, конфиг был прежним
             self._log('лимит этапа: «%s» не число, в конфиге прежнее '
                       'значение' % self.e_tmo.get(), 'warn')
+        # 21.11 (v6.7.0): лимит сервисных инструментов (минуты, 0 = без)
+        try:
+            cfg.setdefault('safety', {})['tool_timeout_min'] = \
+                max(0.0, float(self.e_ttmo.get().replace(',', '.') or 30))
+        except ValueError:
+            self._log('лимит инструмента: «%s» не число, в конфиге '
+                      'прежнее значение' % self.e_ttmo.get(), 'warn')
         # 21.10: секции import/code больше не расходятся с галочками этапов
         cfg['import']['enabled'] = bool(self.stage_vars['import'].get())
         cfg['code']['enabled'] = bool(self.stage_vars['code'].get())
@@ -5025,6 +5103,10 @@ class App(ctk.CTk):
         tmo = self.cfg.get('safety', {}).get('stage_timeout_min', 15)
         self.e_tmo.delete(0, 'end')
         self.e_tmo.insert(0, ('%g' % tmo) if isinstance(tmo, (int, float)) else str(tmo))
+        # 21.11 (v6.7.0): лимит инструмента — восстановление из конфига
+        ttmo = self.cfg.get('safety', {}).get('tool_timeout_min', 30)
+        self.e_ttmo.delete(0, 'end')
+        self.e_ttmo.insert(0, ('%g' % ttmo) if isinstance(ttmo, (int, float)) else str(ttmo))
         # 25.10 (T3): галочка «Стоп при ошибке» читает safety.stop_on_error
         # (раньше всегда была True и перезаписывала false из конфига)
         self.v_stop.set(bool(self.cfg.get('safety', {}).get('stop_on_error', True)))
@@ -6331,17 +6413,24 @@ class App(ctk.CTk):
                       'transfer_set.py')
         flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 
-        def _cap(cmd):
-            # короткий шаг с захватом вывода (is-inside-work-tree/fetch/rev-parse)
-            p = subprocess.run(cmd, cwd=HERE, capture_output=True, text=True,
-                               encoding='utf-8', errors='replace',
-                               creationflags=flags)
+        def _cap(cmd, tmo=180):
+            # короткий шаг с захватом вывода; 21.11 (v6.7.0): сетевой
+            # предохранитель — fetch не может висеть дольше 180с
+            try:
+                p = subprocess.run(cmd, cwd=HERE, capture_output=True,
+                                   text=True, encoding='utf-8',
+                                   errors='replace', creationflags=flags,
+                                   timeout=tmo)
+            except subprocess.TimeoutExpired:
+                return 124, ('предохранитель: нет ответа %dс — прервано' % tmo)
             return p.returncode, ((p.stdout or '') + (p.stderr or '')).strip()
 
-        def _stream(cmd, lines):
+        def _stream(cmd, lines, tmo=600):
             # шаг с построчным выводом (checkout/pull); текст дублируется
-            # в главный журнал через self.q из _run_streamed
-            code, text = self._run_streamed(cmd, prefix='  ')
+            # в главный журнал через self.q из _run_streamed. 21.11
+            # (v6.7.0): pull ограничен 10 минутами — сеть зависла,
+            # процесс валим, конфиги остаются в *.local.bak
+            code, text = self._run_streamed(cmd, prefix='  ', timeout=tmo)
             for ln in text.splitlines():
                 lines.append(ln)
             return code
@@ -6362,8 +6451,8 @@ class App(ctk.CTk):
             rc, so = _cap(['git', 'fetch', 'origin'])
             if rc != 0:
                 _line(so[:400] or 'нет вывода')
-                _line('git fetch не прошёл: нет сети или нет доступа к GitHub.')
-                _line('Локальная копия продолжает работать как есть.')
+                _line('git fetch не прошёл: нет сети/доступа или сеть зависла\n'
+                      '(предохранитель 180с). Локальная копия работает как есть.')
                 return (1, '\n'.join(lines))
             rc, loc = _cap(['git', 'rev-parse', 'HEAD'])
             rc2, rem = _cap(['git', 'rev-parse', 'origin/main'])
