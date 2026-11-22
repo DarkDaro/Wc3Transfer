@@ -1,5 +1,33 @@
 # Список изменений Wc3Transfer
 
+## 22.11 — CI: GitHub Actions, автопрогон тестов на Python 3.10–3.13
+
+- Заявка владельца 22.11: описание CI TextTools (GitHub Actions гоняет
+  тесты при каждом push на четырёх версиях Python, у коммита — зелёная
+  галочка или красный крестик) — «внедряй в этот проект тоже».
+- Новый файл `.github/workflows/run-tests.yml`: push/PR в main + ручной
+  запуск (workflow_dispatch). Матрица Python 3.10/3.11/3.12/3.13 на
+  ubuntu-latest, `fail-fast: false` — отчёт каждой версии, а не остановка
+  на первой упавшей; `permissions: contents: read`, отмена устаревшего
+  прогона того же ref (concurrency), таймаут задачи 30 мин.
+- Раннер — `scripts/run_tests.sh`, тот же, что локально и в
+  `pipeline.sh --tests` (TD-04): тесты проекта — самостоятельные скрипты
+  с кодами выхода, pytest несовместим (sys.exit на уровне модуля
+  tests/test_shift_coords.py ломает collection). Шаг apt-get ставит Xvfb
+  (+ libxext6/libxrender1/libxft2/libfontconfig1 под tk) — GUI-тесты
+  (6 шт.) на CI идут, а не SKIP: раннер сам поднимает виртуальный дисплей;
+  env -u DISPLAY у не-GUI тестов сохранён (детерминизм, правило 21.11).
+- База внедрения: 26/26 PASS локально (~49 с, Python 3.12.16 + Xvfb);
+  py_compile всех трекнутых .py на python3.13 — чисто; git grep не нашёл
+  синтаксиса 3.11+/3.12+ (tomllib, except*, itertools.batched, PEP 695) —
+  совместимость 3.10/3.11 подтверждает зелёная матрица.
+- Документация: README — бейдж статуса CI в шапке и раздел «CI:
+  автопроверка при каждом изменении»; DEVELOPMENT.md — новая секция 8а
+  (соглашения: когда/что/где, раннер менять нельзя, Xvfb, TD-26);
+  PROJECT_MAP.md — строка воркфлоу в «Ядре пайплайна»; TECHNICAL_DEBT.md
+  — TD-26 (P3, контроль): CI Linux-only, Windows-батники и pjass.exe не
+  исполняются. APP_VERSION не менялся — transfer_gui_ctk.py не тронут.
+
 ## 21.11 — v6.8.0: одноразовые утилиты -> кнопки GUI (ремкомплект кода и таблиц)
 
 - Заявка владельца 21.11: «посмотри, что из одноразовых утилит и

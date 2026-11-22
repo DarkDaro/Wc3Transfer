@@ -329,6 +329,33 @@ Fast-движок меняет внутреннюю обработку, но н�
       pos vs manifest pos=0 (ночь 5), verify pos=2 vs codechk pos=2
       (давний, ночь 5). Класс багов — «кнопка есть в коде, но не видна».
 
+## 8а. CI: автопрогон тестов на GitHub Actions (22.11)
+
+Соглашения по CI (`.github/workflows/run-tests.yml`):
+
+- Когда: push в `main`, pull-request в `main`, ручной запуск
+  (workflow_dispatch, кнопка «Run workflow» на вкладке Actions).
+- Что: `bash scripts/run_tests.sh` — тот же единый раннер, что локально
+  и в `pipeline.sh --tests` (TD-04). Менять в воркфлоу раннер на pytest
+  НЕЛЬЗЯ: тесты проекта — самостоятельные скрипты с кодами выхода,
+  collection pytest ломается (см. шапку run_tests.sh).
+- Где: ubuntu-latest, матрица Python 3.10/3.11/3.12/3.13,
+  `fail-fast: false` — отчёт каждой версии, а не стоп на первой упавшей.
+- GUI-тесты: шаг apt-get ставит Xvfb (плюс libxext6/libxrender1/libxft2/
+  libfontconfig1 под tk); дисплей раннер поднимает сам, не-GUI тесты
+  идут с `env -u DISPLAY` — детерминизм сохранён.
+- Зависимости: только `requirements.txt` (customtkinter) — то, что
+  заявлено в README «Установка». Новый тест `tests/test_*.py` CI
+  подхватывает сам, воркфлоу не правится.
+- База внедрения 22.11: 26/26 PASS локально (~49 с, Python 3.12.16 +
+  Xvfb), py_compile всех трекнутых .py на python3.13 чисто; синтаксиса
+  3.11+/3.12+ (tomllib, except*, itertools.batched, PEP 695) в коде нет —
+  3.10/3.11 подтверждает матрица.
+- Ограничение (TD-26): CI покрывает только Linux. Windows-батники
+  (ASCII+CRLF гейт ловит содержимое, но не исполнение) и Parser/pjass.exe
+  на CI не запускаются — боевые прогоны остаются за владельцем.
+- Бейдж статуса — в README (шапка).
+
 ## 9. Что не сделано (TODO)
 
 - ~~**pjass-верификация**~~ — ЗАКРЫТО 04.11: `check_triggers.bat` +
