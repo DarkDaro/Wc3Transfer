@@ -204,7 +204,7 @@ def shifted_tiles(s, t, tx, ty, cfg_w3e=None):
     26.10: категорийные галочки (geometry.w3e):
       water (по умолч. True) — переносить ли воду;
       cliffs (по умолч. True) — переносить ли клифы;
-      tile_mode — режим текстур (3 варианта, юзер 26.10):
+      tile_mode — режим текстур (3 варианта, 26.10):
         'keep'  = тайлсеты совпали: байты как есть;
                   различаются: текстуры переписываются по именам
                   (tmap, индекс = младший полубайт байта 4, флаги старшего
@@ -306,7 +306,7 @@ def terrain_tile_map(s_gt, t_gt, custom_map=None, extend_tiles=None,
     s_gt / t_gt: bytes (списки имен из заголовков w3e).
     custom_map: {'Ydrt': 'Idrt', ...} — ручное переименование из конфига.
     extend_tiles: ['Yhdg', ...] — недостающие имена ДОПИСАТЬ в конец списка
-    приёмника (лимит 16: 26.10, юзер). Возвращает (tmap, new_t_gt):
+    приёмника (лимит 16: WC3, 26.10). Возвращает (tmap, new_t_gt):
       tmap — список индексов донор->приёмник (-1 = пары нет),
       new_t_gt — обновлённый gt-blob приёмника (или t_gt если без extend).
     Дописка в КОНЕЦ: существующие индексы приёмника не двигаются —
@@ -318,7 +318,7 @@ def terrain_tile_map(s_gt, t_gt, custom_map=None, extend_tiles=None,
     t_names = to_names(t_gt)
     new_t_gt = t_gt
     if extend_tiles:
-        # дописка: только имена, которых нет; лимит 16 (WC3, юзер 26.10)
+        # дописка: только имена, которых нет; лимит 16 (WC3, 26.10)
         for name in extend_tiles:
             if name in t_names:
                 print('landscape: extend_tiles: %s уже есть в приёмнике — пропуск' % name)
@@ -409,7 +409,7 @@ def place_w3e(src_map, tgt_map, dx, dy, dry, cfg_w3e, cfgp=None):
     если ландшафт не менялся или его нельзя перенести.
     26.10: защита от наслоения — журнал geometry_applied.json рядом с
     конфигом: при повторе с теми же параметрами = skip (идемпотентность),
-    при смене offset/донора = предупреждение (юзер тестирует варианты)."""
+    при смене offset/донора = предупреждение (варианты тестируются на живой машине)."""
     sw = os.path.join(src_map, 'war3map.w3e')
     tw = os.path.join(tgt_map, 'war3map.w3e')
     if not (os.path.exists(sw) and os.path.exists(tw)):
@@ -460,7 +460,7 @@ def place_w3e(src_map, tgt_map, dx, dy, dry, cfg_w3e, cfgp=None):
     ty = round((dy + (s['cy'] - t['cy'])) / 128.0)
     if abs(dx - tx * 128) > 1 or abs(dy - ty * 128) > 1:
         print('geometry: offset не кратен 128 (тайлу) — сдвиг выровнен на сетку')
-    # 26.10: tile_mode (юзер: три режима по ситуации): keep|force|off.
+    # 26.10: tile_mode — три режима по ситуации: keep|force|off.
     # tmap = переадресация текстур по ИМЕНАМ тайлсетов (индексы списков различаются).
     if s['gt'] != t['gt'] or s['ct'] != t['ct']:
         _tmap, _new_gt = terrain_tile_map(s['gt'], t['gt'],
@@ -525,7 +525,7 @@ def place_w3e(src_map, tgt_map, dx, dy, dry, cfg_w3e, cfgp=None):
         atomic_write(tw, out)
         print('w3e записан, размер', len(out), 'байт')
         # 26.10: размеры изменились vs родного приёмника? → shd/wpm устарели
-        # (расширение юзером до/после). shd = ПИКСЕЛИ без header, размер = (Mx-1)*4*...
+        # (расширение карты делается в редакторе). shd = ПИКСЕЛИ без header, размер = (Mx-1)*4*...
         _shd = os.path.join(os.path.dirname(tw), 'war3map.shd')
         if os.path.exists(_shd):
             _exp_px, _exp_py = (t['Mx'] - 1) * 4, (t['My'] - 1) * 4
@@ -536,7 +536,7 @@ def place_w3e(src_map, tgt_map, dx, dy, dry, cfg_w3e, cfgp=None):
                       '(имеет %d пикселей, ожидалось %d=%dx%d) — удалите/перегенерируйте '
                       'или откройте карту в редакторе (пересчитает)' % (
                           _old_px, _exp_px * _exp_py, _exp_px, _exp_py))
-        # 26.10: расширение сетки утилитой не делается (юзер расширяет сам)
+        # 26.10: расширение сетки утилитой не делается — это работа редактора
         if cfgp:
             self_sha = _file_md5(tw)
             w3e_applied_log(cfgp, action='write', params=params, sha=self_sha)

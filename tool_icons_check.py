@@ -150,7 +150,7 @@ def code_refs(root, only_file=None):
             import stage_triggers as st
             disabled = set(st.disabled_j_paths(root) or ())
         except Exception as e:
-            # 09.11 (v6.4.6, заявка «молчаливые ошибки»): сбой каталога
+            # 09.11 (v6.4.6, класс «молчаливые ошибки»): сбой каталога
             # не глушится — видно, что фильтр Disab мог не примениться
             print('ВНИМАНИЕ: не удалось прочитать catalog.lml (%s) — '
                   'фильтр отключённых триггеров мог не примениться' % e)

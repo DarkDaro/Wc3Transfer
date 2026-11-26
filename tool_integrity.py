@@ -1,9 +1,8 @@
 # -*- coding: utf-8 -*-
 """tool_integrity.py — валидатор целостности приложения (06.11).
 
-Заявка владельца: «песочница пускает только в Wc3Transfer, работаем
-с ним. Для него тоже валидатор нужно сделать» — по образцу doctor из
-TextTools (tools/app_check.py). Проверяет БЕЗ запуска операций:
+Песочница пускает только в Wc3Transfer — валидатор нужен и ему,
+по образцу doctor из TextTools (tools/app_check.py). Проверяет БЕЗ запуска операций:
 
   - ядро: transfer_run/transfer_gui_ctk/transfer_set/cfgwork + утилиты;
   - этапы: STAGES берётся из transfer_run.py (динамически) — для каждого
