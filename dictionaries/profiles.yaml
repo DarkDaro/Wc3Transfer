@@ -1,0 +1,17 @@
+# dictionaries/profiles.yaml — состав профилей прогона (30.11, v6.9.0).
+# Вынесено из transfer_run.py (PROFILES). Единый источник для пайплайна
+# и GUI (запасная копия PROFILE_FALLBACK удалена — источник один).
+# Этапы берутся только из STAGES transfer_run.py (тест tests/test_dicts.py
+# проверяет согласованность). Правишь здесь; личные правки — в
+# profiles.local.yaml (оверлей). Битый файл не роняет прогон
+# (страховка в appdicts.py), докачка: Докачать_словари.bat.
+
+# 03.11 (аудит): verify добавлен во все профили — раньше профильный
+# прогон никогда не верифицировался, «full» был без проверки.
+# Ключи = имена профилей у селектора GUI; custom = по конфигу (null).
+
+heroes: [registry, deps, import, mapping, tables, code, globals, testspawn, verify]
+objects: [registry, deps, import, mapping, tables, code, globals, verify]
+items: [registry, deps, import, mapping, tables, verify]
+full: [registry, deps, import, mapping, tables, code, globals, geometry, testspawn, verify]
+custom: null

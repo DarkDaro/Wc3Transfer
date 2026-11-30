@@ -23,6 +23,10 @@
     история переносов неполна);
   - гейты и тесты tests/ (4 гейта GUI + минимум тестов);
   - доки: roadmap, CHANGELOG, PROJECT_MAP, gui_buttons_map;
+  - словари приложения (30.11, v6.9.0): dictionaries/*.yaml —
+    наличие/разбор/обязательные ключи; битый файл = ПРОВАЛ (потребители
+    уходят на страховку appdicts — GUI живёт, но данные «на момент
+    сборки»). Докачка: --repair / Докачать_словари.bat.
   - transfer_config.json: валидный JSON, source/target, stage_enabled
     только из STAGES (неизвестный этап = ПРОВАЛ, как в validate_cfg);
     пути source/target — ВНИМАНИЕ, если не существуют (карта может
@@ -35,7 +39,7 @@
 2 — валидатор не смог отработать. Read-only: ничего не пишет и не
 запускает (кроме git-запросов статуса).
 
-Запуск: python3 tool_integrity.py [--selftest]
+Запуск: python3 tool_integrity.py [--selftest] [--repair]
 Кнопка GUI: «Обслуживание» → «Проверка и чистка» → «Целостность...».
 """
 import argparse
@@ -70,7 +74,9 @@ BATS = ['backup_map.bat', 'check_garbage.bat', 'check_lml.bat',
         'get_pjass.bat', 'preflight_map.bat', 'receiver_repair.bat',
         'restore_map.bat', 'restore_monolith.bat', '!CheckSyntax.bat',
         # 21.11 (v6.6.0): валидатор целостности в консоли (ASCII+CRLF)
-        'Проверка целостности.bat']
+        'Проверка целостности.bat',
+        # 30.11 (v6.9.0): докачка словарей приложения (ASCII+CRLF)
+        'Докачать_словари.bat']
 BATS_OWNER = ['1WC3mapRunner.bat']  # не обязателен в репо
 # архив выбывших (правило 21.11: мусор из гита НЕ удаляем — переносим
 # в archive/, история сохраняется; TD-08)
@@ -226,6 +232,25 @@ def check(root, out=print):
     if CONSIST and not bad:
         out2(OK, f'согласованность: {len(CONSIST)} правил в едином '
                  f'источнике')
+
+    # 3г. словари приложения (30.11, v6.9.0): dictionaries/*.yaml —
+    # живые данные (дефолтный конфиг, тексты этапов, пресеты, тема,
+    # профили). Наличие/разбор/обязательные ключи; битый файл = ПРОВАЛ.
+    # Валидация — appdicts.check_file (единый источник с докачкой и
+    # тестами); битый оверлей пользователя *.local.yaml — ВНИМАНИЕ.
+    try:
+        import appdicts
+    except Exception as _exc:
+        appdicts = None
+        out2(WARN, 'словари: appdicts.py не читается (%r)' % _exc)
+    if appdicts is not None:
+        _tag = {'ok': OK, 'warn': WARN, 'fail': FAIL}
+        for _name in appdicts.FILES:
+            _st, _msg = appdicts.check_file(_name, root=root)
+            out2(_tag[_st], 'словари: ' + _msg)
+            _st, _msg = appdicts.check_local(_name, root=root)
+            if _msg:
+                out2(_tag[_st], 'словари: ' + _msg)
 
     # 4. Parser/ (pjass)
     pexe = root / PARSER[0]
@@ -387,6 +412,14 @@ def selftest():
                 p.write_bytes(b'@echo off\r\nrem test\r\n')
             else:
                 p.write_text('# test\n', encoding='utf-8')
+        # 30.11 (v6.9.0): словари — минимальные yaml с обязательными
+        # ключами (валидатор проверяет именно их)
+        import appdicts as _ad
+        for _spec in _ad.FILES.values():
+            _p = root / 'dictionaries' / _spec['file']
+            _p.parent.mkdir(parents=True, exist_ok=True)
+            _p.write_text('\n'.join(f'{k}: {{}}' for k in _spec['keys'])
+                          + '\n', encoding='utf-8')
         # transfer_run.py в общем цикле затёрся пустышкой — теперь
         # пишем настоящий STAGES (валидатор читает его через ast)
         (root / 'transfer_run.py').write_text(
@@ -442,8 +475,25 @@ def selftest():
         fails, _w = check(root, out=lines.append)
         assert fails == 1, '\n'.join(lines)  # только незарегистрированный
         unreg.unlink()
-        print('selftest 5/5: незарегистрированный tool_*.py ловится')
-    print('САМОТЕСТ ПРОЙДЕН (5/5)')
+        print('selftest 5/6: незарегистрированный tool_*.py ловится')
+
+        # 30.11 (v6.9.0): битый словарь ловится, докачка (fetch-заглушка
+        # вместо сети) лечит
+        _spec = _ad.FILES['texts']
+        (root / 'dictionaries' / _spec['file']).write_text(
+            ':::: broken {{{', encoding='utf-8')
+        fails, _w = check(root, out=lines.append)
+        assert fails == 1, '\n'.join(lines)
+        _fixed, _broken = _ad.repair_all(
+            root=root, log=lines.append,
+            fetch=lambda _url: ('\n'.join(f'{k}: {{}}'
+                                          for k in _spec['keys'])
+                                + '\n').encode('utf-8'))
+        assert (_fixed, _broken) == (1, 0), '\n'.join(lines)
+        fails, _w = check(root, out=lines.append)
+        assert fails == 0, '\n'.join(lines)
+        print('selftest 6/6: битый словарь ловится и докачивается')
+    print('САМОТЕСТ ПРОЙДЕН (6/6)')
     return 0
 
 
@@ -453,9 +503,24 @@ def main(argv=None):
                     'батники, гейты, конфиг, git-гигиена (read-only)')
     ap.add_argument('--selftest', action='store_true',
                     help='самопроверка на синтетическом дереве')
+    ap.add_argument('--repair', action='store_true',
+                    help='докачка словарей dictionaries/*.yaml с GitHub '
+                         '(затем полная проверка)')
     args = ap.parse_args(argv)
     if args.selftest:
         return selftest()
+    if args.repair:
+        print('Докачка словарей (dictionaries/*.yaml) с GitHub...')
+        try:
+            import appdicts
+        except Exception as exc:
+            print('ОШИБКА: appdicts.py не читается: %r' % exc)
+            return 2
+        _fixed, _broken = appdicts.repair_all()
+        if _broken:
+            print('ИТОГ: докачка не завершена, осталось битых: %d' % _broken)
+            return 1
+        print('Докачка завершена (исправлено %d). Проверка:' % _fixed)
     print(f'Целостность Wc3Transfer: {HERE}')
     fails, warns = check(HERE)
     if fails:

@@ -39,11 +39,12 @@ import stage_repair as sr
 
 import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work, изоляция конфигов
 import tileset_ref  # 09.11 (v6.4.3): словарь тайлсетов/плиток WC3 (данные игры)
+import appdicts  # 30.11 (v6.9.0): словари приложения в dictionaries/*.yaml (грузчик + страховка + докачка)
 
 # 07.11: версия приложения — в заголовке окна, шапке и на вкладке
 # «Настройки». Правило: любое изменение transfer_gui_ctk.py повышает
 # версию (фича — второй разряд, фикс/правка — третий) в том же коммите.
-APP_VERSION = '6.8.0'
+APP_VERSION = '6.9.0'
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(HERE, 'transfer_config.json')
@@ -147,205 +148,30 @@ def _save_last_cfg(path):
 # 20.10: самодостаточность — свежий клон без конфига работает: GUI
 # создаёт каркас по умолчанию (пути карт пусты, добор пребылд-таблиц
 # нужно указать вручную — подсказка через планировку полей).
-DEFAULT_CFG = {
-    '_comment': 'Конфиг переноса объектов между lni-картами. Заполнить под пару карт, затем: python transfer_run.py --plan',
-    'source': '',
-    'target': '',
-    'name': '',
-    # 26.10: doodad/destructable в таблицах по умолчанию —
-    # декор донора мапится и переносится на любой паре без ручной правки
-    'tables': ['unit', 'ability', 'buff', 'item', 'upgrade', 'doodad', 'destructable'],
-    # 25.10: legacy = старый stage_tables.py (эталон, по умолчанию),
-    # fast = отдельный экспериментальный stage_tables_fast.py.
-    'tables_engine': 'legacy',
-    'skip_tables': ['w3i', 'misc'],
-    # 21.10: повторный перенос может обновлять поля уже существующих
-    # объектов приёмника (по умолчанию выключено — не затираем правки).
-    'tables_update_existing': False,
-    # 05.11 (урок FW/SG): изменённые СТАНДАРТНЫЕ секции донора (id в
-    # пребылде w3x2lni) пропускаются — не затирают стандартные
-    # декорации/объекты приёмника.
-    'tables_skip_std': False,
-    # 05.11: санитайзер кавычек в текстах объектов (по умолчанию ВКЛ):
-    # прямые " в значениях -> «ёлочки», иначе w3x2lni не записывает
-    # такие поля в txt карты (TEXT_CANT_ESCAPE_IN_TXT) и уводит их
-    # в бинарный obj (данные не теряются, но отчёт шумный).
-    'tables_fix_quotes': True,
-    'import': {
-        'enabled': True,
-        'copy_dirs': ['resource', 'sound'],
-        'exclude_paths': ['war3mapskin.txt', 'war3mapExtra.txt', 'war3mapMap.blp',
-                          'war3mapMap.tga', 'war3mapMap.b00', 'minimap', 'LoadingScreen',
-                          'loadingscreen', 'loadbar', 'console', 'war3mapMisc.txt',
-                          'war3mapShadow', 'war3mapPreview', 'UI/Console', 'UI/'],
-        # 22.10 (аудит): check_missing_refs никем не читается — ключ был
-        # мёртвым (включение в конфиге ничего не делало), вынесен.
-        # check_missing_refs: True,
-        'allow_override': True,
-    },
-    'ui': {'mode': 'transfer'},
-    # 04.11 (аудит): ui.enabled удалён — этапа переноса UI НЕ существует,
-    # ключ никто не читал (рудимент плана; в _DEAD_KEYS transfer_run).
-    # ui.mode — рабочая настройка GUI (service/transfer).
-    'code': {
-        'enabled': True, 'folders': 'flat',
-        # 22.10 (аудит): shift_coords/trigger_dirs никем не читаются
-        # (были мёртвыми ключами) — вынесены из тиражирования
-        # 'trigger_dirs': [],
-        # 'shift_coords': {'enabled': False, ...},
-        # 04.11 (универсальность): LIA -> пусто — имя записи по умолчанию
-        # выводится из папки-донора (cfgwork.default_deploy), префикс
-        # функций по умолчанию не ставится (без переименований)
-        'deploy_to': '', 'include_monolith': True, 'allow_b': True, 'only_dirs': [],
-        'header_mode': 'append', 'func_prefix': '', 'func_prefix_enabled': False,
-        'update_catalog': True,
-        'null_broken_gguits': True,
-    },
-    'geometry': {'enabled': False, 'offset': None, 'recount_z': True},
-    # items: true = все предметы из deps; false = без предметов; список = только эти ID
-    'testspawn': {'enabled': False, 'heroes': [], 'items': True, 'rect': 'center'},
-    'mapping': {
-        'pkl': 'transfer_mapping.pkl', 'registry': 'target_id_registry.json',
-        # 22.10 (аудит): case_conflict_check/duplicate_name_check —
-        # мёртвые ключи (никто не читает), вынесены
-        # 'case_conflict_check': True, 'duplicate_name_check': True,
-        'mode': 'smart',
-        # prebuilt_dir: ОБЯЗАТЕЛЬНО — prebuilt/Custom из w3x2lni своего патча
-        'prebuilt_dir': '',
-    },
-    'profile': 'custom',
-    'safety': {'backup_dir': 'transfer_backup', 'state_file': 'transfer_state.json',
-               # 22.10 (аудит): dry_run_first никем не читался (мёртвый
-               # ключ), вынесен; stop_on_error читается GUI-галочкой
-               'stop_on_error': True,
-               # 03.11 (аудит): лимит каталогов в backup/_old; лишние
-               # пакуются в zip (ничего не удаляется), 0 = без лимита
-               'backup_keep_old': 20,
-               # 03.11: лимит stage-логов в logs/ (старые удаляются),
-               # 0 = без лимита
-               'stage_log_keep': 30,
-               'stage_timeout_min': 15,
-               # 21.11 (v6.7.0): предохранитель сервисных инструментов
-               # (сканы/проверки через _run_streamed), минуты; 0 = без лимита
-               'tool_timeout_min': 30},
-    'deps': {'roots': []},
-    'code_cut': {'enabled': False, 'entries': [], 'output': 'cut_heroes.j', 'auto_expand': True},
-    'stage_enabled': {'mapping': True, 'registry': True, 'deps': True, 'tables': True,
-                      'import': True, 'code': True, 'code_cut': True, 'geometry': False,
-                      'testspawn': False, 'verify': True, 'globals': True},
-    # 22.10: toast и звуки событий — по умолчанию включены
-    'gui': {'autolog': True, 'log_font': 9, 'theme': 'dark',
-            'toast': True, 'sounds': True},
-}
+# 30.11 (v6.9.0): каркас переехал в dictionaries/defaults.yaml
+# (defaults.local.yaml — оверлей пользователя, комментарии ключей —
+# там же; битый файл — страховка appdicts.py, GUI не падает).
+DEFAULT_CFG = appdicts.load('defaults')
 
 # 04.11: стандартные типы таблиц lni — для галочек карточки «4. Таблицы».
 # Порядок = порядок вывода в конфиг; всё сверх списка — ручное доп. поле.
-TABLE_ORDER = ['unit', 'ability', 'buff', 'item',
-               'upgrade', 'doodad', 'destructable']
-TABLE_HINTS = {
-    'unit': 'Юниты: герои, бойцы, строения, дамми',
-    'ability': 'Способности героев и юнитов',
-    'buff': 'Баффы — эффекты способностей (переносят вместе с ними)',
-    'item': 'Предметы',
-    'upgrade': 'Исследования (апгрейды)',
-    'doodad': 'Декор: деревья, пропсы',
-    'destructable': 'Разрушаемые объекты: стены, ворота, мосты',
-}
+# 30.11 (v6.9.0): состав этапов, подписи/тултипы/короткие имена и типы
+# таблиц — dictionaries/texts.yaml (texts.local.yaml — оверлей
+# пользователя). Битый/отсутствующий файл не роняет GUI: загрузчик
+# уходит на страховочную копию appdicts.py.
+_TEXTS = appdicts.load('texts')
+STAGES = list(_TEXTS['stages'])
+STAGE_LABELS = dict(_TEXTS['stage_labels'])
+STAGE_HINTS = dict(_TEXTS['stage_hints'])
+SHORT = dict(_TEXTS['stage_short'])
+TABLE_ORDER = list(_TEXTS['table_order'])
+TABLE_HINTS = dict(_TEXTS['table_hints'])
 
-STAGES = ['mapping', 'registry', 'deps', 'tables', 'import', 'code', 'code_cut', 'globals', 'geometry', 'testspawn', 'verify']
-STAGE_LABELS = {
-    'mapping': 'Маппинг ID',
-    'registry': 'Реестр ID приёмника',
-    'deps': 'Граф зависимостей',
-    'tables': 'Перенос таблиц (ini)',
-    'import': 'Импорт ассетов',
-    'code': 'Код (папки триггеров)',
-    'code_cut': 'Вырезка из монолита',
-    'globals': 'Глобальные переменные',
-    'geometry': 'Геометрия (декор/юниты)',
-    'testspawn': 'TestSpawn',
-    'verify': 'Верификация',
-}
-STAGE_HINTS = {
-    'mapping': 'Сопоставляет ID объектов источника и приёмника. Конфликтные получают новые ID (режим выбирается справа).',
-    'registry': 'Собирает все занятые ID приёмника, чтобы новые ID не конфликтовали с существующими.',
-    'deps': 'От корней (герои/предметы) тянет всё зависимое: способности, бафы, дамми-юниты, ассеты.',
-    'tables': 'Копирует секции [ID] из ini таблиц источника в приёмник с новыми ID.',
-    'import': 'Копирует иконки/модели/звуки. Одинаковые пропускает, конфликтные кладёт рядом с суффиксом _v2/_v3...; новые пути переподставляются в таблицы в том же прогоне.',
-    'code': 'Переносит папки триггеров с заменой литералов ID и дописывает catalog.lml.',
-    'code_cut': 'Вырезает функции героя из монолита war3map.j донора (для карт без исходника).',
-    'globals': 'Переносит блок globals из war3map.j источника в отдельный .j файл приёмника. gg_* пропускаются, конфликты имён — в отчёте: имя+тип совпали = пропуск, тип разный = блокировка.',
-    'geometry': 'Вставка декора/юнитов в doo и мерж областей w3r. Повторы безопасны: вставки дедуплицируются по (id,x,y), области — по имени (смена offset без задвоения). Смена offset между прогонами — через «Сброс прогресса» + повторный маппинг.',
-    'testspawn': 'Генерирует .j для спавна перенесённых героев в игре (проверка что всё живое).',
-    'verify': 'Проверяет приёмник: битые ссылки, дубли секций, циклы _parent, imp.ini. Ломает прогон при ошибках.',
-}
-SHORT = {
-    'mapping': 'Маппинг', 'registry': 'Реестр', 'deps': 'Завис.',
-    'tables': 'Таблицы', 'import': 'Импорт', 'code': 'Код',
-    'code_cut': 'Вырезка', 'globals': 'Глобалы', 'geometry': 'Геометр.',
-    'testspawn': 'Спавн', 'verify': 'Вериф.',
-}
-
-# 22.10: пресеты настроек. Задача: «сразу понятно, что выбирать и какие
-# галочки под какие задачи нажимать». Пресет задаёт этапы, список таблиц
-# и hint по корням deps; ID героев пользователь вписывает сам (они
-# зависят от карты-донора). Применяется к текущим галочкам GUI,
-# Dry-run остаётся как стоит (безопасность не перекрываем).
-# stages: {stage: on} само; не указанные этапы выключаются.
-# tupd: состояние галочки «Обновлять существующие объекты»
-# (22.10: пресет снимает застрявший с прошлого ремонта флаг
-# tables_update_existing, чтобы он не тянулся в обычный перенос).
-PRESETS = {
-    'Полный перенос': {
-        'desc': 'Всё: объекты, ассеты, триггеры, глобалы, верификация.\n'
-                'Корни deps пустые (полный перенос всех таблиц).\n'
-                'Геометрия и спавн не включаются (нужно осознанно).',
-        'stages': {'mapping': True, 'registry': True, 'deps': True,
-                   'tables': True, 'import': True, 'code': True,
-                   'globals': True, 'code_cut': False, 'verify': True},
-        'tables': 'unit, ability, buff, item, upgrade, doodad, destructable',
-        'roots': '',
-        'tupd': False,
-    },
-    'Только герои и способности': {
-        'desc': 'Юниты-герои, их способности, баффы, дамми и ассеты.\n'
-                'Впишем ID героев донора в поле «Корни deps»\n'
-                '(герои и предметы, через запятую). Таблицы:\n'
-                'unit, ability, buff.',
-        'stages': {'mapping': True, 'registry': True, 'deps': True,
-                   'tables': True, 'import': True, 'code': True,
-                   'globals': True, 'code_cut': False, 'verify': True},
-        'tables': 'unit, ability, buff',
-        'roots': None,   # None = поле не менять, пользователь вписывает ID
-        'tupd': False,
-    },
-    'Только триггеры и код': {
-        'desc': 'Переносить только папки триггеров, шапку и globals.\n'
-                'Объекты и ассеты не трогаются. Маппинг/реестр\n'
-                'пересчитываются (нужны для замены литералов в коде).',
-        'stages': {'mapping': True, 'registry': True, 'code': True,
-                   'code_cut': False, 'globals': True, 'verify': True},
-        'tables': None,
-        'roots': None,
-        'tupd': False,
-    },
-    'Синхронизация существующих': {
-        # 22.10: отдельный пресет repair-режима: tables обновляет уже
-        # перенесённые секции приёмника (правка донора дотягивается в
-        # приёмник). Хрупкий режим — пресетом, чтобы не забывать включать.
-        'desc': 'Ремонт: tables_update_existing — уже перенесённые\n'
-                'секции объектов ДОТЯНУТЬ правки донора в приёмник.\n'
-                'Остальные объекты/ассеты не добавляются. Code/globals\n'
-                'переписываются штатно (манифест почистит старое).\n'
-                'Хрупкий режим: используй осознанно.',
-        'stages': {'mapping': True, 'registry': True, 'deps': True,
-                   'tables': True, 'code': True, 'code_cut': False,
-                   'globals': True, 'verify': True},
-        'tables': None,   # не менять список таблиц, ремонт по текущему
-        'roots': None,
-        'tupd': True,   # единственный пресет, включающий repair-галочку
-    },
-}
+# 22.10: пресеты настроек — применяются к текущим галочкам GUI,
+# Dry-run не перекрывают (безопасность не трогаем). Формат пресета
+# (desc/stages/tables/roots/tupd) и сами пресеты —
+# dictionaries/texts.yaml; 30.11 (v6.9.0) переехали туда из кода.
+PRESETS = dict(_TEXTS['presets'])
 
 
 FONT = ("Segoe UI", 12)
@@ -432,19 +258,9 @@ def _apply_ctk_theme():
     except Exception:
         pass
 
-# 05.11: запасная копия наборов этапов transfer_run.PROFILES — только для
-# подписи под селектором профиля, когда модуль не импортировался. Менять
-# синхронно с PROFILES в transfer_run.py.
-PROFILE_FALLBACK = {
-    'heroes': ['registry', 'deps', 'import', 'mapping', 'tables', 'code',
-               'globals', 'testspawn', 'verify'],
-    'objects': ['registry', 'deps', 'import', 'mapping', 'tables', 'code',
-                'globals', 'verify'],
-    'items': ['registry', 'deps', 'import', 'mapping', 'tables', 'verify'],
-    'full': ['registry', 'deps', 'import', 'mapping', 'tables', 'code',
-             'globals', 'geometry', 'testspawn', 'verify'],
-    'custom': None,
-}
+# 30.11 (v6.9.0): PROFILE_FALLBACK удалён — состав профилей теперь
+# в dictionaries/profiles.yaml, единый источник с transfer_run
+# (оба читают appdicts.load('profiles')).
 
 # 08.11 (v6.4, редизайн Obsidian): семантические цвета (от темы не зависят).
 DANGER  = "#d5474b"; DANGER_H = "#b23a3e"   # боевые операции
@@ -452,15 +268,10 @@ OKGREEN = "#27a558"; OKGREEN_H = "#1f8747"   # успешные действия
 WARN    = "#e0ac00"; WARN_H    = "#bf9000"   # предупреждение / демо-режим
 
 # 08.11 (v6.4, редизайн Obsidian): акцент — пресет как в Obsidian
-# (Настройки -> Вид -> Акцент). gui.accent хранит hex; ACCENT/ACCENT_H —
-# глобальные: подокна читают их при создании, живая перекраска главного
-# окна — _apply_accent (реестр _reg_accent).
-ACCENT_PRESETS = [
-    ('Фиолетовый', '#7d5aed'), ('Синий',      '#3a7bd5'),
-    ('Бирюзовый',  '#0d9488'), ('Зелёный',   '#16a34a'),
-    ('Оранжевый',  '#d97706'), ('Красный',   '#dc2626'),
-    ('Розовый',    '#db2777'),
-]
+# (gui.accent хранит hex, живая перекраска — _apply_accent).
+# 30.11 (v6.9.0): пресеты акцента — dictionaries/theme.yaml
+_THEME = appdicts.load('theme')
+ACCENT_PRESETS = [tuple(p) for p in _THEME['accent_presets']]
 
 def _darken(hex_color, f=0.82):
     """Ховер-оттенок акцента (темнее на f)."""
@@ -485,26 +296,13 @@ def _load_accent_hex():
 ACCENT   = _load_accent_hex()               # акцент интерфейса (шапка, выделение)
 ACCENT_H = _darken(ACCENT)                  # ховер акцентных элементов
 
-# 08.11 (v6.4, редизайн Obsidian): токены вида. Пара (светлая, тёмная) —
-# CustomTkinter сам выбирает половину по текущей теме. Отступы — сетка 8px.
+# 30.11 (v6.9.0): токены вида переехали в dictionaries/theme.yaml
+# (пара (светлая, тёмная), отступы — сетка 8px).
 def T(name):
     """Цветовой токен вида: T('surface') -> (светлый, тёмный)."""
     return _PAL[name]
 
-_PAL = {
-    'bg':       ("#fbfbfa", "#1e1e1e"),   # фон окна и вкладок
-    'bg_soft':  ("#f1f0f3", "#181818"),   # шапка и статусбар (тон ниже)
-    'surface':  ("#f5f4f7", "#262626"),   # карточки
-    'surface2': ("#edecf1", "#2c2c2c"),   # вложенные блоки, чипы, callout
-    'hover':    ("#e6e4ea", "#313131"),   # ховер пилюль/чипов/кнопок
-    'border':   ("#e1dfe7", "#363636"),   # рамки карточек
-    'border2':  ("#ccc9d4", "#454545"),   # рамки полей ввода
-    'text':     ("#1f1f1f", "#dadada"),   # основной текст
-    'muted':    ("#75707f", "#9c96a4"),   # вторичный текст
-    'faint':    ("#a09aae", "#6e6a78"),   # подписи-минимум
-    'done_bg':  ("#dcf3e5", "#1d3a28"),   # чип «этап пройден»
-    'done_fg':  ("#14663a", "#7ee787"),
-}
+_PAL = {k: tuple(v) for k, v in _THEME['palette'].items()}
 
 def _seg_paint(seg, muted):
     """Выбранный сегмент CTkSegmentedButton — белый текст на акценте
@@ -4529,8 +4327,9 @@ class App(ctk.CTk):
             self._log('свой пресет удалён: %s' % name, 'ok')
 
     # 05.11: профили прогона — состав этапов под селектором. Источник
-    # один: transfer_run.PROFILES (модуль импортируется лениво; при
-    # недоступности — запасная копия с предупреждением, не молча).
+    # один: dictionaries/profiles.yaml — transfer_run.PROFILES читает
+    # его же через appdicts; прямой импорт приоритетен, при
+    # недоступности — загрузчик словарей (тоже со страховкой).
     def _profiles_map(self):
         try:
             import transfer_run as _tr
@@ -4540,7 +4339,7 @@ class App(ctk.CTk):
         except Exception as e:
             self._log_soft('состав профилей: transfer_run не прочитан (%s) — '
                            'беру запасную копию' % e)
-        return PROFILE_FALLBACK
+        return appdicts.load('profiles')
 
     def _profile_desc(self, *_):
         prof = self.v_profile.get() if getattr(self, 'v_profile', None) \

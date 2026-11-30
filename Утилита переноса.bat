@@ -60,6 +60,10 @@ copy /y transfer_config2.json transfer_config2.json.local.bak >nul 2>nul
 copy /y ufs_config.json ufs_config.json.local.bak >nul 2>nul
 copy /y transfer_config_set.json transfer_config_set.json.local.bak >nul 2>nul
 copy /y transfer_set.py transfer_set.py.local.bak >nul 2>nul
+copy /y dictionaries\defaults.local.yaml dictionaries\defaults.local.yaml.bak >nul 2>nul
+copy /y dictionaries\texts.local.yaml dictionaries\texts.local.yaml.bak >nul 2>nul
+copy /y dictionaries\theme.local.yaml dictionaries\theme.local.yaml.bak >nul 2>nul
+copy /y dictionaries\profiles.local.yaml dictionaries\profiles.local.yaml.bak >nul 2>nul
 
 git checkout -- .
 git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 pull --ff-only --quiet
@@ -70,6 +74,10 @@ copy /y transfer_config2.json.local.bak transfer_config2.json >nul 2>nul
 copy /y ufs_config.json.local.bak ufs_config.json >nul 2>nul
 copy /y transfer_config_set.json.local.bak transfer_config_set.json >nul 2>nul
 copy /y transfer_set.py.local.bak transfer_set.py >nul 2>nul
+copy /y dictionaries\defaults.local.yaml.bak dictionaries\defaults.local.yaml >nul 2>nul
+copy /y dictionaries\texts.local.yaml.bak dictionaries\texts.local.yaml >nul 2>nul
+copy /y dictionaries\theme.local.yaml.bak dictionaries\theme.local.yaml >nul 2>nul
+copy /y dictionaries\profiles.local.yaml.bak dictionaries\profiles.local.yaml >nul 2>nul
 
 set "LOCAL="
 for /f "delims=" %%i in ('git rev-parse HEAD 2^>nul') do set "LOCAL=%%i"

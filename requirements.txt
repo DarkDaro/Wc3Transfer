@@ -1,1 +1,3 @@
 customtkinter==6.0.0
+# 30.11 (v6.9.0): чтение dictionaries/*.yaml (загрузчик appdicts.py)
+PyYAML>=6.0

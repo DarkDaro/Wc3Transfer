@@ -12,6 +12,7 @@
 import io, os, sys, json, hashlib, shutil, time, threading
 
 import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work, изоляция конфигов
+import appdicts  # 30.11 (v6.9.0): словари приложения в dictionaries/*.yaml (PROFILES)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # 17.09: конфиг можно указать аргументом (--config X.json) — несколько
@@ -82,13 +83,9 @@ STAGES = ['registry', 'deps', 'import', 'mapping', 'tables', 'code',
 # профиль -> какие этапы включены
 # 03.11 (аудит): verify добавлен во все профили — раньше профильный прогон
 # никогда не верифицировался, «full» был без проверки
-PROFILES = {
-    'heroes': ['registry', 'deps', 'import', 'mapping', 'tables', 'code', 'globals', 'testspawn', 'verify'],
-    'objects': ['registry', 'deps', 'import', 'mapping', 'tables', 'code', 'globals', 'verify'],
-    'items': ['registry', 'deps', 'import', 'mapping', 'tables', 'verify'],
-    'full': ['registry', 'deps', 'import', 'mapping', 'tables', 'code', 'globals', 'geometry', 'testspawn', 'verify'],
-    'custom': None,  # по конфигу
-}
+# 30.11 (v6.9.0): состав профилей — dictionaries/profiles.yaml, единый
+# источник с GUI (оба читают appdicts.load; битый файл — страховка).
+PROFILES = appdicts.load('profiles')
 
 # 25.10: выбор движка tables. Legacy остаётся по умолчанию и является
 # эталоном; fast это отдельный экспериментальный модуль stage_tables_fast.py.

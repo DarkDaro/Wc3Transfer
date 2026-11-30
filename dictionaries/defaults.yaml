@@ -1,0 +1,154 @@
+# dictionaries/defaults.yaml — дефолтный конфиг переноса (каркас GUI).
+# 30.11 (v6.9.0): вынесен из transfer_gui_ctk.py (DEFAULT_CFG).
+# Правишь здесь — GUI подхватит при следующем запуске; личные правки
+# лучше держать в defaults.local.yaml (оверлей поверх этого файла,
+# переживает обновление утилиты). Если файл удалить или испортить —
+# GUI возьмёт страховочную копию из appdicts.py и не упадёт.
+# Докачка эталона: Докачать_словари.bat / python appdicts.py --repair.
+_comment: "Конфиг переноса объектов между lni-картами. Заполнить под пару карт, затем: python transfer_run.py --plan"
+
+source: ""
+target: ""
+name: ""
+
+# 26.10: doodad/destructable в таблицах по умолчанию —
+# декор донора мапится и переносится на любой паре без ручной правки
+tables: [unit, ability, buff, item, upgrade, doodad, destructable]
+
+# 25.10: legacy = старый stage_tables.py (эталон, по умолчанию),
+# fast = отдельный экспериментальный stage_tables_fast.py.
+tables_engine: legacy
+
+skip_tables: [w3i, misc]
+
+# 21.10: повторный перенос может обновлять поля уже существующих
+# объектов приёмника (по умолчанию выключено — не затираем правки).
+tables_update_existing: false
+
+# 05.11 (урок FW/SG): изменённые СТАНДАРТНЫЕ секции донора (id в
+# пребылде w3x2lni) пропускаются — не затирают стандартные
+# декорации/объекты приёмника.
+tables_skip_std: false
+
+# 05.11: санитайзер кавычек в текстах объектов (по умолчанию ВКЛ):
+# прямые " в значениях -> «ёлочки», иначе w3x2lni не записывает
+# такие поля в txt карты (TEXT_CANT_ESCAPE_IN_TXT) и уводит их
+# в бинарный obj (данные не теряются, но отчёт шумный).
+tables_fix_quotes: true
+
+import:
+  enabled: true
+  copy_dirs: [resource, sound]
+  # 22.10 (аудит): check_missing_refs никем не читался — ключ был
+  # мёртвым, вынесен (включение в конфиге ничего не делало).
+  exclude_paths:
+    - war3mapskin.txt
+    - war3mapExtra.txt
+    - war3mapMap.blp
+    - war3mapMap.tga
+    - war3mapMap.b00
+    - minimap
+    - LoadingScreen
+    - loadingscreen
+    - loadbar
+    - console
+    - war3mapMisc.txt
+    - war3mapShadow
+    - war3mapPreview
+    - UI/Console
+    - UI/
+  allow_override: true
+
+# 04.11 (аудит): ui.enabled удалён — этапа переноса UI НЕ существует,
+# ключ никто не читал (рудимент плана; в _DEAD_KEYS transfer_run).
+# ui.mode — рабочая настройка GUI (service/transfer).
+ui:
+  mode: transfer
+
+code:
+  enabled: true
+  folders: flat
+  # 22.10 (аудит): shift_coords/trigger_dirs никем не читаются
+  # (были мёртвыми ключами) — вынесены из тиражирования.
+  # 04.11 (универсальность): deploy_to -> пусто — имя записи по
+  # умолчанию выводится из папки-донора (cfgwork.default_deploy),
+  # префикс функций по умолчанию не ставится (без переименований)
+  deploy_to: ""
+  include_monolith: true
+  allow_b: true
+  only_dirs: []
+  header_mode: append
+  func_prefix: ""
+  func_prefix_enabled: false
+  update_catalog: true
+  null_broken_gguits: true
+
+geometry:
+  enabled: false
+  offset: null
+  recount_z: true
+
+# items: true = все предметы из deps; false = без предметов;
+# список = только эти ID
+testspawn:
+  enabled: false
+  heroes: []
+  items: true
+  rect: center
+
+mapping:
+  pkl: transfer_mapping.pkl
+  registry: target_id_registry.json
+  # 22.10 (аудит): case_conflict_check/duplicate_name_check —
+  # мёртвые ключи (никто не читает), вынесены
+  mode: smart
+  # prebuilt_dir: ОБЯЗАТЕЛЬНО — prebuilt/Custom из w3x2lni своего патча
+  prebuilt_dir: ""
+
+profile: custom
+
+safety:
+  backup_dir: transfer_backup
+  state_file: transfer_state.json
+  # 22.10 (аудит): dry_run_first никем не читался (мёртвый ключ),
+  # вынесен; stop_on_error читается GUI-галочкой
+  stop_on_error: true
+  # 03.11 (аудит): лимит каталогов в backup/_old; лишние
+  # пакуются в zip (ничего не удаляется), 0 = без лимита
+  backup_keep_old: 20
+  # 03.11: лимит stage-логов в logs/ (старые удаляются), 0 = без лимита
+  stage_log_keep: 30
+  stage_timeout_min: 15
+  # 21.11 (v6.7.0): предохранитель сервисных инструментов
+  # (сканы/проверки через _run_streamed), минуты; 0 = без лимита
+  tool_timeout_min: 30
+
+deps:
+  roots: []
+
+code_cut:
+  enabled: false
+  entries: []
+  output: cut_heroes.j
+  auto_expand: true
+
+stage_enabled:
+  mapping: true
+  registry: true
+  deps: true
+  tables: true
+  import: true
+  code: true
+  code_cut: true
+  geometry: false
+  testspawn: false
+  verify: true
+  globals: true
+
+# 22.10: toast и звуки событий — по умолчанию включены
+gui:
+  autolog: true
+  log_font: 9
+  theme: dark
+  toast: true
+  sounds: true
