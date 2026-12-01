@@ -9,8 +9,12 @@
 #      «Перезапустить сейчас» (изначально disabled).
 #   D. Методы _update_restart/_update_shortcut существуют.
 #   E. Целостность: APP_VERSION в формате x.y.z, кнопка b_integrity на месте.
+#   F. Контракт докачки словарей (v6.12.1): и в окне обновления
+#      (_update_window зовёт appdicts.py --repair), и в
+#      Обновить_утилиту.bat — хвост задачи словарей не потерять.
 # Запуск: bash scripts/run_tests.sh (Xvfb поднимается сам).
 # Коды: 0 — пройден, 1 — провал, 3 — среда (нет GUI-стека/дисплея).
+import io
 import os
 import re
 import sys
@@ -94,6 +98,17 @@ def main():
                    and re.fullmatch(r'\d+\.\d+\.\d+', g.APP_VERSION)
                    and int(g.APP_VERSION.split('.')[0]) >= 6)
         _check('версия в формате x.y.z и >= 6', _ver_ok, g.APP_VERSION)
+
+        # F (v6.12.1): контракт докачки словарей в обоих обновителях
+        import inspect
+        src = inspect.getsource(g.App._update_window)
+        _check('F1 GUI-обновитель зовёт appdicts.py --repair',
+               'appdicts.py' in src and '--repair' in src and 'шаг 6/6' in src)
+        bat = io.open(os.path.join(HERE, 'Обновить_утилиту.bat'),
+                      'rb').read().decode('cp1251')
+        _check('F2 Обновить_утилиту.bat зовёт appdicts.py --repair',
+               'appdicts.py --repair' in bat,
+               'ремарка в bat: Dokachat_slovari.bat')
     finally:
         app.destroy()
     if FAILED:

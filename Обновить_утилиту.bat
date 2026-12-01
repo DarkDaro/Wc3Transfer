@@ -50,6 +50,18 @@ copy /y dictionaries\presets.local.yaml.bak dictionaries\presets.local.yaml >nul
 copy /y dictionaries\profiles.local.yaml.bak dictionaries\profiles.local.yaml >nul 2>nul
 echo Konfigy vozvrashheny poverh svezhih versij.
 
+rem === Slovari prilozheniya: dokachka posle obnovleniya (v6.12.1) ===
+rem dictionaries/*.yaml priehali s pull, no bityy/poteryannyj
+rem fayl chinyaetsya zdes zhe; *.local.yaml ne trogayutsya.
+set "PYP="
+for /f "delims=" %%i in ('py -3 -c "import sys;print(sys.executable)" 2^>nul') do set "PYP=%%i"
+if not defined PYP for /f "delims=" %%i in ('python -c "import sys;print(sys.executable)" 2^>nul') do set "PYP=%%i"
+if defined PYP (
+  "%PYP%" appdicts.py --repair
+) else (
+  echo Python ne najden - slovari proverri: "Dokachat_slovari.bat" ili Nastrojki -> "Slovari: dokachat".
+)
+
 rem === Yarlyk: peresozdayom, chto by on ukazyval na "Утилита переноса.bat" ===
 set "PYW="
 for /f "delims=" %%i in ('pyw -c "import sys;print(sys.executable)" 2^>nul') do set "PYW=%%i"

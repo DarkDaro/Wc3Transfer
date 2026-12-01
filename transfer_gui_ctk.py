@@ -44,7 +44,7 @@ import appdicts  # 30.11 (v6.9.0): словари приложения в dictio
 # 07.11: версия приложения — в заголовке окна, шапке и на вкладке
 # «Настройки». Правило: любое изменение transfer_gui_ctk.py повышает
 # версию (фича — второй разряд, фикс/правка — третий) в том же коммите.
-APP_VERSION = '6.12.0'
+APP_VERSION = '6.12.1'
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(HERE, 'transfer_config.json')
@@ -6904,7 +6904,7 @@ class App(ctk.CTk):
                 _line('Обновление с GitHub работает из клона: открой папку')
                 _line('репозитория Wc3Transfer и запусти Обновить_утилиту.bat.')
                 return (1, '\n'.join(lines))
-            _line('шаг 1/5: git fetch origin...')
+            _line('шаг 1/6: git fetch origin...')
             rc, so = _cap(['git', 'fetch', 'origin'])
             if rc != 0:
                 _line(so[:400] or 'нет вывода')
@@ -6923,7 +6923,7 @@ class App(ctk.CTk):
                 _line('копия уже свежая — обновление не нужно.')
                 return (0, '\n'.join(lines))
             _line('на GitHub новее — обновляю...')
-            _line('шаг 2/5: конфиги -> *.local.bak')
+            _line('шаг 2/6: конфиги -> *.local.bak')
             saved = []
             for f in cfg_backup:
                 src = os.path.join(HERE, f)
@@ -6934,18 +6934,18 @@ class App(ctk.CTk):
                     except Exception as e:
                         _line('НЕ сохранил %s (%s) — продолжаю' % (f, e))
             _line('сохранены: %s' % (', '.join(saved) or 'нет файлов'))
-            _line('шаг 3/5: откат локальных правок (git checkout -- .)')
+            _line('шаг 3/6: откат локальных правок (git checkout -- .)')
             if _stream(['git', 'checkout', '--', '.'], lines) != 0:
                 _line('git checkout не прошёл — конфиги остались в *.local.bak.')
                 return (1, '\n'.join(lines))
-            _line('шаг 4/5: git pull --ff-only')
+            _line('шаг 4/6: git pull --ff-only')
             if _stream(['git', 'pull', '--ff-only', 'origin', 'main'],
                        lines) != 0:
                 _line('git pull не прошёл — смотри вывод выше.')
                 _line('Конфиги остались в *.local.bak. Если делал')
                 _line('«Отправить прогон» — запусти его сначала.')
                 return (1, '\n'.join(lines))
-            _line('шаг 5/5: возврат конфигов')
+            _line('шаг 5/6: возврат конфигов')
             for f in saved:
                 src = os.path.join(HERE, f)
                 try:
@@ -6953,6 +6953,23 @@ class App(ctk.CTk):
                     _line('вернул: %s' % f)
                 except Exception as e:
                     _line('НЕ вернул %s (%s) — лежит в *.local.bak' % (f, e))
+            # 01.12 (v6.12.1): хвост задачи словарей — докачка в механизме
+            # обновления. dictionaries/*.yaml трекнутые и приезжают с
+            # pull, но битый/потерянный файл чинится здесь же; оверлеи
+            # *.local.yaml не трогаются. Шаг НЕ фатальный: GUI живёт
+            # на страховочной копии appdicts, сбой виден в выводе.
+            _line('шаг 6/6: докачка словарей (appdicts.py --repair)...')
+            rc, so = _cap([sys.executable, 'appdicts.py', '--repair'],
+                          tmo=300)
+            for ln in (so or '').splitlines()[-6:]:
+                if ln.strip():
+                    _line('  ' + ln)
+            if rc != 0:
+                _line('докачка словарей не прошла (код %d) — словари\n'
+                      'можно починить отдельно: Настройки -> «Словари:\n'
+                      'докачать...» или Докачать_словари.bat.' % rc)
+            else:
+                _line('словари: ок (или уже на месте).')
             if sys.platform == 'win32':
                 _line('ярлык: пересоздаю на рабочем столе...')
                 self._update_shortcut(_line)
