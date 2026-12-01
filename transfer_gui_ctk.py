@@ -2167,7 +2167,15 @@ class App(ctk.CTk):
         rf, ri = self._card(right, "3. Объекты",
                             subtitle="Что переносим из донора: юниты, способности, предметы")
         rf.pack(fill="x", pady=4)
-        ctk.CTkLabel(ri, text="Режим переноса объектов:", font=FONT_SMALL,
+        # 01.12 (v6.11): две колонки — слева режим переноса и
+        # авто-расширение deps, справа корни/prebuilt/набор выбора
+        _cols = ctk.CTkFrame(ri, fg_color="transparent")
+        _cols.pack(fill="x")
+        colL = ctk.CTkFrame(_cols, fg_color="transparent")
+        colL.pack(side="left", fill="both", expand=True)
+        colR = ctk.CTkFrame(_cols, fg_color="transparent")
+        colR.pack(side="left", fill="both", expand=True, padx=(28, 0))
+        ctk.CTkLabel(colL, text="Режим переноса объектов:", font=FONT_SMALL,
                      anchor="w").pack(fill="x")
         self.mode_var = tk.StringVar(value='smart')
         hints_mode = {
@@ -2178,18 +2186,18 @@ class App(ctk.CTk):
         for mv, ml in [('smart', 'Умный — новый ID + наследование (рекомендую)'),
                        ('replace_std', 'Заменять стандарт — поля вписать поверх'),
                        ('custom_only', 'Только кастомные — стандарт не трогать')]:
-            rb = ctk.CTkRadioButton(ri, text=ml, value=mv, variable=self.mode_var,
+            rb = ctk.CTkRadioButton(colL, text=ml, value=mv, variable=self.mode_var,
                                     font=FONT_SMALL, radiobutton_width=18, radiobutton_height=18)
             rb.pack(anchor="w", pady=1)
             Tooltip(rb, hints_mode[mv])
-        ctk.CTkLabel(ri, text="Корни deps (ID героев/предметов, через запятую):",
+        ctk.CTkLabel(colR, text="Корни deps (ID героев/предметов, через запятую):",
                      font=FONT_SMALL, anchor="w").pack(fill="x", pady=(8, 0))
-        self.e_roots = ctk.CTkEntry(ri, font=FONT_MONO, height=28)
+        self.e_roots = ctk.CTkEntry(colR, font=FONT_MONO, height=28)
         self.e_roots.pack(fill="x")
         Tooltip(self.e_roots, "С чего начинать тянуть зависимости.\nНапример: Hgam, Hpal — герои. Пусто = вся таблица.")
         # 03.11: prebuilt-каталог — автопоиск не всегда находит данные
         # w3x2lni (mapping.prebuilt_dir); раньше только вручную в JSON
-        row_pb = ctk.CTkFrame(ri, fg_color="transparent")
+        row_pb = ctk.CTkFrame(colR, fg_color="transparent")
         row_pb.pack(fill="x", pady=(8, 0))
         ctk.CTkLabel(row_pb, text="Prebuilt-каталог:", font=FONT_SMALL,
                      anchor="w").pack(side="left")
@@ -2202,17 +2210,17 @@ class App(ctk.CTk):
                                 "стандарт/кастом в mapping/tables/verify).\n"
                                 "Пусто = автопоиск рядом с донором.")
         self.v_aexp = tk.BooleanVar(value=False)
-        c3 = ctk.CTkCheckBox(ri, text="Авто-расширение deps из кода (дамми и т.д.)",
+        c3 = ctk.CTkCheckBox(colL, text="Авто-расширение deps из кода (дамми и т.д.)",
                              variable=self.v_aexp, font=FONT_SMALL,
                              checkbox_width=18, checkbox_height=18)
-        c3.pack(anchor="w", pady=(6, 6))
+        c3.pack(anchor="w", pady=(8, 6))
         Tooltip(c3, "Вырезка кода находит литералы ID, которых нет в deps\n(дамми-способности и т.п.) и добавляет их в перенос.\nРаботает с кнопкой «Полный цикл».")
         # 22.10: набор выбора (JSON): include/exclude_objects/exclude_triggers.
         # По умолчанию файл ищется рядом с конфигом <имя конфига>_set.json;
         # поле задаёт свой путь (пусто = автопуть).
-        ctk.CTkLabel(ri, text="Набор выбора (JSON, путь или пусто):",
+        ctk.CTkLabel(colR, text="Набор выбора (JSON, путь или пусто):",
                      font=FONT_SMALL, anchor="w").pack(fill="x", pady=(8, 0))
-        self.e_setfile = ctk.CTkEntry(ri, font=FONT_MONO, height=28)
+        self.e_setfile = ctk.CTkEntry(colR, font=FONT_MONO, height=28)
         self.e_setfile.pack(fill="x")
         Tooltip(self.e_setfile, "Файл выборочного переноса и исключений:\n"
                                 "{ include, exclude_objects, exclude_triggers }.\n"
@@ -2222,7 +2230,7 @@ class App(ctk.CTk):
                                 "Пусто = <имя конфига>_set.json рядом с конфигом.")
         # 22.10: пресет-сборер — вписал ID героев в «Корни deps», кнопка
         # считает замыкание (stage_deps) и собирает transfer_config_set.json
-        self.b_selbuild = ctk.CTkButton(ri, text="Собрать набор из корней deps",
+        self.b_selbuild = ctk.CTkButton(colR, text="Собрать набор из корней deps",
                                         height=28, font=FONT_SMALL,
                                         command=self._build_selection)
         self.b_selbuild.pack(fill="x", pady=(6, 6))
@@ -2233,7 +2241,7 @@ class App(ctk.CTk):
                                  "Существующие exclude_* сохраняются.")
         # 03.11: окно-редактор набора — include/exclude правится с экрана,
         # без ручного JSON
-        self.b_setedit = ctk.CTkButton(ri, text="Редактировать набор (include/exclude)",
+        self.b_setedit = ctk.CTkButton(colR, text="Редактировать набор (include/exclude)",
                                        height=28, font=FONT_SMALL,
                                        command=self._set_editor)
         self.b_setedit.pack(fill="x", pady=(0, 6))
