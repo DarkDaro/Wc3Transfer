@@ -877,6 +877,8 @@ class App(ctk.CTk):
         # сохранённую секцию (pack в стеке секций до первого рендера
         # геометрию не ломает; в _build навигатор уже так делал).
         self._nav_go(self.cfg.get('ui', {}).get('nav_page', 'stages'))
+        # 01.12 (v6.12-чанк2): память секции «Настроек» (ui.nav_set)
+        self._nav_settings.go(self.cfg.get('ui', {}).get('nav_set', 'app'))
         # 19.09 (v7-fix): восстановить режим ПОСЛЕ
         # отрисовки окна (configure до первого рендера
         # ломает pack-геометрию главного окна — окно
@@ -3515,20 +3517,36 @@ class App(ctk.CTk):
         # таблицы, пресеты) остаются на вкладке «Перенос».
         # 08.11 (v6.4, Obsidian): в «Вид» добавлен выбор акцента
         # (7 пресетов, живое применение) и кнопка возврата подсказки.
-        # 09.11 (v6.4.2): карточки настроек не влезали по высоте на малых
-        # окнах — низ «Уведомлений и прогона» (галочки, лимит этапа)
-        # обрезался, скролла не было. Вся вкладка — в скролле, как
-        # «Перенос», «Обслуживание» и «Геометрия».
-        st_scroll = ctk.CTkScrollableFrame(tab_st, fg_color="transparent")
-        st_scroll.pack(fill="both", expand=True)
-        ctk.CTkLabel(st_scroll, text="Настройки программы: вид (тема, акцент, шрифт), уведомления,\n"
-                     "валидатор, документация. Настройки переноса (этапы, таблицы, пресеты) — на вкладке «Перенос».",
-                     font=FONT_SMALL, justify="left").pack(anchor="w", padx=12, pady=(8, 2))
+        # 01.12 (v6.12, Obsidian): навигатор секций, как на «Переносе» —
+        # слева разделы (все видны), справа ОДНА секция во всю ширину;
+        # скролл появляется только на низких окнах. Раньше все карточки
+        # стояли стопкой в общем скролле.
+        st_nav = SectionNav(
+            tab_st, [
+                ('app',    'Программа',
+                 'Версия, целостность файлов,\nобновление с GitHub, папка\nпрограммы.'),
+                ('dicts',  'Словари',
+                 'dictionaries/*.yaml — статус\nи докачка эталона с GitHub.'),
+                ('look',   'Вид',
+                 'Тема, акцентный цвет,\nшрифт журнала.'),
+                ('notify', 'Уведомления и прогон',
+                 'Тосты, звуки, авто-лог,\nлимиты этапа и инструмента.'),
+            ],
+            width=178, title='Разделы',
+            on_change=lambda k: self.cfg.setdefault('ui', {})
+            .__setitem__('nav_set', k))
+        st_nav.pack(fill="both", expand=True, padx=10, pady=4)
+        self._nav_settings = st_nav
+        ctk.CTkLabel(st_nav.page_host, text="Настройки переноса (этапы, "
+                     "таблицы, пресеты) — на вкладке «Перенос».",
+                     font=FONT_MICRO, text_color=T('faint'),
+                     anchor="e").pack(side="bottom", fill="x", padx=12,
+                                      pady=(0, 2))
 
         # Программа: версия + валидатор + папка программы
-        stf1, sti1 = self._card(st_scroll, "Программа",
+        stf1, sti1 = self._card(st_nav.page('app'), "Программа",
                                 subtitle="Версия сборки, целостность файлов и папка программы")
-        stf1.pack(fill="x", padx=10, pady=(4, 4))
+        stf1.pack(fill="x", pady=(4, 4))
         st_row_ver = ctk.CTkFrame(sti1, fg_color="transparent")
         st_row_ver.pack(fill="x")
         ctk.CTkLabel(st_row_ver, text="Версия:", font=FONT_SMALL).pack(side="left")
@@ -3593,9 +3611,9 @@ class App(ctk.CTk):
         # пользовательские выборы (конфиг, пресеты, профили); битый или
         # потерянный yaml = потребители на страховочной копии appdicts
         # (GUI живёт) — докачка в один клик, без бегания к батнику.
-        stf_d, sti_d = self._card(st_scroll, "Словари приложения",
+        stf_d, sti_d = self._card(st_nav.page('dicts'), "Словари приложения",
                                   subtitle="dictionaries/*.yaml: конфиг, пресеты, профили — статус и докачка с GitHub")
-        stf_d.pack(fill="x", padx=10, pady=(4, 4))
+        stf_d.pack(fill="x", pady=(4, 4))
         st_row_d1 = ctk.CTkFrame(sti_d, fg_color="transparent")
         st_row_d1.pack(fill="x")
         _dstat = []
@@ -3629,9 +3647,9 @@ class App(ctk.CTk):
            "Докачать_словари.bat / python appdicts.py --repair.", w=180)
 
         # Вид: тема (дубль шапочного переключателя) + акцент + шрифт журнала
-        stf2, sti2 = self._card(st_scroll, "Вид",
+        stf2, sti2 = self._card(st_nav.page('look'), "Вид",
                                 subtitle="Тема, акцентный цвет и размер шрифта журнала — применяются сразу")
-        stf2.pack(fill="x", padx=10, pady=(4, 4))
+        stf2.pack(fill="x", pady=(4, 4))
         st_row_theme = ctk.CTkFrame(sti2, fg_color="transparent")
         st_row_theme.pack(fill="x")
         ctk.CTkLabel(st_row_theme, text="Тема:", font=FONT_SMALL).pack(side="left")
@@ -3701,9 +3719,9 @@ class App(ctk.CTk):
                                     "Сохраняется в конфиг сразу (gui.log_font).")
 
         # Уведомления и прогон: переехало из «Опций» вкладки Перенос
-        stf3, sti3 = self._card(st_scroll, "Уведомления и прогон",
+        stf3, sti3 = self._card(st_nav.page('notify'), "Уведомления и прогон",
                                 subtitle="Всплывающие тосты, звуки, авто-лог и лимит времени этапа")
-        stf3.pack(fill="x", padx=10, pady=(4, 8))
+        stf3.pack(fill="x", pady=(4, 8))
         self.v_toast = tk.BooleanVar(value=True)
         c8 = ctk.CTkCheckBox(sti3, text="Всплывающие уведомления (toast)", variable=self.v_toast,
                              font=FONT_SMALL, checkbox_width=18, checkbox_height=18)
