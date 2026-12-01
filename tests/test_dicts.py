@@ -1,10 +1,14 @@
 # -*- coding: utf-8 -*-
 """tests/test_dicts.py — словари приложения (30.11, v6.9.0).
 
+01.12 (v6.9.1): тема (палитра/акценты) вернулась в код — yaml больше
+не содержит дизайн; проверяются только словари пользовательского
+выбора (defaults/texts/profiles).
+
 Проверяет: dictionaries/*.yaml читаются и содержат обязательные ключи;
 ключи yaml == ключам страховки appdicts; согласованность со STAGES
 transfer_run.py (ast, без импорта); профили и пресеты ссылаются только
-на известные этапы; палитра — пары hex; load() отдаёт копию (страховка
+на известные этапы; load() отдаёт копию (страховка
 не мутируется); оверлеи *.local.yaml (если есть) разбираются; GUI и
 transfer_run реально читают словари через appdicts.
 """
@@ -40,7 +44,6 @@ ck(bool(TR_STAGES), 'transfer_run.py: STAGES не извлечены')
 
 TEXTS = appdicts.load('texts')
 DEF = appdicts.load('defaults')
-TH = appdicts.load('theme')
 PR = appdicts.load('profiles')
 
 # 1. yaml на месте, ключи = страховке
@@ -77,16 +80,12 @@ for prof, lst in PR.items():
     ck(all(s in TR_STAGES for s in lst),
        'профиль %s: неизвестные этапы' % prof)
 
-# 5. тема: пары hex
-for tok, pair in TH['palette'].items():
-    ck(isinstance(pair, (list, tuple)) and len(pair) == 2,
-       'токен %s: не пара' % tok)
-    for v in pair:
-        ck(isinstance(v, str) and v.startswith('#') and len(v) == 7,
-           'токен %s: плохой hex %r' % (tok, v))
-for item in TH['accent_presets']:
-    ck(len(item) == 2 and str(item[1]).startswith('#'),
-       'акцент %r' % (item,))
+# 5. тема в yaml больше НЕ живёт: theme.yaml удалён (v6.9.1 —
+# цвета/дизайн — переменные в коде), а словарь 'theme' из реестра убран
+ck('theme' not in appdicts.FILES,
+   "appdicts: словарь 'theme' должен быть удалён (дизайн — в коде)")
+ck(not os.path.isfile(os.path.join(HERE, 'dictionaries', 'theme.yaml')),
+   'dictionaries/theme.yaml должен быть удалён')
 
 # 6. load() отдаёт копию, страховка не мутируется
 d = appdicts.load('defaults')
@@ -104,8 +103,10 @@ for name, spec in appdicts.FILES.items():
 g = io.open(os.path.join(HERE, 'transfer_gui_ctk.py'),
             encoding='utf-8').read()
 for need in ("appdicts.load('defaults')", "appdicts.load('texts')",
-             "appdicts.load('theme')", "appdicts.load('profiles')"):
+             "appdicts.load('profiles')"):
     ck(need in g, 'GUI не содержит %s' % need)
+ck("appdicts.load('theme')" not in g,
+   "GUI не должен читать 'theme' (дизайн — в коде, v6.9.1)")
 ck('PROFILE_FALLBACK = {' not in g, 'GUI: PROFILE_FALLBACK не удалён')
 t = io.open(os.path.join(HERE, 'transfer_run.py'), encoding='utf-8').read()
 ck("PROFILES = appdicts.load('profiles')" in t,
@@ -116,6 +117,6 @@ if fails:
         print('FAIL: ' + m)
     print('ИТОГ: %d провалов' % len(fails))
     sys.exit(1)
-print('OK: словари целостны (4 yaml, %d этапов, %d пресетов)'
+print('OK: словари целостны (3 yaml, %d этапов, %d пресетов)'
       % (len(TR_STAGES), len(TEXTS['presets'])))
 sys.exit(0)

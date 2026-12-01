@@ -2,7 +2,7 @@
 rem ============================================================
 rem  Dokachat_slovari.bat - repair app dictionaries (30.11, v6.9.0)
 rem  dictionaries/*.yaml are the live data of the GUI (default
-rem  config, stage texts, presets, theme, profiles). If a file is
+rem  config, presets, profiles). If a file is
 rem  missing or corrupted, tool_integrity --repair downloads the
 rem  reference copy from GitHub (raw, main) and writes it locally.
 rem  Your local overrides (*.local.yaml) are NOT touched.
