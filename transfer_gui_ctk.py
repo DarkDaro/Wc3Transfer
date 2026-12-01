@@ -2000,6 +2000,15 @@ class App(ctk.CTk):
         _sf, left = self._card(left, "2. Этапы",
                                subtitle="Этапы прогона, профиль и одиночный этап")
         _sf.pack(fill="x", pady=4)
+        # 01.12 (v6.11): содержимое секции в две колонки — слева этапы и
+        # опции, справа профиль и одиночный этап (раньше всё было в узкой
+        # колонке 250px, теперь карточка во всю ширину рабочей области)
+        _cols = ctk.CTkFrame(left, fg_color="transparent")
+        _cols.pack(fill="x")
+        colL = ctk.CTkFrame(_cols, fg_color="transparent")
+        colL.pack(side="left", fill="both", expand=True)
+        colR = ctk.CTkFrame(_cols, fg_color="transparent")
+        colR.pack(side="left", fill="both", expand=True, padx=(28, 0))
         self.stage_vars = {}
         self._stage_cbs = {}
         # 25.10 (T4): TestSpawn-переменная создаётся ДО списка этапов —
@@ -2016,9 +2025,9 @@ class App(ctk.CTk):
                 v = self.v_ts
             else:
                 v = tk.BooleanVar(value=True)
-            cb = ctk.CTkCheckBox(left, text=STAGE_LABELS[s], variable=v,
+            cb = ctk.CTkCheckBox(colL, text=STAGE_LABELS[s], variable=v,
                                  font=FONT_SMALL, checkbox_width=18, checkbox_height=18)
-            cb.pack(anchor="w", padx=12, pady=1)
+            cb.pack(anchor="w", padx=2, pady=1)
             Tooltip(cb, STAGE_HINTS[s])
             self.stage_vars[s] = v
             self._stage_cbs[s] = [cb]
@@ -2036,18 +2045,18 @@ class App(ctk.CTk):
 
         # 03.11: одиночный прогон любого этапа — раньше кнопки были только
         # у geometry/testspawn, остальные перезапускались через CLI
-        ctk.CTkLabel(left, text="Прогнать один этап:", font=(_FONT_UI[0], 12, "bold"),
-                     anchor="w").pack(fill="x", padx=12, pady=(10, 2))
-        self.one_stage = ctk.CTkOptionMenu(left, values=list(STAGES),
+        ctk.CTkLabel(colR, text="Прогнать один этап:", font=(_FONT_UI[0], 12, "bold"),
+                     anchor="w").pack(fill="x", pady=(10, 2))
+        self.one_stage = ctk.CTkOptionMenu(colR, values=list(STAGES),
                                            font=FONT_SMALL, height=28)
         self.one_stage.set('mapping')
-        self.one_stage.pack(fill="x", padx=12, pady=2)
+        self.one_stage.pack(fill="x", pady=2)
         Tooltip(self.one_stage, "Этап для одиночного прогона.\n"
                                 "«Dry» — без записи. Снятая галочка этапа\n"
                                 "включается автоматически на время запуска\n"
                                 "(заметка в журнале).")
-        row_one = ctk.CTkFrame(left, fg_color="transparent")
-        row_one.pack(fill="x", padx=12, pady=2)
+        row_one = ctk.CTkFrame(colR, fg_color="transparent")
+        row_one.pack(fill="x", pady=2)
         ctk.CTkButton(row_one, text="Dry", width=70, height=28, font=FONT_SMALL,
                       command=lambda: self._run(['--stage', self.one_stage.get(),
                                                  '--dry-run'])).pack(side="left")
@@ -2056,13 +2065,13 @@ class App(ctk.CTk):
                       command=lambda: self._run(['--stage', self.one_stage.get()])
                       ).pack(side="left", padx=(6, 0))
         # 03.11: профиль прогона — готовые наборы этапов transfer_run
-        ctk.CTkLabel(left, text="Профиль:", font=(_FONT_UI[0], 12, "bold"),
-                     anchor="w").pack(fill="x", padx=12, pady=(10, 2))
+        ctk.CTkLabel(colR, text="Профиль:", font=(_FONT_UI[0], 12, "bold"),
+                     anchor="w").pack(fill="x", pady=(14, 2))
         self.v_profile = ctk.StringVar(value='custom')
         self.prof_box = ctk.CTkOptionMenu(
-            left, values=['custom', 'full', 'heroes', 'objects', 'items'],
+            colR, values=['custom', 'full', 'heroes', 'objects', 'items'],
             variable=self.v_profile, font=FONT_SMALL, height=28)
-        self.prof_box.pack(fill="x", padx=12, pady=2)
+        self.prof_box.pack(fill="x", pady=2)
         Tooltip(self.prof_box, "custom — этапы строго по галочкам выше.\n"
                                "full/heroes/objects/items — готовые наборы\n"
                                "transfer_run; галочки их сужают (снятая галочка\n"
@@ -2071,16 +2080,16 @@ class App(ctk.CTk):
         # 05.11: состав этапов выбранного профиля — под селектором,
         # без догадок. Наборы читаются из transfer_run.PROFILES
         # (единый источник с оркестратором).
-        self.lbl_prof_desc = ctk.CTkLabel(left, text='', font=FONT_MICRO,
+        self.lbl_prof_desc = ctk.CTkLabel(colR, text='', font=FONT_MICRO,
                                           anchor='nw', justify='left',
-                                          wraplength=226)
-        self.lbl_prof_desc.pack(fill="x", padx=12, pady=(0, 2))
+                                          wraplength=340)
+        self.lbl_prof_desc.pack(fill="x", pady=(0, 2))
         self.prof_box.configure(command=self._profile_desc)
         self._profile_desc()
 
         # опции
-        ctk.CTkLabel(left, text="Опции", font=(_FONT_UI[0], 12, "bold"),
-                     anchor="w").pack(fill="x", padx=12, pady=(10, 2))
+        ctk.CTkLabel(colL, text="Опции", font=(_FONT_UI[0], 12, "bold"),
+                     anchor="w").pack(fill="x", padx=2, pady=(14, 2))
         # 25.10 (T2): галочка «Dry-run» убрана из UI — она неоднозначно
         # меняла смысл боевых кнопок («ЗАПУСК (запись!)» и «Полный цикл»
         # запускали холостой прогон). Холостой прогон теперь только
@@ -2094,9 +2103,9 @@ class App(ctk.CTk):
         # падали с AttributeError; ни одна кнопка/прогон её не читает.
         self.v_dry = tk.BooleanVar(value=True)
         self.v_stop = tk.BooleanVar(value=True)
-        c2 = ctk.CTkCheckBox(left, text="Стоп при ошибке", variable=self.v_stop,
+        c2 = ctk.CTkCheckBox(colL, text="Стоп при ошибке", variable=self.v_stop,
                              font=FONT_SMALL, checkbox_width=18, checkbox_height=18)
-        c2.pack(anchor="w", padx=12, pady=2)
+        c2.pack(anchor="w", padx=2, pady=2)
         Tooltip(c2, "Останавливает прогон на первом ошибочном этапе.\nОткат: кнопка «Откат» (снапшоты).")
         # 07.11: toast/звуки/авто-лог/лимит этапа переехали на вкладку
         # «Настройки» — это настройки программы, а не переноса
