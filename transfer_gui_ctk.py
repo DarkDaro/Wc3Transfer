@@ -3333,6 +3333,46 @@ class App(ctk.CTk):
                        "провалом. По умолчанию ВЫКЛ. Хранится в конфиге:\n"
                        "gui.integrity_on_start.")
 
+        # 01.12 (v6.10.0): карточка «Словари приложения» — статус и
+        # докачка dictionaries/*.yaml из окна. В yaml живут ТОЛЬКО
+        # пользовательские выборы (конфиг, пресеты, профили); битый или
+        # потерянный yaml = потребители на страховочной копии appdicts
+        # (GUI живёт) — докачка в один клик, без бегания к батнику.
+        stf_d, sti_d = self._card(st_scroll, "Словари приложения",
+                                  subtitle="dictionaries/*.yaml: конфиг, пресеты, профили — статус и докачка с GitHub")
+        stf_d.pack(fill="x", padx=10, pady=(4, 4))
+        st_row_d1 = ctk.CTkFrame(sti_d, fg_color="transparent")
+        st_row_d1.pack(fill="x")
+        _dstat = []
+        for _n in appdicts.FILES:
+            _st, _m = appdicts.check_file(_n)
+            _dstat.append('%s — %s' % (_n, 'ок' if _st == 'ok'
+                                       else ('внимание' if _st == 'warn'
+                                             else 'БИТЫЙ/НЕТ — докачай')))
+        self.lbl_dicts = ctk.CTkLabel(st_row_d1,
+                                      text='Статус: ' + '; '.join(_dstat),
+                                      font=FONT_SMALL, justify="left")
+        self.lbl_dicts.pack(anchor="w")
+        Tooltip(st_row_d1, "Словари пользовательского выбора в yaml\n"
+                           "(defaults/presets/profiles + оверлеи\n"
+                           "*.local.yaml). Статус обновляется при\n"
+                           "запуске окна настроек.")
+        st_row_d2 = ctk.CTkFrame(sti_d, fg_color="transparent")
+        st_row_d2.pack(fill="x", pady=(6, 0))
+        self.b_dictchk = ab(st_row_d2, "Словари: проверить...",
+           self._dicts_window,
+           "Статус dictionaries/*.yaml (ok/fail) и оверлеев\n"
+           "*.local.yaml — python appdicts.py. Битый/потерянный yaml:\n"
+           "потребители на страховочной копии appdicts (GUI живёт),\n"
+           "эталон докачивается кнопкой «Словари: докачать...».", w=180)
+        self.b_dictfix = ab(st_row_d2, "Словари: докачать...",
+           self._dicts_repair_window,
+           "Докачка эталона dictionaries/*.yaml с GitHub raw (main):\n"
+           "битый/потерянный файл скачивается, проверяется тем же\n"
+           "валидатором и записывается (старый -> *.bak). Оверлеи\n"
+           "*.local.yaml не трогаются. Нужна сеть. То же, что\n"
+           "Докачать_словари.bat / python appdicts.py --repair.", w=180)
+
         # Вид: тема (дубль шапочного переключателя) + акцент + шрифт журнала
         stf2, sti2 = self._card(st_scroll, "Вид",
                                 subtitle="Тема, акцентный цвет и размер шрифта журнала — применяются сразу")
@@ -6352,6 +6392,35 @@ class App(ctk.CTk):
                  'доки, конфиг (source/target, stage_enabled), git-гигиена.\n'
                  'ВНИМАНИЕ не считается провалом; код 1 — есть ПРОВАЛЫ.',
             btn_label='Проверить')
+
+    def _dicts_window(self):
+        # 01.12 (v6.10.0): статус словарей приложения (appdicts.py CLI)
+        self._diag_window(
+            'dicts', 'Словари приложения', [],
+            lambda v: [sys.executable, '-u',
+                       os.path.join(HERE, 'appdicts.py')],
+            note='Статус dictionaries/*.yaml (ok/fail) и оверлеев\n'
+                 '*.local.yaml. В yaml живут ТОЛЬКО пользовательские\n'
+                 'выборы: конфиг (defaults), пресеты (presets),\n'
+                 'профили (profiles). Битый/потерянный yaml — потребители\n'
+                 'на страховочной копии appdicts (GUI живёт), эталон\n'
+                 'докачивается кнопкой «Словари: докачать...».',
+            btn_label='Проверить')
+
+    def _dicts_repair_window(self):
+        # 01.12 (v6.10.0): докачка словарей из окна — то же, что
+        # Докачать_словари.bat / python appdicts.py --repair
+        self._diag_window(
+            'dicts_fix', 'Словари: докачка с GitHub', [],
+            lambda v: [sys.executable, '-u',
+                       os.path.join(HERE, 'appdicts.py'), '--repair'],
+            note='Докачка эталона dictionaries/*.yaml с GitHub raw (main):\n'
+                 'битый/потерянный файл скачивается, проверяется тем же\n'
+                 'валидатором и записывается на место (старый -> *.bak).\n'
+                 'Оверлеи пользователя *.local.yaml НЕ трогаются. Нужна\n'
+                 'сеть; после докачки перезапусти GUI — словари читаются\n'
+                 'при старте.',
+            btn_label='Докачать')
 
     def _startup_integrity(self):
         """21.11 (v6.8.0, N1): фоновая проверка целостности при старте
