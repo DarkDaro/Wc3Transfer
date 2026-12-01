@@ -798,6 +798,35 @@ class App(ctk.CTk):
         inner.pack(fill="both", expand=True, padx=12, pady=(0, 12))
         return f, inner
 
+    # ---------- 01.12 (v6.11, Obsidian): навигатор секций «Переноса» ----------
+    # Середина вкладки: слева сайдбар со списком секций (как список файлов
+    # в Obsidian), справа рабочая область — ОДНА секция за раз во всю
+    # ширину. Никаких двух колонок-скроллов: настройки не прячутся.
+
+    def _page(self, key):
+        """Секция навигатора: скролл-фрейм в стеке рабочей области
+        (self._page_host). Карточка секции кладётся в возвращённый фрейм;
+        скролл появляется только если окно ниже содержимого."""
+        pg = ctk.CTkScrollableFrame(self._page_host, fg_color="transparent")
+        self._pages[key] = pg
+        return pg
+
+    def _nav_go(self, key):
+        """Показать секцию навигатора: остальные прячутся (pack_forget),
+        пункт сайдбара подсвечивается — фон surface2 и обычный текст,
+        как активная строка списка файлов в Obsidian."""
+        for k, pg in self._pages.items():
+            if k == key:
+                pg.pack(fill="both", expand=True)
+            else:
+                pg.pack_forget()
+        for k, b in self._nav_btns.items():
+            if k == key:
+                b.configure(fg_color=T('surface2'), text_color=T('text'))
+            else:
+                b.configure(fg_color="transparent", text_color=T('muted'))
+        self._nav_cur = key
+
     # ---------- 08.11 (v6.4): акцент как в Obsidian ----------
 
     def _reg_accent(self, widget, prop):
@@ -1861,7 +1890,7 @@ class App(ctk.CTk):
                               fg_color=T('surface2'), text_color=T('muted'))
             ch.pack(side="left", padx=(0, 4), pady=2)
             Tooltip(ch, STAGE_HINTS[s] + "\n\nВключается/выключается галочкой\n"
-                                        "в «2. Этапы» (левая колонка).")
+                                        "в секции «2. Этапы».")
             self.stage_chips[s] = ch
         self.lbl_chips_cnt = ctk.CTkLabel(ri, text="", font=FONT_MICRO,
                                           text_color=T('faint'), anchor="w")
@@ -1922,26 +1951,55 @@ class App(ctk.CTk):
         self.e_name = self._text_row(ci, "Название переноса:",
             "Подпись для плана и манифеста (например \"UFS герои -> LoW\").")
 
-        # --- середина: этапы слева, настройки справа (вкладка Перенос) ---
+        # --- 01.12 (v6.11, Obsidian): середина вкладки — сайдбар-навигатор
+        # слева и рабочая область справа (одна секция за раз). Раньше было
+        # две колонки-скролла: узкая «2. Этапы» 250px и стопка карточек
+        # 3-6 справа — половина настроек была скрыта прокруткой.
         mid = ctk.CTkFrame(tab_t, fg_color="transparent")
         mid.pack(fill="both", expand=True, padx=10, pady=4)
+        nav = ctk.CTkFrame(mid, fg_color=T('bg_soft'), corner_radius=10,
+                           width=178)
+        nav.pack(side="left", fill="y", padx=(0, 8))
+        nav.pack_propagate(False)
+        ctk.CTkLabel(nav, text="Разделы", font=(_FONT_UI[0], 10, "bold"),
+                     text_color=T('faint'), anchor="w").pack(
+            fill="x", padx=14, pady=(10, 4))
+        self._pages = {}
+        self._nav_btns = {}
+        self._nav_titles = {
+            'stages':  '2. Этапы',
+            'objects': '3. Объекты',
+            'tables':  '4. Таблицы',
+            'imports': '5. Импорт',
+            'code':    '6. Код',
+        }
+        self._nav_hints = {
+            'stages':  'Этапы прогона, профиль, одиночный этап.',
+            'objects': 'Что переносим из донора: режим переноса,\nкорни deps, prebuilt, набор выбора.',
+            'tables':  'Какие таблицы переносятся, пропускать w3i/misc.',
+            'imports': 'Исключения импорта, каталоги копирования, модели.',
+            'code':    'Шапка донора, вырезка из монолита, глобалы,\nлитералы, TestSpawn.',
+        }
+        self._nav_order = ['stages', 'objects', 'tables', 'imports', 'code']
+        for _k in self._nav_order:
+            _b = ctk.CTkButton(
+                nav, text=self._nav_titles[_k], anchor="w", height=30,
+                corner_radius=8, font=FONT_SMALL, fg_color="transparent",
+                text_color=T('muted'), hover_color=T('hover'),
+                command=lambda kk=_k: self._nav_go(kk))
+            _b.pack(fill="x", padx=6, pady=1)
+            Tooltip(_b, self._nav_hints[_k])
+            self._nav_btns[_k] = _b
+        self._page_host = ctk.CTkFrame(mid, fg_color="transparent")
+        self._page_host.pack(side="left", fill="both", expand=True)
 
-        # левая колонка: этапы (22.10 (UI): прокручиваемая — при малой
-        # высоте окна все этапы и опции доступны, а не обрезаны)
-        left = ctk.CTkScrollableFrame(mid, fg_color=T('surface'),
-                                      corner_radius=10, width=250,
-                                      border_width=1, border_color=T('border'))
-        left.pack(side="left", fill="y", padx=(0, 6), pady=4)
-        # 07.11 (v6.3, редизайн): заголовок с акцент-маркером — единый
-        # стиль с карточками. 08.11 (v6.4): маркер в реестре акцента
-        lh = ctk.CTkFrame(left, fg_color="transparent")
-        lh.pack(fill="x", padx=12, pady=(8, 2))
-        _lm = ctk.CTkFrame(lh, width=4, height=18, corner_radius=2,
-                           fg_color=ACCENT)
-        _lm.pack(side="left", padx=(0, 8))
-        self._reg_accent(_lm, 'fg_color')
-        ctk.CTkLabel(lh, text="2. Этапы", font=(_FONT_UI[0], 12, "bold"),
-                     anchor="w").pack(side="left")
+        # секция «2. Этапы» — карточка в рабочей области. Переменная left
+        # сохранена: всё содержимое секции ниже строится в неё (раньше это
+        # была узкая колонка-скролл 250px)
+        left = self._page('stages')
+        _sf, left = self._card(left, "2. Этапы",
+                               subtitle="Этапы прогона, профиль и одиночный этап")
+        _sf.pack(fill="x", pady=4)
         self.stage_vars = {}
         self._stage_cbs = {}
         # 25.10 (T4): TestSpawn-переменная создаётся ДО списка этапов —
@@ -2094,11 +2152,9 @@ class App(ctk.CTk):
                                    "Встроенные пресеты удалить нельзя.")
         self._preset_refresh()
 
-        # правая колонка: настройки (скролл)
-        right = ctk.CTkScrollableFrame(mid, fg_color="transparent")
-        right.pack(side="left", fill="both", expand=True, pady=4)
-
-        # 3. Объекты
+        # 3. Объекты — секция навигатора (колонка-скролл убрана: каждая
+        # карточка теперь отдельная секция во всю ширину)
+        right = self._page('objects')
         rf, ri = self._card(right, "3. Объекты",
                             subtitle="Что переносим из донора: юниты, способности, предметы")
         rf.pack(fill="x", pady=4)
@@ -2178,7 +2234,8 @@ class App(ctk.CTk):
                                 "Голый ID резолвится по таблицам донора,\n"
                                 "с префиксом типа берётся как есть.")
 
-        # 4. Таблицы
+        # 4. Таблицы — своя секция навигатора
+        right = self._page('tables')
         cf2, ci2 = self._card(right, "4. Таблицы",
                               subtitle="Списки table/*.ini: какие группы секций переносятся")
         cf2.pack(fill="x", pady=4)
@@ -2264,7 +2321,8 @@ class App(ctk.CTk):
         except Exception:
             pass
 
-        # 5. Импорт ассетов
+        # 5. Импорт ассетов — своя секция навигатора
+        right = self._page('imports')
         imf, imi = self._card(right, "5. Импорт ассетов",
                               subtitle="Исключения из импорта (иконки, модели, звуки)")
         imf.pack(fill="x", pady=4)
@@ -2296,7 +2354,8 @@ class App(ctk.CTk):
                         "создаёт/копирует его (import.mdl_autocopy).\n"
                         "Выключи, если .mdl приёмника правится вручную.")
 
-        # 6. Код и геометрия
+        # 6. Код и геометрия — своя секция навигатора
+        right = self._page('code')
         gf2, gi2 = self._card(right, "6. Код и геометрия",
                               subtitle="Шапка донора, точка спавна и перенос ландшафта")
         gf2.pack(fill="x", pady=(4, 6))
@@ -2620,6 +2679,9 @@ class App(ctk.CTk):
         # 07.11 (v6.3, редизайн): кнопки собраны в ОДНУ карточку «Запуск»
         # с подписанными строками (Подготовка / Прогон / Донор) — раньше
         # это были два безымянных ряда кнопок без контекста
+        # 01.12 (v6.11): каркас навигатора собран — показать стартовую секцию
+        self._nav_go('stages')
+
         runf, runi = self._card(tab_t, "Запуск и управление",
                                 accent=DANGER)
         runf.pack(fill="x", padx=10, pady=4)
