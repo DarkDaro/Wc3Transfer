@@ -26,7 +26,7 @@ REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO_DIR"
 
 # тесты, которым нужен реальный дисплей (создают окна tkinter)
-GUI_DISPLAY_TESTS=" test_clip_menu test_nav_gui test_preflight_gui test_update_gui test_repair_tools_gui test_check_tools_gui test_integrity_start "
+GUI_DISPLAY_TESTS=" test_clip_menu test_nav_gui test_nav_tabs_gui test_preflight_gui test_update_gui test_repair_tools_gui test_check_tools_gui test_integrity_start "
 TIMEOUT_SECS="${RUN_TESTS_TIMEOUT:-180}"
 
 if ! command -v python3 >/dev/null 2>&1; then
