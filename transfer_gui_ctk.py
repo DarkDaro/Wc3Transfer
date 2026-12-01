@@ -876,6 +876,16 @@ class App(ctk.CTk):
 
         self._build()
         self._load_cfg()
+        # 01.12 (v6.12-чанк6): реестр навигаторов вкладок — Alt+стрелки
+        # шагают по секциям ТОЙ вкладки, которая открыта сейчас; кнопки
+        # «‹/›» каждого сайдбара и память секций работают независимо.
+        self._nav_by_tab = {
+            'Перенос':      self._nav_transfer,
+            'Обслуживание': self._nav_service,
+            'Геометрия':    self._nav_geometry,
+            'Сравнение':    self._nav_compare,
+            'Настройки':    self._nav_settings,
+        }
         # 01.12 (v6.12): реальная память секции навигатора. В v6.11
         # стартовая секция выбиралась в _build(), когда cfg ещё пуст
         # (конфиг читается позже, в _load_cfg) — фактически всегда
@@ -910,8 +920,10 @@ class App(ctk.CTk):
             self.bind_all('<Control-Key-%d>' % i,
                           lambda e, t=tabname: self._goto_tab(t))
         self.bind_all('<Control-s>', lambda e: self._save_cfg_user())
-        # 01.12 (v6.11): Alt+стрелки — назад/вперёд по секциям «Переноса»
-        # (в полях ввода не конфликтуют: там слово двигают Ctrl+стрелки)
+        # 01.12 (v6.11): Alt+стрелки — назад/вперёд по секциям навигатора;
+        # 01.12 (v6.12-чанк6): шагают по секциям ТЕКУЩЕЙ вкладки
+        # (реестр _nav_by_tab). В полях ввода не конфликтуют: там слово
+        # двигают Ctrl+стрелки
         self.bind_all('<Alt-Left>', lambda e: self._nav_step(-1))
         self.bind_all('<Alt-Right>', lambda e: self._nav_step(1))
 
@@ -971,16 +983,18 @@ class App(ctk.CTk):
         self._nav_cur = self._nav_transfer.cur
 
     def _nav_step(self, delta):
-        """«Назад/Далее» по секциям навигатора (кнопки сайдбара и
-        Alt+стрелки). Действует только когда открыта вкладка «Перенос»;
-        по концам списка ходит по кругу."""
+        """«Назад/Далее» по секциям навигатора (кнопки «‹/›» сайдбара и
+        Alt+стрелки). 01.12 (v6.12-чанк6): шагает по секциям ТОЙ вкладки,
+        которая открыта сейчас (реестр _nav_by_tab; у вкладки без
+        навигатора — «Журнал» — шага нет); по концам списка ходит
+        по кругу."""
         try:
-            if self.tabview.get() != 'Перенос':
-                return
+            nav = self._nav_by_tab[self.tabview.get()]
         except Exception:
             return
-        self._nav_transfer.step(delta)
-        self._nav_cur = self._nav_transfer.cur
+        nav.step(delta)
+        if nav is self._nav_transfer:
+            self._nav_cur = nav.cur
 
     # ---------- 08.11 (v6.4): акцент как в Obsidian ----------
 
