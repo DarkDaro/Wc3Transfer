@@ -676,9 +676,15 @@ class SectionNav(ctk.CTkFrame):
     def page(self, key):
         """Секция навигатора: скролл-фрейм в стеке рабочей области.
         Карточка секции кладётся в возвращённый фрейм; скролл появляется
-        только если окно ниже содержимого."""
-        pg = ctk.CTkScrollableFrame(self.page_host, fg_color="transparent")
-        self.pages[key] = pg
+        только если окно ниже содержимого. Повторный вызов с тем же key
+        возвращает УЖЕ СОЗДАННУЮ страницу (v6.12-чанк3: в секции может
+        быть несколько карточек — «Проверка и чистка» + «Верификация»);
+        новый фрейм на каждый вызов осиротил бы предыдущие карточки."""
+        pg = self.pages.get(key)
+        if pg is None:
+            pg = ctk.CTkScrollableFrame(self.page_host,
+                                        fg_color="transparent")
+            self.pages[key] = pg
         return pg
 
     def go(self, key):
@@ -879,6 +885,8 @@ class App(ctk.CTk):
         self._nav_go(self.cfg.get('ui', {}).get('nav_page', 'stages'))
         # 01.12 (v6.12-чанк2): память секции «Настроек» (ui.nav_set)
         self._nav_settings.go(self.cfg.get('ui', {}).get('nav_set', 'app'))
+        # 01.12 (v6.12-чанк3): память секции «Обслуживания» (ui.nav_svc)
+        self._nav_service.go(self.cfg.get('ui', {}).get('nav_svc', 'check'))
         # 19.09 (v7-fix): восстановить режим ПОСЛЕ
         # отрисовки окна (configure до первого рендера
         # ломает pack-геометрию главного окна — окно
@@ -1607,20 +1615,48 @@ class App(ctk.CTk):
         self.lbl_snap = ctk.CTkLabel(cmp_row4, text="", font=FONT_SMALL, anchor="w")
         self.lbl_snap.pack(side="left", fill="x", expand=True, padx=(10, 0))
 
-        # содержимое вкладки Обслуживание: прокручиваемые группы операций
-        svc_scroll = ctk.CTkScrollableFrame(tab_s, fg_color="transparent")
-        svc_scroll.pack(fill="both", expand=True)
-        ctk.CTkLabel(svc_scroll, text="Работа с одной картой (без донора).\n"
-                     "Карта выбирается в подокне каждой операции; верификация берёт приёмник из поля на вкладке Перенос.\n"
-                     "ОРАНЖЕВЫЕ кнопки пишут в карту: сначала скан, затем подтверждение.",
-                     font=FONT_SMALL, justify="left").pack(anchor="w", padx=6, pady=(4, 6))
+        # содержимое вкладки Обслуживание: группы операций по секциям.
+        # 01.12 (v6.12, Obsidian): навигатор секций, как на «Переносе» и
+        # «Настройках» — слева разделы (все видны), справа ОДНА группа
+        # операций во всю ширину; раньше все группы стояли стопкой в
+        # общем скролле, кнопки нижних групп были скрыты прокруткой.
+        svc_nav = SectionNav(
+            tab_s, [
+                ('check',   'Проверка и чистка',
+                 'Зелёные — безопасные проверки,\nоранжевые — пишут (сначала скан).'),
+                ('code',    'Триггеры и код',
+                 'Конвертация, деобфускация,\nимпорт и распил кода.'),
+                ('backup',  'Бэкап и восстановление',
+                 'Полный снимок карты, восстановление\nс планом и undo-точкой.'),
+                ('reports', 'Отчёты и прочее',
+                 'Манифест переноса и папка приёмника.'),
+            ],
+            width=178, title='Разделы',
+            on_change=lambda k: self.cfg.setdefault('ui', {})
+            .__setitem__('nav_svc', k))
+        svc_nav.pack(fill="both", expand=True, padx=10, pady=4)
+        self._nav_service = svc_nav
+        ctk.CTkLabel(svc_nav.page_host,
+                     text="Работа с одной картой (без донора): карта выбирается в подокне операции; "
+                     "оранжевые кнопки пишут в карту — сначала скан, затем подтверждение.",
+                     font=FONT_MICRO, text_color=T('faint'),
+                     anchor="e").pack(side="bottom", fill="x", padx=12,
+                                      pady=(0, 2))
+        svc_pages = {
+            'Проверка и чистка':      'check',
+            'Триггеры и код':         'code',
+            'Бэкап и восстановление': 'backup',
+            'Отчёты и прочее':        'reports',
+        }
         svc_rows = {}
 
         def svc_group(title, subtitle=None):
             # 07.11 (v6.3, редизайн): единый стиль карточек — акцентный
             # маркер у заголовка + подзаголовок. 08.11 (v6.4): токены,
-            # маркер в реестре акцента
-            f = ctk.CTkFrame(svc_scroll, fg_color=T('surface'),
+            # маркер в реестре акцента. 01.12 (v6.12): карточка группы
+            # кладётся в СВОЮ секцию навигатора (svc_pages: title -> key)
+            f = ctk.CTkFrame(svc_nav.page(svc_pages[title]),
+                             fg_color=T('surface'),
                              corner_radius=10, border_width=1,
                              border_color=T('border'))
             f.pack(fill="x", pady=4)
@@ -2763,10 +2799,11 @@ class App(ctk.CTk):
         self._preset_refresh()
 
         # 22.10 (перенос): карточка «Пути и лимиты» живёт на вкладке
-        # Обслуживание (svc_scroll создан выше, карточка ляжет после
-        # групп кнопок): каталоги журналов/бэкапов — настройки именно
-        # сервисных операций
-        pf7, pi7 = self._card(svc_scroll, "Пути и лимиты (Обслуживание)")
+        # Обслуживание; 01.12 (v6.12): в секции «Отчёты и прочее»
+        # навигатора — каталоги журналов/бэкапов и лимиты хранения это
+        # настройки именно сервисных операций
+        pf7, pi7 = self._card(svc_nav.page('reports'),
+                              "Пути и лимиты (Обслуживание)")
         pf7.pack(fill="x", pady=4)
         ctk.CTkLabel(pi7, text="Пусто = путь по умолчанию (logs/ и transfer_backup/ у конфига).",
                      font=FONT_SMALL, anchor="w").pack(fill="x")
@@ -2814,8 +2851,10 @@ class App(ctk.CTk):
             "Лимит stage-логов в logs/ (safety.stage_log_keep),\nстарые удаляются. 0 = без лимита.\nПусто = дефолт оркестратора (30).")
 
         # 03.11: что проверяет верификация (stage_verify, verify_check) —
-        # раньше только вручную в JSON
-        vf8, vi8 = self._card(svc_scroll, "Верификация — что проверять (verify_check)")
+        # раньше только вручную в JSON. 01.12 (v6.12): секция
+        # «Проверка и чистка» навигатора — рядом с проверками
+        vf8, vi8 = self._card(svc_nav.page('check'),
+                              "Верификация — что проверять (verify_check)")
         vf8.pack(fill="x", pady=4)
         vrow = ctk.CTkFrame(vi8, fg_color="transparent")
         vrow.pack(fill="x")
