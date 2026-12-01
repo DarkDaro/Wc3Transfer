@@ -78,6 +78,9 @@ BATS = ['backup_map.bat', 'check_garbage.bat', 'check_lml.bat',
         # 30.11 (v6.9.0): докачка словарей приложения (ASCII+CRLF)
         'Докачать_словари.bat']
 BATS_OWNER = ['1WC3mapRunner.bat']  # не обязателен в репо
+# 01.12: установщик «всё разом» — ссылается на братские батники по
+# кириллическим именам, поэтому ANSI (cp1251)+CRLF, а не ASCII+CRLF
+BATS_ANSI = ['Установить.bat']
 # архив выбывших (правило 21.11: мусор из гита НЕ удаляем — переносим
 # в archive/, история сохраняется; TD-08)
 ARCHIVED = ['archive/check_report_last.txt',
@@ -296,8 +299,24 @@ def check(root, out=print):
         if not (root / f).is_file():
             out2(WARN, f'владельческий батник не найден (не обязателен '
                        f'в репо): {f}')
+    # 5б. ANSI-батники (установщик): присутствие + CRLF + cp1251
+    for f in BATS_ANSI:
+        p = root / f
+        if not p.is_file():
+            out2(FAIL, f'ANSI-батник: нет {f}')
+            continue
+        try:
+            raw = p.read_bytes()
+            raw.decode('cp1251')
+            ansi_ok = (b'\n' in raw and raw.count(b'\n') == raw.count(b'\r\n'))
+        except Exception:
+            ansi_ok = False
+        if ansi_ok:
+            out2(OK, f'ANSI-батник: {f} — на месте, cp1251+CRLF')
+        else:
+            out2(FAIL, f'{f}: правило cp1251+CRLF нарушено')
 
-    # 5б. архив выбывших (21.11, TD-08: мусор из гита не удаляем)
+    # 5в. архив выбывших (21.11, TD-08: мусор из гита не удаляем)
     miss = [f for f in ARCHIVED if not (root / f).is_file()]
     if miss:
         out2(WARN, 'архив выбывших: нет: ' + ', '.join(miss)
@@ -401,7 +420,8 @@ def selftest():
     with tempfile.TemporaryDirectory() as td:
         root = Path(td)
         stages = ['registry', 'deps']
-        names = (CORE + TOOLS_MIN + BATS + GATES + DOCS + PARSER
+        names = (CORE + TOOLS_MIN + BATS + BATS_ANSI + GATES + DOCS
+                 + PARSER
                  + PJASS_NOTICES
                  + [f'stage_{s}.py' for s in stages]
                  + [f'tests/test_fake_{i}.py' for i in range(TESTS_MIN)])
