@@ -479,7 +479,7 @@ def selftest():
 
         # 30.11 (v6.9.0): битый словарь ловится, докачка (fetch-заглушка
         # вместо сети) лечит
-        _spec = _ad.FILES['texts']
+        _spec = _ad.FILES['presets']
         (root / 'dictionaries' / _spec['file']).write_text(
             ':::: broken {{{', encoding='utf-8')
         fails, _w = check(root, out=lines.append)

@@ -1,0 +1,91 @@
+# dictionaries/presets.yaml — пресеты настроек (01.12, v6.9.2).
+# Пресет задаёт этапы, список таблиц и подсказку по корням deps;
+# ID героев пользователь вписывает сам (зависят от карты-донора).
+# Вынесено из transfer_gui_ctk.py (22.10), 30.11-v6.9.1 жили в texts.yaml.
+# Пресет — то, что пользователь ВЫБИРАЕТ, поэтому в yaml. Тексты
+# интерфейса (этапы, подписи, тултипы) — переменные в transfer_gui_ctk.py.
+# Правишь здесь — GUI подхватит при следующем запуске; личные правки —
+# в presets.local.yaml (оверлей). Битый/потерянный файл не роняет GUI
+# (страховка в appdicts.py), докачка: Докачать_словари.bat /
+# python appdicts.py --repair.
+
+"Полный перенос":
+  desc: |-
+    Всё: объекты, ассеты, триггеры, глобалы, верификация.
+    Корни deps пустые (полный перенос всех таблиц).
+    Геометрия и спавн не включаются (нужно осознанно).
+  stages:
+    mapping: true
+    registry: true
+    deps: true
+    tables: true
+    import: true
+    code: true
+    globals: true
+    code_cut: false
+    verify: true
+  tables: "unit, ability, buff, item, upgrade, doodad, destructable"
+  roots: ""
+  tupd: false
+
+"Только герои и способности":
+  desc: |-
+    Юниты-герои, их способности, баффы, дамми и ассеты.
+    Впишем ID героев донора в поле «Корни deps»
+    (герои и предметы, через запятую). Таблицы:
+    unit, ability, buff.
+  stages:
+    mapping: true
+    registry: true
+    deps: true
+    tables: true
+    import: true
+    code: true
+    globals: true
+    code_cut: false
+    verify: true
+  tables: "unit, ability, buff"
+  # null = поле не менять, пользователь вписывает ID
+  roots: null
+  tupd: false
+
+"Только триггеры и код":
+  desc: |-
+    Переносить только папки триггеров, шапку и globals.
+    Объекты и ассеты не трогаются. Маппинг/реестр
+    пересчитываются (нужны для замены литералов в коде).
+  stages:
+    mapping: true
+    registry: true
+    code: true
+    code_cut: false
+    globals: true
+    verify: true
+  tables: null
+  roots: null
+  tupd: false
+
+"Синхронизация существующих":
+  # 22.10: отдельный пресет repair-режима: tables обновляет уже
+  # перенесённые секции приёмника (правка донора дотягивается в
+  # приёмник). Хрупкий режим — пресетом, чтобы не забывать включать.
+  desc: |-
+    Ремонт: tables_update_existing — уже перенесённые
+    секции объектов ДОТЯНУТЬ правки донора в приёмник.
+    Остальные объекты/ассеты не добавляются. Code/globals
+    переписываются штатно (манифест почистит старое).
+    Хрупкий режим: используй осознанно.
+  stages:
+    mapping: true
+    registry: true
+    deps: true
+    tables: true
+    code: true
+    code_cut: false
+    globals: true
+    verify: true
+  # не менять список таблиц, ремонт по текущему
+  tables: null
+  roots: null
+  # единственный пресет, включающий repair-галочку
+  tupd: true

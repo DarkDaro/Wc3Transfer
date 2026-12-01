@@ -1,5 +1,22 @@
 # Список изменений Wc3Transfer
 
+## 01.12 — v6.9.2: тексты интерфейса вернулись в код, пресеты — presets.yaml
+
+- Продолжение рамки «в yaml — только выборы пользователя»: состав
+  этапов, подписи, тултипы, короткие имена и типы таблиц — переменные
+  в transfer_gui_ctk.py (STAGES/STAGE_LABELS/STAGE_HINTS/SHORT/
+  TABLE_ORDER/TABLE_HINTS). dictionaries/texts.yaml удалён.
+- Пресеты («Полный перенос», «Только герои и способности», «Только
+  триггеры и код», «Синхронизация существующих») — то, что пользователь
+  выбирает, — остались в yaml и переехали в dictionaries/presets.yaml
+  (плоский список, как profiles.yaml). Реестр appdicts: 'texts' →
+  'presets' (FALLBACK_PRESETS). Оверлей пользователя — presets.local.yaml.
+- Утилита переноса.bat / Обновить_утилиту.bat: бэкап-возврат
+  texts.local.yaml → presets.local.yaml, строки theme.local.yaml убраны.
+- tests/test_dicts.py: STAGES GUI vs transfer_run через ast (дрейф
+  составов не пройдёт); пресеты/профили — известные этапы; «гвозди»
+  на отсутствие texts/theme в реестре и в потребителях. APP_VERSION
+  6.9.1 → 6.9.2.
 ## 01.12 — v6.9.1: цвета интерфейса вернулись в код (theme.yaml удалён)
 
 - Правка рамок после v6.9.0: в yaml живут ТОЛЬКО словари

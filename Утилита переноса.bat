@@ -61,8 +61,7 @@ copy /y ufs_config.json ufs_config.json.local.bak >nul 2>nul
 copy /y transfer_config_set.json transfer_config_set.json.local.bak >nul 2>nul
 copy /y transfer_set.py transfer_set.py.local.bak >nul 2>nul
 copy /y dictionaries\defaults.local.yaml dictionaries\defaults.local.yaml.bak >nul 2>nul
-copy /y dictionaries\texts.local.yaml dictionaries\texts.local.yaml.bak >nul 2>nul
-copy /y dictionaries\theme.local.yaml dictionaries\theme.local.yaml.bak >nul 2>nul
+copy /y dictionaries\presets.local.yaml dictionaries\presets.local.yaml.bak >nul 2>nul
 copy /y dictionaries\profiles.local.yaml dictionaries\profiles.local.yaml.bak >nul 2>nul
 
 git checkout -- .
@@ -75,8 +74,7 @@ copy /y ufs_config.json.local.bak ufs_config.json >nul 2>nul
 copy /y transfer_config_set.json.local.bak transfer_config_set.json >nul 2>nul
 copy /y transfer_set.py.local.bak transfer_set.py >nul 2>nul
 copy /y dictionaries\defaults.local.yaml.bak dictionaries\defaults.local.yaml >nul 2>nul
-copy /y dictionaries\texts.local.yaml.bak dictionaries\texts.local.yaml >nul 2>nul
-copy /y dictionaries\theme.local.yaml.bak dictionaries\theme.local.yaml >nul 2>nul
+copy /y dictionaries\presets.local.yaml.bak dictionaries\presets.local.yaml >nul 2>nul
 copy /y dictionaries\profiles.local.yaml.bak dictionaries\profiles.local.yaml >nul 2>nul
 
 set "LOCAL="

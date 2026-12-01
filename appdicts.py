@@ -94,103 +94,56 @@ FALLBACK_DEFAULTS = {
             'toast': True, 'sounds': True},
 }
 
-FALLBACK_TEXTS = {
-    'stages': ['mapping', 'registry', 'deps', 'tables', 'import', 'code',
-               'code_cut', 'globals', 'geometry', 'testspawn', 'verify'],
-    'stage_labels': {
-        'mapping': 'Маппинг ID',
-        'registry': 'Реестр ID приёмника',
-        'deps': 'Граф зависимостей',
-        'tables': 'Перенос таблиц (ini)',
-        'import': 'Импорт ассетов',
-        'code': 'Код (папки триггеров)',
-        'code_cut': 'Вырезка из монолита',
-        'globals': 'Глобальные переменные',
-        'geometry': 'Геометрия (декор/юниты)',
-        'testspawn': 'TestSpawn',
-        'verify': 'Верификация',
-    },
-    'stage_hints': {
-        'mapping': 'Сопоставляет ID объектов источника и приёмника. Конфликтные получают новые ID (режим выбирается справа).',
-        'registry': 'Собирает все занятые ID приёмника, чтобы новые ID не конфликтовали с существующими.',
-        'deps': 'От корней (герои/предметы) тянет всё зависимое: способности, бафы, дамми-юниты, ассеты.',
-        'tables': 'Копирует секции [ID] из ini таблиц источника в приёмник с новыми ID.',
-        'import': 'Копирует иконки/модели/звуки. Одинаковые пропускает, конфликтные кладёт рядом с суффиксом _v2/_v3...; новые пути переподставляются в таблицы в том же прогоне.',
-        'code': 'Переносит папки триггеров с заменой литералов ID и дописывает catalog.lml.',
-        'code_cut': 'Вырезает функции героя из монолита war3map.j донора (для карт без исходника).',
-        'globals': 'Переносит блок globals из war3map.j источника в отдельный .j файл приёмника. gg_* пропускаются, конфликты имён — в отчёте: имя+тип совпали = пропуск, тип разный = блокировка.',
-        'geometry': 'Вставка декора/юнитов в doo и мерж областей w3r. Повторы безопасны: вставки дедуплицируются по (id,x,y), области — по имени (смена offset без задвоения). Смена offset между прогонами — через «Сброс прогресса» + повторный маппинг.',
-        'testspawn': 'Генерирует .j для спавна перенесённых героев в игре (проверка что всё живое).',
-        'verify': 'Проверяет приёмник: битые ссылки, дубли секций, циклы _parent, imp.ini. Ломает прогон при ошибках.',
-    },
-    'stage_short': {
-        'mapping': 'Маппинг', 'registry': 'Реестр', 'deps': 'Завис.',
-        'tables': 'Таблицы', 'import': 'Импорт', 'code': 'Код',
-        'code_cut': 'Вырезка', 'globals': 'Глобалы', 'geometry': 'Геометр.',
-        'testspawn': 'Спавн', 'verify': 'Вериф.',
-    },
-    'table_order': ['unit', 'ability', 'buff', 'item',
-                    'upgrade', 'doodad', 'destructable'],
-    'table_hints': {
-        'unit': 'Юниты: герои, бойцы, строения, дамми',
-        'ability': 'Способности героев и юнитов',
-        'buff': 'Баффы — эффекты способностей (переносят вместе с ними)',
-        'item': 'Предметы',
-        'upgrade': 'Исследования (апгрейды)',
-        'doodad': 'Декор: деревья, пропсы',
-        'destructable': 'Разрушаемые объекты: стены, ворота, мосты',
-    },
+FALLBACK_PRESETS = {
     # 22.10: пресеты настроек. Пресет задаёт этапы, список таблиц
     # и hint по корням deps; ID героев пользователь вписывает сам.
     # stages: {stage: on}; не указанные этапы выключаются.
     # tupd: состояние галочки «Обновлять существующие объекты».
-    'presets': {
-        'Полный перенос': {
-            'desc': 'Всё: объекты, ассеты, триггеры, глобалы, верификация.\n'
-                    'Корни deps пустые (полный перенос всех таблиц).\n'
-                    'Геометрия и спавн не включаются (нужно осознанно).',
-            'stages': {'mapping': True, 'registry': True, 'deps': True,
-                       'tables': True, 'import': True, 'code': True,
-                       'globals': True, 'code_cut': False, 'verify': True},
-            'tables': 'unit, ability, buff, item, upgrade, doodad, destructable',
-            'roots': '',
-            'tupd': False,
-        },
-        'Только герои и способности': {
-            'desc': 'Юниты-герои, их способности, баффы, дамми и ассеты.\n'
-                    'Впишем ID героев донора в поле «Корни deps»\n'
-                    '(герои и предметы, через запятую). Таблицы:\n'
-                    'unit, ability, buff.',
-            'stages': {'mapping': True, 'registry': True, 'deps': True,
-                       'tables': True, 'import': True, 'code': True,
-                       'globals': True, 'code_cut': False, 'verify': True},
-            'tables': 'unit, ability, buff',
-            'roots': None,   # None = поле не менять, пользователь вписывает ID
-            'tupd': False,
-        },
-        'Только триггеры и код': {
-            'desc': 'Переносить только папки триггеров, шапку и globals.\n'
-                    'Объекты и ассеты не трогаются. Маппинг/реестр\n'
-                    'пересчитываются (нужны для замены литералов в коде).',
-            'stages': {'mapping': True, 'registry': True, 'code': True,
-                       'code_cut': False, 'globals': True, 'verify': True},
-            'tables': None,
-            'roots': None,
-            'tupd': False,
-        },
-        'Синхронизация существующих': {
-            'desc': 'Ремонт: tables_update_existing — уже перенесённые\n'
-                    'секции объектов ДОТЯНУТЬ правки донора в приёмник.\n'
-                    'Остальные объекты/ассеты не добавляются. Code/globals\n'
-                    'переписываются штатно (манифест почистит старое).\n'
-                    'Хрупкий режим: используй осознанно.',
-            'stages': {'mapping': True, 'registry': True, 'deps': True,
-                       'tables': True, 'code': True, 'code_cut': False,
-                       'globals': True, 'verify': True},
-            'tables': None,   # не менять список таблиц, ремонт по текущему
-            'roots': None,
-            'tupd': True,   # единственный пресет, включающий repair-галочку
-        },
+    'Полный перенос': {
+        'desc': 'Всё: объекты, ассеты, триггеры, глобалы, верификация.\n'
+                'Корни deps пустые (полный перенос всех таблиц).\n'
+                'Геометрия и спавн не включаются (нужно осознанно).',
+        'stages': {'mapping': True, 'registry': True, 'deps': True,
+                   'tables': True, 'import': True, 'code': True,
+                   'globals': True, 'code_cut': False, 'verify': True},
+        'tables': 'unit, ability, buff, item, upgrade, doodad, destructable',
+        'roots': '',
+        'tupd': False,
+    },
+    'Только герои и способности': {
+        'desc': 'Юниты-герои, их способности, баффы, дамми и ассеты.\n'
+                'Впишем ID героев донора в поле «Корни deps»\n'
+                '(герои и предметы, через запятую). Таблицы:\n'
+                'unit, ability, buff.',
+        'stages': {'mapping': True, 'registry': True, 'deps': True,
+                   'tables': True, 'import': True, 'code': True,
+                   'globals': True, 'code_cut': False, 'verify': True},
+        'tables': 'unit, ability, buff',
+        'roots': None,   # None = поле не менять, пользователь вписывает ID
+        'tupd': False,
+    },
+    'Только триггеры и код': {
+        'desc': 'Переносить только папки триггеров, шапку и globals.\n'
+                'Объекты и ассеты не трогаются. Маппинг/реестр\n'
+                'пересчитываются (нужны для замены литералов в коде).',
+        'stages': {'mapping': True, 'registry': True, 'code': True,
+                   'code_cut': False, 'globals': True, 'verify': True},
+        'tables': None,
+        'roots': None,
+        'tupd': False,
+    },
+    'Синхронизация существующих': {
+        'desc': 'Ремонт: tables_update_existing — уже перенесённые\n'
+                'секции объектов ДОТЯНУТЬ правки донора в приёмник.\n'
+                'Остальные объекты/ассеты не добавляются. Code/globals\n'
+                'переписываются штатно (манифест почистит старое).\n'
+                'Хрупкий режим: используй осознанно.',
+        'stages': {'mapping': True, 'registry': True, 'deps': True,
+                   'tables': True, 'code': True, 'code_cut': False,
+                   'globals': True, 'verify': True},
+        'tables': None,   # не менять список таблиц, ремонт по текущему
+        'roots': None,
+        'tupd': True,   # единственный пресет, включающий repair-галочку
     },
 }
 
@@ -210,10 +163,10 @@ FILES = {
         'keys': sorted(FALLBACK_DEFAULTS),
         'fallback': FALLBACK_DEFAULTS,
     },
-    'texts': {
-        'file': 'texts.yaml', 'local': 'texts.local.yaml',
-        'keys': sorted(FALLBACK_TEXTS),
-        'fallback': FALLBACK_TEXTS,
+    'presets': {
+        'file': 'presets.yaml', 'local': 'presets.local.yaml',
+        'keys': sorted(FALLBACK_PRESETS),
+        'fallback': FALLBACK_PRESETS,
     },
     'profiles': {
         'file': 'profiles.yaml', 'local': 'profiles.local.yaml',
