@@ -596,6 +596,130 @@ def _walk_clip_menus(root):
         _walk_clip_menus(k)
 
 
+class SectionNav(ctk.CTkFrame):
+    """01.12 (v6.12, Obsidian): переиспользуемый навигатор секций.
+
+    Сайдбар слева («Разделы» + пункты, все видны без прокрутки) и
+    рабочая область справа, в которой видно ОДНУ секцию за раз во всю
+    ширину — как список файлов и редактор в Obsidian. Механика v6.11
+    была вшита в «Перенос»; здесь собрана в класс, чтобы остальные
+    вкладки получили тот же паттерн без копипасты.
+
+    Секция = CTkScrollableFrame в стеке page_host: скролл появляется
+    только если окно ниже содержимого. Ловушка CTk: видимость секции
+    проверяется через pg._parent_frame.winfo_ismapped() — сам
+    CTkScrollableFrame живёт внутри canvas и всегда ismapped.
+
+    Использование:
+        nav = SectionNav(parent,
+                         [('key1', 'Заголовок 1', 'подсказка'), ...],
+                         width=178,
+                         on_change=lambda k: ...)   # память секции
+        page = nav.page('key1')   # скролл-фрейм секции (карточки в него)
+        nav.go('key1')            # показать секцию
+        nav.step(1)               # следующая/предыдущая (по кругу)
+    Атрибуты: order, titles, pages, btns, cur, lbl_pos,
+    btn_prev, btn_next. Неизвестный ключ -> первая секция."""
+
+    def __init__(self, parent, sections, width=178, title='Разделы',
+                 on_change=None):
+        super().__init__(parent, fg_color="transparent")
+        self.on_change = on_change
+        # --- сайдбар: фиксированная ширина, все пункты видны сразу ---
+        self.sidebar = ctk.CTkFrame(self, fg_color=T('bg_soft'),
+                                    corner_radius=10, width=width)
+        self.sidebar.pack(side="left", fill="y", padx=(0, 8))
+        self.sidebar.pack_propagate(False)
+        ctk.CTkLabel(self.sidebar, text=title,
+                     font=(_FONT_UI[0], 10, "bold"),
+                     text_color=T('faint'), anchor="w").pack(
+            fill="x", padx=14, pady=(10, 4))
+        self.order = [k for k, _t, _h in sections]
+        self.titles = dict((k, t) for k, t, _h in sections)
+        self.pages = {}
+        self.btns = {}
+        self.cur = None
+        for k, _t, hint in sections:
+            b = ctk.CTkButton(
+                self.sidebar, text=self.titles[k], anchor="w", height=30,
+                corner_radius=8, font=FONT_SMALL, fg_color="transparent",
+                text_color=T('muted'), hover_color=T('hover'),
+                command=lambda kk=k: self.go(kk))
+            b.pack(fill="x", padx=6, pady=1)
+            if hint:
+                Tooltip(b, hint)
+            self.btns[k] = b
+        # --- внизу сайдбара: «‹/›» и счётчик «N / M» ---
+        nb = ctk.CTkFrame(self.sidebar, fg_color="transparent")
+        nb.pack(side="bottom", fill="x", padx=6, pady=(6, 8))
+        self.btn_prev = ctk.CTkButton(
+            nb, text="‹", width=30, height=26, font=FONT_SMALL,
+            fg_color="transparent", border_width=1,
+            border_color=T('border2'), text_color=T('muted'),
+            hover_color=T('hover'), command=lambda: self.step(-1))
+        self.btn_prev.pack(side="left")
+        Tooltip(self.btn_prev, "Предыдущая секция (Alt+стрелка влево).")
+        self.lbl_pos = ctk.CTkLabel(nb, text="", font=FONT_MICRO,
+                                    text_color=T('faint'))
+        self.lbl_pos.pack(side="left", fill="x", expand=True)
+        self.btn_next = ctk.CTkButton(
+            nb, text="›", width=30, height=26, font=FONT_SMALL,
+            fg_color="transparent", border_width=1,
+            border_color=T('border2'), text_color=T('muted'),
+            hover_color=T('hover'), command=lambda: self.step(1))
+        self.btn_next.pack(side="right")
+        Tooltip(self.btn_next, "Следующая секция (Alt+стрелка вправо).")
+        # --- рабочая область: стек секций, видна одна за раз ---
+        self.page_host = ctk.CTkFrame(self, fg_color="transparent")
+        self.page_host.pack(side="left", fill="both", expand=True)
+
+    def page(self, key):
+        """Секция навигатора: скролл-фрейм в стеке рабочей области.
+        Карточка секции кладётся в возвращённый фрейм; скролл появляется
+        только если окно ниже содержимого."""
+        pg = ctk.CTkScrollableFrame(self.page_host, fg_color="transparent")
+        self.pages[key] = pg
+        return pg
+
+    def go(self, key):
+        """Показать секцию: остальные прячутся (pack_forget), пункт
+        сайдбара подсвечивается — фон surface2 и обычный текст, как
+        активная строка списка файлов в Obsidian. Неизвестный ключ
+        -> первая секция. После смены секции зовётся on_change(key)
+        (память секции — в конфиг пишет вызывающий)."""
+        if key not in self.pages or key not in self.order:
+            key = self.order[0]
+        for k, pg in self.pages.items():
+            if k == key:
+                pg.pack(fill="both", expand=True)
+            else:
+                pg.pack_forget()
+        for k, b in self.btns.items():
+            if k == key:
+                b.configure(fg_color=T('surface2'), text_color=T('text'))
+            else:
+                b.configure(fg_color="transparent", text_color=T('muted'))
+        self.cur = key
+        try:
+            self.lbl_pos.configure(text="%d / %d" % (
+                self.order.index(key) + 1, len(self.order)))
+        except Exception:
+            pass
+        if self.on_change:
+            try:
+                self.on_change(key)
+            except Exception:
+                pass
+
+    def step(self, delta):
+        """«Назад/Далее» по секциям (кнопки ‹/› сайдбара и Alt+стрелки),
+        по концам списка ходит по кругу."""
+        if self.cur is None or self.cur not in self.order:
+            return
+        i = self.order.index(self.cur)
+        self.go(self.order[(i + delta) % len(self.order)])
+
+
 class _FlowRow(ctk.CTkFrame):
     """08.11 (v6.4.1): ряд кнопок, который ПЕРЕНОСИТ их на новую строку,
     когда ширина карточки не вмещает (узкое окно, высокий DPI). Внутри —
@@ -746,6 +870,13 @@ class App(ctk.CTk):
 
         self._build()
         self._load_cfg()
+        # 01.12 (v6.12): реальная память секции навигатора. В v6.11
+        # стартовая секция выбиралась в _build(), когда cfg ещё пуст
+        # (конфиг читается позже, в _load_cfg) — фактически всегда
+        # открывалась «2. Этапы». Конфиг прочитан — показываем
+        # сохранённую секцию (pack в стеке секций до первого рендера
+        # геометрию не ломает; в _build навигатор уже так делал).
+        self._nav_go(self.cfg.get('ui', {}).get('nav_page', 'stages'))
         # 19.09 (v7-fix): восстановить режим ПОСЛЕ
         # отрисовки окна (configure до первого рендера
         # ломает pack-геометрию главного окна — окно
@@ -806,46 +937,24 @@ class App(ctk.CTk):
     # Середина вкладки: слева сайдбар со списком секций (как список файлов
     # в Obsidian), справа рабочая область — ОДНА секция за раз во всю
     # ширину. Никаких двух колонок-скроллов: настройки не прячутся.
+    # 01.12 (v6.12): механика собрана в класс SectionNav — им пользуются
+    # и остальные вкладки; методы ниже — обёртки над навигатором
+    # «Переноса» (self._nav_transfer) с прежними именами атрибутов
+    # (_pages/_nav_btns/_nav_order/_nav_cur/lbl_nav_pos) — на них
+    # опираются тесты и прогоны.
 
     def _page(self, key):
-        """Секция навигатора: скролл-фрейм в стеке рабочей области
-        (self._page_host). Карточка секции кладётся в возвращённый фрейм;
-        скролл появляется только если окно ниже содержимого."""
-        pg = ctk.CTkScrollableFrame(self._page_host, fg_color="transparent")
-        self._pages[key] = pg
-        return pg
+        """Секция навигатора «Переноса»: скролл-фрейм в стеке рабочей
+        области. Карточка секции кладётся в возвращённый фрейм; скролл
+        появляется только если окно ниже содержимого."""
+        return self._nav_transfer.page(key)
 
     def _nav_go(self, key):
-        """Показать секцию навигатора: остальные прячутся (pack_forget),
-        пункт сайдбара подсвечивается — фон surface2 и обычный текст,
-        как активная строка списка файлов в Obsidian."""
-        if key not in self._pages:
-            key = 'stages'
-        for k, pg in self._pages.items():
-            if k == key:
-                pg.pack(fill="both", expand=True)
-            else:
-                pg.pack_forget()
-        for k, b in self._nav_btns.items():
-            if k == key:
-                b.configure(fg_color=T('surface2'), text_color=T('text'))
-            else:
-                b.configure(fg_color="transparent", text_color=T('muted'))
-        self._nav_cur = key
-        # 01.12 (v6.11): счётчик секций в сайдбаре и запоминание
-        # последней секции (ui.nav_page пишется при ближайшем сохранении
-        # конфига — здесь только в память, чтобы не писать файл во время
-        # построения окна)
-        try:
-            _idx = self._nav_order.index(key)
-            self.lbl_nav_pos.configure(
-                text="%d / %d" % (_idx + 1, len(self._nav_order)))
-        except Exception:
-            pass
-        try:
-            self.cfg.setdefault('ui', {})['nav_page'] = key
-        except Exception:
-            pass
+        """Показать секцию навигатора «Переноса» (обёртка SectionNav.go);
+        память секции — cfg ui.nav_page (пишется в память конфига, на
+        диск — при ближайшем сохранении)."""
+        self._nav_transfer.go(key)
+        self._nav_cur = self._nav_transfer.cur
 
     def _nav_step(self, delta):
         """«Назад/Далее» по секциям навигатора (кнопки сайдбара и
@@ -854,10 +963,10 @@ class App(ctk.CTk):
         try:
             if self.tabview.get() != 'Перенос':
                 return
-            _idx = self._nav_order.index(self._nav_cur)
         except Exception:
             return
-        self._nav_go(self._nav_order[(_idx + delta) % len(self._nav_order)])
+        self._nav_transfer.step(delta)
+        self._nav_cur = self._nav_transfer.cur
 
     # ---------- 08.11 (v6.4): акцент как в Obsidian ----------
 
@@ -1987,17 +2096,9 @@ class App(ctk.CTk):
         # слева и рабочая область справа (одна секция за раз). Раньше было
         # две колонки-скролла: узкая «2. Этапы» 250px и стопка карточек
         # 3-6 справа — половина настроек была скрыта прокруткой.
-        mid = ctk.CTkFrame(tab_t, fg_color="transparent")
-        mid.pack(fill="both", expand=True, padx=10, pady=4)
-        nav = ctk.CTkFrame(mid, fg_color=T('bg_soft'), corner_radius=10,
-                           width=178)
-        nav.pack(side="left", fill="y", padx=(0, 8))
-        nav.pack_propagate(False)
-        ctk.CTkLabel(nav, text="Разделы", font=(_FONT_UI[0], 10, "bold"),
-                     text_color=T('faint'), anchor="w").pack(
-            fill="x", padx=14, pady=(10, 4))
-        self._pages = {}
-        self._nav_btns = {}
+        # 01.12 (v6.12): механика — класс SectionNav; атрибуты-алиасы
+        # (_pages/_nav_btns/_nav_order/_nav_cur/lbl_nav_pos/b_nav_prev/
+        # b_nav_next) сохранены — тесты и прогоны опираются на имена.
         self._nav_titles = {
             'stages':  '2. Этапы',
             'objects': '3. Объекты',
@@ -2016,38 +2117,20 @@ class App(ctk.CTk):
         }
         self._nav_order = ['stages', 'objects', 'tables', 'imports', 'code',
                            'presets']
-        for _k in self._nav_order:
-            _b = ctk.CTkButton(
-                nav, text=self._nav_titles[_k], anchor="w", height=30,
-                corner_radius=8, font=FONT_SMALL, fg_color="transparent",
-                text_color=T('muted'), hover_color=T('hover'),
-                command=lambda kk=_k: self._nav_go(kk))
-            _b.pack(fill="x", padx=6, pady=1)
-            Tooltip(_b, self._nav_hints[_k])
-            self._nav_btns[_k] = _b
-        # 01.12 (v6.11): внизу сайдбара — «Назад/Далее» по секциям и
-        # счётчик (как пагинация в мастерах Obsidian-подобных приложений)
-        _nb = ctk.CTkFrame(nav, fg_color="transparent")
-        _nb.pack(side="bottom", fill="x", padx=6, pady=(6, 8))
-        self.b_nav_prev = ctk.CTkButton(
-            _nb, text="‹", width=30, height=26, font=FONT_SMALL,
-            fg_color="transparent", border_width=1,
-            border_color=T('border2'), text_color=T('muted'),
-            hover_color=T('hover'), command=lambda: self._nav_step(-1))
-        self.b_nav_prev.pack(side="left")
-        Tooltip(self.b_nav_prev, "Предыдущая секция (Alt+стрелка влево).")
-        self.lbl_nav_pos = ctk.CTkLabel(_nb, text="", font=FONT_MICRO,
-                                        text_color=T('faint'))
-        self.lbl_nav_pos.pack(side="left", fill="x", expand=True)
-        self.b_nav_next = ctk.CTkButton(
-            _nb, text="›", width=30, height=26, font=FONT_SMALL,
-            fg_color="transparent", border_width=1,
-            border_color=T('border2'), text_color=T('muted'),
-            hover_color=T('hover'), command=lambda: self._nav_step(1))
-        self.b_nav_next.pack(side="right")
-        Tooltip(self.b_nav_next, "Следующая секция (Alt+стрелка вправо).")
-        self._page_host = ctk.CTkFrame(mid, fg_color="transparent")
-        self._page_host.pack(side="left", fill="both", expand=True)
+        mid = ctk.CTkFrame(tab_t, fg_color="transparent")
+        mid.pack(fill="both", expand=True, padx=10, pady=4)
+        self._nav_transfer = SectionNav(
+            mid, [(k, self._nav_titles[k], self._nav_hints[k])
+                  for k in self._nav_order],
+            width=178, title='Разделы',
+            on_change=lambda k: self.cfg.setdefault('ui', {})
+            .__setitem__('nav_page', k))
+        self._nav_transfer.pack(fill="both", expand=True)
+        self._pages = self._nav_transfer.pages
+        self._nav_btns = self._nav_transfer.btns
+        self.lbl_nav_pos = self._nav_transfer.lbl_pos
+        self.b_nav_prev = self._nav_transfer.btn_prev
+        self.b_nav_next = self._nav_transfer.btn_next
 
         # секция «2. Этапы» — карточка в рабочей области. Переменная left
         # сохранена: всё содержимое секции ниже строится в неё (раньше это
