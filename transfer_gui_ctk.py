@@ -887,6 +887,8 @@ class App(ctk.CTk):
         self._nav_settings.go(self.cfg.get('ui', {}).get('nav_set', 'app'))
         # 01.12 (v6.12-чанк3): память секции «Обслуживания» (ui.nav_svc)
         self._nav_service.go(self.cfg.get('ui', {}).get('nav_svc', 'check'))
+        # 01.12 (v6.12-чанк4): память секции «Геометрии» (ui.nav_geom)
+        self._nav_geometry.go(self.cfg.get('ui', {}).get('nav_geom', 'deco'))
         # 19.09 (v7-fix): восстановить режим ПОСЛЕ
         # отрисовки окна (configure до первого рендера
         # ломает pack-геометрию главного окна — окно
@@ -1750,18 +1752,30 @@ class App(ctk.CTk):
         # координат и запуск» с кнопками прогона обрезалась пополам и
         # скролла не было. Вся вкладка — в скролле (как «Перенос» и
         # «Обслуживание»): кнопки запуска доступны на любой высоте окна.
-        g_scroll = ctk.CTkScrollableFrame(tab_g, fg_color="transparent")
-        g_scroll.pack(fill="both", expand=True)
-        gcols = ctk.CTkFrame(g_scroll, fg_color="transparent")
-        gcols.pack(fill="x", padx=10, pady=(8, 4))
-        gL = ctk.CTkFrame(gcols, fg_color="transparent")
-        gL.pack(side="left", fill="both", expand=True)
-        gR = ctk.CTkFrame(gcols, fg_color="transparent")
-        gR.pack(side="left", fill="both", expand=True, padx=(8, 0))
+        # 01.12 (v6.12, Obsidian): навигатор секций, как на остальных
+        # вкладках — слева разделы (все видны), справа ОДНА карточка за
+        # раз во всю ширину; раньше было две колонки-скролла, рельеф
+        # прятал низ карточки за прокруткой на малых окнах.
+        g_nav = SectionNav(
+            tab_g, [
+                ('deco',    '1. Декор, юниты и области',
+                 'Перенос декора, юнитов и областей\n(этап geometry).'),
+                ('terrain', '2. Рельеф (war3map.w3e)',
+                 'Перенос ландшафта: клетки перекрытия\nзаменяются донором.'),
+                ('tiles',   '3. Тайлсеты (аналоги)',
+                 'Словарь аналогов: донор = приёмник.'),
+                ('launch',  '4. Сдвиг и запуск',
+                 'Сдвиг (offset/авто), dry-run и запись doo.'),
+            ],
+            width=178, title='Разделы',
+            on_change=lambda k: self.cfg.setdefault('ui', {})
+            .__setitem__('nav_geom', k))
+        g_nav.pack(fill="both", expand=True, padx=10, pady=4)
+        self._nav_geometry = g_nav
 
-        gf1, gi1 = self._card(gL, "1. Декор, юниты и области",
+        gf1, gi1 = self._card(g_nav.page('deco'), "1. Декор, юниты и области",
                               subtitle="Основная вставка этапа geometry")
-        gf1.pack(fill="x")
+        gf1.pack(fill="x", pady=4)
         self.v_geom = tk.BooleanVar(value=False)
         c4 = ctk.CTkCheckBox(gi1, text="Переносить декор и юнитов (этап geometry)",
                              variable=self.v_geom, font=FONT_SMALL,
@@ -1809,9 +1823,9 @@ class App(ctk.CTk):
                      "и смена offset без задвоения.")
 
         # 26.10: разделитель секции «Рельеф» — визуально отделяет w3e-настройки
-        gf1b, gi1b = self._card(gL, "2. Рельеф (war3map.w3e)",
+        gf1b, gi1b = self._card(g_nav.page('terrain'), "2. Рельеф (war3map.w3e)",
                                 subtitle="Замена клеток перекрытия; по умолчанию выкл")
-        gf1b.pack(fill="x", pady=(8, 0))
+        gf1b.pack(fill="x", pady=4)
         # 22.10/26.10: ландшафт (w3e); тултип обновлён под tile_mode
         self.v_w3e = tk.BooleanVar(value=False)
         c4w = ctk.CTkCheckBox(gi1b, text="Переносить рельеф: клетки перекрытия заменяются донором",
@@ -1912,9 +1926,9 @@ class App(ctk.CTk):
                     "Пусто = без расширения (непарные текстуры пропускаются).")
 
         # ===== 26.10 ПОДСТАНОВКА ТАЙЛСЕТОВ (аналоги) — секция =====
-        gf3, gi3 = self._card(gR, "3. Подстановка тайлсетов (аналоги)",
+        gf3, gi3 = self._card(g_nav.page('tiles'), "3. Подстановка тайлсетов (аналоги)",
                               subtitle="Работает с режимом текстур «keep»")
-        gf3.pack(fill="x")
+        gf3.pack(fill="x", pady=4)
         # таблица аналог: донорское имя = приёмниковое (через запятую, в порядке донора)
         tmrow = ctk.CTkFrame(gi3, fg_color="transparent")
         tmrow.pack(fill="x", padx=(0, 0), pady=(0, 2))
@@ -1954,10 +1968,10 @@ class App(ctk.CTk):
                 "индексов донора (работает при снятой галочке «skip» выше).\n"
                 "Пусто = обычная переадресация по именам (1:1, если имена есть).")
 
-        gf4, gi4 = self._card(gR, "4. Сдвиг координат и запуск",
+        gf4, gi4 = self._card(g_nav.page('launch'), "4. Сдвиг координат и запуск",
                               subtitle="Offset в пикселях WC3; запуск — после Dry-run",
                               accent=DANGER)
-        gf4.pack(fill="x", pady=(8, 0))
+        gf4.pack(fill="x", pady=4)
         gfr = ctk.CTkFrame(gi4, fg_color="transparent")
         gfr.pack(fill="x", pady=(0, 0))
         ctk.CTkLabel(gfr, text="Сдвиг координат offset:", font=FONT_SMALL).pack(side="left")
