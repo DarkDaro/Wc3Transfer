@@ -2392,11 +2392,19 @@ class App(ctk.CTk):
         gf2, gi2 = self._card(right, "6. Код и геометрия",
                               subtitle="Шапка донора, точка спавна и перенос ландшафта")
         gf2.pack(fill="x", pady=(4, 6))
+        # 01.12 (v6.11): две колонки — слева перенос кода (шапка, префикс,
+        # deploy_to, раскладка папок, вырезка, литералы), справа TestSpawn
+        _cols = ctk.CTkFrame(gi2, fg_color="transparent")
+        _cols.pack(fill="x")
+        colL = ctk.CTkFrame(_cols, fg_color="transparent")
+        colL.pack(side="left", fill="both", expand=True)
+        colR = ctk.CTkFrame(_cols, fg_color="transparent")
+        colR.pack(side="left", fill="both", expand=True, padx=(28, 0))
         # 18.09 (v5): шапка донора — режим переноса
-        ctk.CTkLabel(gi2, text="Шапка донора (code.j):", font=FONT_SMALL,
+        ctk.CTkLabel(colL, text="Шапка донора (code.j):", font=FONT_SMALL,
                      anchor="w").pack(fill="x")
         self.header_seg = ctk.CTkSegmentedButton(
-            gi2, values=["отдельный файл", "в шапку приёмника"], height=28,
+            colL, values=["отдельный файл", "в шапку приёмника"], height=28,
             command=lambda v: None)
         self.header_seg.set("отдельный файл")
         self.header_seg.pack(fill="x", pady=(2, 4))
@@ -2408,7 +2416,7 @@ class App(ctk.CTk):
         except Exception:
             pass
         # 18.09 (v5): префикс функций импорта
-        pfr = ctk.CTkFrame(gi2, fg_color="transparent")
+        pfr = ctk.CTkFrame(colL, fg_color="transparent")
         pfr.pack(fill="x")
         self.v_prefix = tk.BooleanVar(value=False)
         c9 = ctk.CTkCheckBox(pfr, text="Префикс функций импорта:", variable=self.v_prefix,
@@ -2424,7 +2432,7 @@ class App(ctk.CTk):
         self.e_prefix.pack(side="left", padx=6)
         self.e_prefix.insert(0, "FW_")
         # 19.09 (v6): запись приёмника (deploy_to)
-        dfr = ctk.CTkFrame(gi2, fg_color="transparent")
+        dfr = ctk.CTkFrame(colL, fg_color="transparent")
         dfr.pack(fill="x")
         ctk.CTkLabel(dfr, text="Запись приёмника (deploy_to):", font=FONT_SMALL,
                      anchor="w").pack(side="left")
@@ -2436,10 +2444,10 @@ class App(ctk.CTk):
                 "25.10 (T8): пустое поле пишется пустым — скрытого\n"
                 "старого имени больше нет; перед прогоном заполни.")
         # 20.10: раскладка папок триггеров (редактор не умеет вложенность)
-        ctk.CTkLabel(gi2, text="Раскладка папок триггеров:", font=FONT_SMALL,
+        ctk.CTkLabel(colL, text="Раскладка папок триггеров:", font=FONT_SMALL,
                      anchor="w").pack(fill="x", pady=(8, 0))
         self.folders_seg = ctk.CTkSegmentedButton(
-            gi2, values=["Одна папка", "Папки как у донора", "Папки + переимен."], height=28,
+            colL, values=["Одна папка", "Папки как у донора", "Папки + переимен."], height=28,
             command=lambda v: None)
         self.folders_seg.set("Одна папка")
         self.folders_seg.pack(fill="x", pady=(2, 4))
@@ -2462,9 +2470,9 @@ class App(ctk.CTk):
         # 25.10 (T5): code.only_dirs был невидимым ограничением (правился
         # только окном «Триггеры...») — обычный прогон тихо урезался.
         # Поле показывает его всегда; пусто = ключа в конфиге нет.
-        ctk.CTkLabel(gi2, text="Только папки триггеров (code.only_dirs, пусто = все):",
+        ctk.CTkLabel(colL, text="Только папки триггеров (code.only_dirs, пусто = все):",
                      font=FONT_SMALL, anchor="w").pack(fill="x", pady=(8, 0))
-        odr = ctk.CTkFrame(gi2, fg_color="transparent")
+        odr = ctk.CTkFrame(colL, fg_color="transparent")
         odr.pack(fill="x")
         self.e_onlydirs = ctk.CTkEntry(odr, font=FONT_MONO, height=28)
         self.e_onlydirs.pack(side="left", fill="x", expand=True)
@@ -2476,33 +2484,33 @@ class App(ctk.CTk):
                                  "(через запятую). Пустое поле удаляет ключ —\n"
                                  "переносятся все папки. Ставится и окном\n"
                                  "«Триггеры...» на один разовый перенос.")
-        self.lbl_onlydirs = ctk.CTkLabel(gi2, text="ограничение не задано",
+        self.lbl_onlydirs = ctk.CTkLabel(colL, text="ограничение не задано",
                                          font=FONT_MICRO, anchor="w",
                                          text_color=("gray40", "gray62"))
         self.lbl_onlydirs.pack(fill="x")
         # 19.09 (v6): галочки каталога и монолита
         self.v_updcatalog = tk.BooleanVar(value=True)
-        c10 = ctk.CTkCheckBox(gi2, text="Обновлять catalog.lml приёмника", variable=self.v_updcatalog,
+        c10 = ctk.CTkCheckBox(colL, text="Обновлять catalog.lml приёмника", variable=self.v_updcatalog,
                               font=FONT_SMALL, checkbox_width=18, checkbox_height=18)
         c10.pack(anchor="w")
         Tooltip(c10, "Добавлять записи в catalog.lml приёмника\n(папка FW, шапка). Выключи, если правишь каталог вручную.")
         self.v_monolith = tk.BooleanVar(value=False)
-        c11 = ctk.CTkCheckBox(gi2, text="Переносить монолит (code-split)", variable=self.v_monolith,
+        c11 = ctk.CTkCheckBox(colL, text="Переносить монолит (code-split)", variable=self.v_monolith,
                               font=FONT_SMALL, checkbox_width=18, checkbox_height=18)
         c11.pack(anchor="w")
         Tooltip(c11, "Переносить code-split монолит донора (крупный код).\nОбычно выключено — монолит переносится отдельно.")
         # 25.10 (T8): галочка этапа «Вырезка из монолита» раньше не включала
         # code_cut (stage_code_cut без enabled/entries уходил в no-op).
         # Теперь точки входа видны и пишутся в code_cut.entries.
-        ctk.CTkLabel(gi2, text="Вырезка из монолита: init-функции героев (через запятую):",
+        ctk.CTkLabel(colL, text="Вырезка из монолита: init-функции героев (через запятую):",
                      font=FONT_SMALL, anchor="w").pack(fill="x", pady=(6, 0))
-        self.e_cut = ctk.CTkEntry(gi2, font=FONT_MONO, height=28)
+        self.e_cut = ctk.CTkEntry(colL, font=FONT_MONO, height=28)
         self.e_cut.pack(fill="x")
         Tooltip(self.e_cut, "Точки входа вырезки (code_cut.entries), например:\n"
                             "GLAS4__I, Hpal__I. Пусто при включённом этапе =\n"
                             "этап сообщит, что entries пуст, и ничего не вырежет.")
         # 03.11: code_cut.output — файл вырезки (раньше только в JSON)
-        row_cutout = ctk.CTkFrame(gi2, fg_color="transparent")
+        row_cutout = ctk.CTkFrame(colL, fg_color="transparent")
         row_cutout.pack(fill="x", pady=(2, 0))
         ctk.CTkLabel(row_cutout, text="Файл вырезки:", font=FONT_SMALL).pack(side="left")
         self.e_cutout = ctk.CTkEntry(row_cutout, font=FONT_MONO, height=28)
@@ -2511,13 +2519,13 @@ class App(ctk.CTk):
                                "Пусто = по умолчанию.")
         # 21.09: null-конверт битых gg_unit (торговцы донора) — ВКЛ по умолчанию
         self.v_ggnul = tk.BooleanVar(value=True)
-        c12 = ctk.CTkCheckBox(gi2, text="Битые gg_unit → null (юниты вне карты)", variable=self.v_ggnul,
+        c12 = ctk.CTkCheckBox(colL, text="Битые gg_unit → null (юниты вне карты)", variable=self.v_ggnul,
                               font=FONT_SMALL, checkbox_width=18, checkbox_height=18)
         c12.pack(anchor="w")
         Tooltip(c12, "Ссылки на юнитов, которых нет на карте приёмника\n(торговцы донора) заменяются на null.\nСверка с war3mapUnits.doo приёмника. Выключи, если\nдобавишь юнитов на карту и хочешь живые переменные.")
         # 03.11: globals.report_conflicts — конфиг↔UI вместе
         self.v_grep = tk.BooleanVar(value=True)
-        cgr = ctk.CTkCheckBox(gi2, text="Глобалы: отчёт о конфликтах имён",
+        cgr = ctk.CTkCheckBox(colL, text="Глобалы: отчёт о конфликтах имён",
                               variable=self.v_grep, font=FONT_SMALL,
                               checkbox_width=18, checkbox_height=18)
         cgr.pack(anchor="w")
@@ -2527,14 +2535,14 @@ class App(ctk.CTk):
         # 22.10: блок «Геометрия» (галочка и offset) переехал на ровную
         # вкладку «Геометрия» — перенос ландшафта собран в одном месте
         self.v_allowb = tk.BooleanVar(value=True)
-        c8 = ctk.CTkCheckBox(gi2, text="Заменять B-литералы (баффы) в коде", variable=self.v_allowb,
+        c8 = ctk.CTkCheckBox(colL, text="Заменять B-литералы (баффы) в коде", variable=self.v_allowb,
                              font=FONT_SMALL, checkbox_width=18, checkbox_height=18)
         c8.pack(anchor="w", pady=(4, 0))
         Tooltip(c8, "Баффы в JASS-коде вызываются равкодами Bxxx.\nПосле переноса баффы получают новые ID — код надо обновить.\nВыключи, если хочешь заменить их вручную позже.")
         # 03.11: сдвиг координат в коде (code.shift_coords) — раньше
         # только вручную в JSON; триггерные точки донора переезжают
         self.v_shift = tk.BooleanVar(value=False)
-        csh = ctk.CTkCheckBox(gi2, text="Сдвигать координаты в коде (ректы/точки)",
+        csh = ctk.CTkCheckBox(colL, text="Сдвигать координаты в коде (ректы/точки)",
                               variable=self.v_shift, font=FONT_SMALL,
                               checkbox_width=18, checkbox_height=18)
         csh.pack(anchor="w", pady=(4, 0))
@@ -2543,7 +2551,7 @@ class App(ctk.CTk):
                      "приёмника, куда встал его контент. Не путать с offset\n"
                      "вкладки «Геометрия» (тот сдвигает doo/w3e/w3r,\n"
                      "этот — только числа в .j).")
-        row_sh = ctk.CTkFrame(gi2, fg_color="transparent")
+        row_sh = ctk.CTkFrame(colL, fg_color="transparent")
         row_sh.pack(fill="x", pady=(2, 0))
         ctk.CTkLabel(row_sh, text="dx:", font=FONT_SMALL, width=24).pack(side="left")
         self.e_shdx = ctk.CTkEntry(row_sh, width=90, height=28, font=FONT_MONO)
@@ -2555,48 +2563,48 @@ class App(ctk.CTk):
         # 25.10 (T4): переменная создана выше (до списка этапов) — здесь
         # только карточка, чтобы список и карточка делили одну BooleanVar
         # self.v_ts = tk.BooleanVar(value=False)
-        c5 = ctk.CTkCheckBox(gi2, text="TestSpawn (спавн героев в игре)", variable=self.v_ts,
+        c5 = ctk.CTkCheckBox(colR, text="TestSpawn (спавн героев в игре)", variable=self.v_ts,
                              font=FONT_SMALL, checkbox_width=18, checkbox_height=18)
-        c5.pack(anchor="w", pady=(4, 0))
+        c5.pack(anchor="w", pady=(0, 0))
         Tooltip(c5, "Генерирует 90-TestSpawn.j: создаёт перенесённых героев для проверки.")
         # 22.10 (аудит): алиас — чекбокс этапа TestSpawn и галочка здесь
         # одна переменная (двойное врато устранено, как у геометрии)
         # 25.10 (T4): алиас не нужен — переменная одна с самого начала
         # self.stage_vars['testspawn'] = self.v_ts
         self._stage_cbs['testspawn'].append(c5)
-        ctk.CTkLabel(gi2, text="Герои TestSpawn (пусто = все из deps):",
+        ctk.CTkLabel(colR, text="Герои TestSpawn (пусто = все из deps):",
                      font=FONT_SMALL, anchor="w").pack(fill="x", pady=(4, 0))
-        self.e_ts = ctk.CTkEntry(gi2, font=FONT_MONO, height=28)
+        self.e_ts = ctk.CTkEntry(colR, font=FONT_MONO, height=28)
         self.e_ts.pack(fill="x", pady=(0, 6))
         # 03.11: testspawn.items — предметы спавна (раньше только в JSON);
         # пусто = ВСЕ из deps (items: true, симметрично с героями)
-        ctk.CTkLabel(gi2, text="Предметы TestSpawn (пусто = все из deps):",
+        ctk.CTkLabel(colR, text="Предметы TestSpawn (пусто = все из deps):",
                      font=FONT_SMALL, anchor="w").pack(fill="x")
-        self.e_tsitems = ctk.CTkEntry(gi2, font=FONT_MONO, height=28)
+        self.e_tsitems = ctk.CTkEntry(colR, font=FONT_MONO, height=28)
         self.e_tsitems.pack(fill="x", pady=(0, 6))
         Tooltip(self.e_tsitems, "Равкоды предметов для спавна через запятую\n"
                                 "(testspawn.items), например: ratf, mlst.\n"
                                 "Пусто = все предметы из deps;\n"
                                 "«без предметов» — items: false в JSON.")
         # 22.09: точка спавна (center = 0,0 центр карты)
-        ctk.CTkLabel(gi2, text="Точка спавна (center = 0,0 или имя региона):",
+        ctk.CTkLabel(colR, text="Точка спавна (center = 0,0 или имя региона):",
                      font=FONT_SMALL, anchor="w").pack(fill="x")
-        self.e_tsrect = ctk.CTkEntry(gi2, font=FONT_MONO, height=28)
+        self.e_tsrect = ctk.CTkEntry(colR, font=FONT_MONO, height=28)
         self.e_tsrect.pack(fill="x", pady=(0, 6))
         Tooltip(self.e_tsrect, "center или пусто — спавн в центре карты (0, 0).\nИначе — имя региона (gg_rct_team_1_spawn).")
         # 04.11: сетка спавна и радиус предметов — из конфига (были вшиты
         # в stage_testspawn; актуально при сотнях героев/узкой зоне приёмника)
-        ctk.CTkLabel(gi2, text="Сетка спавна (старт X, Y, шаг, в ряду):",
+        ctk.CTkLabel(colR, text="Сетка спавна (старт X, Y, шаг, в ряду):",
                      font=FONT_SMALL, anchor="w").pack(fill="x")
-        self.e_tsgrid = ctk.CTkEntry(gi2, font=FONT_MONO, height=28)
+        self.e_tsgrid = ctk.CTkEntry(colR, font=FONT_MONO, height=28)
         self.e_tsgrid.pack(fill="x", pady=(0, 6))
         Tooltip(self.e_tsgrid, "Сетка спавна героев (testspawn.grid_*):\n"
                 "старт X, старт Y, шаг, героев в ряду; ряды идут вниз.\n"
                 "Дефолт этапа: -1500, 300, 150, 20.\n"
                 "Пусто/дефолт — ключи в конфиг не пишутся.")
-        ctk.CTkLabel(gi2, text="Радиус круга предметов:", font=FONT_SMALL,
+        ctk.CTkLabel(colR, text="Радиус круга предметов:", font=FONT_SMALL,
                      anchor="w").pack(fill="x")
-        self.e_tsrad = ctk.CTkEntry(gi2, font=FONT_MONO, height=28)
+        self.e_tsrad = ctk.CTkEntry(colR, font=FONT_MONO, height=28)
         self.e_tsrad.pack(fill="x", pady=(0, 6))
         Tooltip(self.e_tsrad, "Радиус круга предметов спавна (testspawn.item_radius),\n"
                 "дефолт этапа 500. Пусто/дефолт — ключ не пишется.")
