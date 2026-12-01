@@ -1972,6 +1972,7 @@ class App(ctk.CTk):
             'tables':  '4. Таблицы',
             'imports': '5. Импорт',
             'code':    '6. Код',
+            'presets': 'Пресеты',
         }
         self._nav_hints = {
             'stages':  'Этапы прогона, профиль, одиночный этап.',
@@ -1979,8 +1980,10 @@ class App(ctk.CTk):
             'tables':  'Какие таблицы переносятся, пропускать w3i/misc.',
             'imports': 'Исключения импорта, каталоги копирования, модели.',
             'code':    'Шапка донора, вырезка из монолита, глобалы,\nлитералы, TestSpawn.',
+            'presets': 'Готовые наборы настроек: выбор, применение,\nсохранение своих.',
         }
-        self._nav_order = ['stages', 'objects', 'tables', 'imports', 'code']
+        self._nav_order = ['stages', 'objects', 'tables', 'imports', 'code',
+                           'presets']
         for _k in self._nav_order:
             _b = ctk.CTkButton(
                 nav, text=self._nav_titles[_k], anchor="w", height=30,
@@ -2111,55 +2114,8 @@ class App(ctk.CTk):
         # «Настройки» — это настройки программы, а не переноса
         # (22.10: старую галочку «Звук по завершении» (v_sound/play
         # gui.sound_on_done) слили с «Звуками событий» — один переключатель)
-
-        # 22.10: пресеты настроек (просто выбор под задачу)
-        pres_l = ctk.CTkLabel(left, text="Пресеты", font=(_FONT_UI[0], 12, "bold"),
-                              anchor="w")
-        pres_l.pack(fill="x", padx=12, pady=(10, 2))
-        self.preset_box = ctk.CTkComboBox(left, values=list(PRESETS),
-                                          font=FONT_SMALL, height=28,
-                                          state="readonly")
-        self.preset_box.set(list(PRESETS)[0])
-        self.preset_box.pack(fill="x", padx=12, pady=2)
-        self.preset_desc = ctk.CTkLabel(left, text=PRESETS['Полный перенос']['desc'],
-                                        font=FONT_MICRO, anchor="nw",
-                                        justify="left", wraplength=226)
-        self.preset_desc.pack(fill="x", padx=12, pady=(2, 4))
-        self.b_preset = ctk.CTkButton(left, text="Применить пресет", height=30)
-        self.b_preset.pack(fill="x", padx=12, pady=(0, 2))
-        self.b_preset.configure(command=self._apply_preset)
-        Tooltip(self.b_preset, "Установит этапы/таблицы/галочки под выбранную\n"
-                               "задачу. Dry-run и геометрию пресеты не включают.\n"
-                               "22.10: пресет также снимает галочку «Обновлять\n"
-                               "существующие объекты» (это режим ремонта).\n"
-                               "ID героев для пресета «Только герои и способности»\n"
-                               "вписываются в «Корни deps». Конфиг записывается\n"
-                               "при следующем «Сохранить конфиг» как обычно.")
-        self.preset_box.configure(command=self._preset_desc)
-        # 05.11: свои пресеты — снимок текущих галочек под задачу.
-        # Хранятся в <конфиг>_work/gui_presets.json: у каждого конфига
-        # (SG, FW, UFS) свой набор задач. Встроенные не перезаписываются.
-        rowp = ctk.CTkFrame(left, fg_color="transparent")
-        rowp.pack(fill="x", padx=12, pady=(0, 2))
-        self.b_preset_save = ctk.CTkButton(rowp, text="Сохранить свой...",
-                                           height=28, font=FONT_SMALL,
-                                           command=self._preset_save_window)
-        self.b_preset_save.pack(side="left", fill="x", expand=True)
-        self.b_preset_del = ctk.CTkButton(rowp, text="Удалить свой",
-                                          height=28, font=FONT_SMALL,
-                                          width=92, fg_color=DANGER,
-                                          hover_color=DANGER_H,
-                                          command=self._preset_delete)
-        self.b_preset_del.pack(side="left", padx=(6, 0))
-        Tooltip(self.b_preset_save, "Запомнит ТЕКУЩИЕ этапы/таблицы/корни deps/\n"
-                                    "галочку «Обновлять существующие» под именем, "
-                                    "которое введёшь. Свой пресет живёт рядом с "
-                                    "конфигом (<конфиг>_work/gui_presets.json) — "
-                                    "у FW и SG наборы свои. Применение — как у "
-                                    "встроенных: селектор + «Применить пресет».")
-        Tooltip(self.b_preset_del, "Удаляет ВЫБРАННЫЙ свой пресет с подтверждением. "
-                                   "Встроенные пресеты удалить нельзя.")
-        self._preset_refresh()
+        # 01.12 (v6.11): пресеты переехали в свой раздел навигатора —
+        # раньше блок висел внизу узкой колонки «2. Этапы»
 
         # 3. Объекты — секция навигатора (колонка-скролл убрана: каждая
         # карточка теперь отдельная секция во всю ширину)
@@ -2608,6 +2564,65 @@ class App(ctk.CTk):
         self.e_tsrad.pack(fill="x", pady=(0, 6))
         Tooltip(self.e_tsrad, "Радиус круга предметов спавна (testspawn.item_radius),\n"
                 "дефолт этапа 500. Пусто/дефолт — ключ не пишется.")
+
+        # --- Пресеты — своя секция навигатора (01.12 v6.11: переехали из
+        # узкой колонки «2. Этапы»; состав пресетов читается из yaml) ---
+        right = self._page('presets')
+        presf, presi = self._card(right, "Пресеты",
+                                  subtitle="Готовые наборы этапов и галочек под задачу; свои пресеты хранятся рядом с конфигом")
+        presf.pack(fill="x", pady=4)
+        _cols = ctk.CTkFrame(presi, fg_color="transparent")
+        _cols.pack(fill="x")
+        colL = ctk.CTkFrame(_cols, fg_color="transparent")
+        colL.pack(side="left", fill="both", expand=True)
+        colR = ctk.CTkFrame(_cols, fg_color="transparent")
+        colR.pack(side="left", fill="both", expand=True, padx=(28, 0))
+        ctk.CTkLabel(colL, text="Выбор пресета:", font=FONT_SMALL,
+                     anchor="w").pack(fill="x")
+        self.preset_box = ctk.CTkComboBox(colL, values=list(PRESETS),
+                                          font=FONT_SMALL, height=28,
+                                          state="readonly")
+        self.preset_box.set(list(PRESETS)[0])
+        self.preset_box.pack(fill="x", pady=2)
+        self.preset_desc = ctk.CTkLabel(colL, text=PRESETS['Полный перенос']['desc'],
+                                        font=FONT_MICRO, anchor="nw",
+                                        justify="left", wraplength=340)
+        self.preset_desc.pack(fill="x", pady=(2, 4))
+        self.b_preset = ctk.CTkButton(colR, text="Применить пресет", height=30)
+        self.b_preset.pack(fill="x")
+        self.b_preset.configure(command=self._apply_preset)
+        Tooltip(self.b_preset, "Установит этапы/таблицы/галочки под выбранную\n"
+                               "задачу. Dry-run и геометрию пресеты не включают.\n"
+                               "22.10: пресет также снимает галочку «Обновлять\n"
+                               "существующие объекты» (это режим ремонта).\n"
+                               "ID героев для пресета «Только герои и способности»\n"
+                               "вписываются в «Корни deps». Конфиг записывается\n"
+                               "при следующем «Сохранить конфиг» как обычно.")
+        self.preset_box.configure(command=self._preset_desc)
+        # 05.11: свои пресеты — снимок текущих галочек под задачу.
+        # Хранятся в <конфиг>_work/gui_presets.json: у каждого конфига
+        # (SG, FW, UFS) свой набор задач. Встроенные не перезаписываются.
+        rowp = ctk.CTkFrame(colR, fg_color="transparent")
+        rowp.pack(fill="x", pady=(8, 2))
+        self.b_preset_save = ctk.CTkButton(rowp, text="Сохранить свой...",
+                                           height=28, font=FONT_SMALL,
+                                           command=self._preset_save_window)
+        self.b_preset_save.pack(side="left", fill="x", expand=True)
+        self.b_preset_del = ctk.CTkButton(rowp, text="Удалить свой",
+                                          height=28, font=FONT_SMALL,
+                                          width=92, fg_color=DANGER,
+                                          hover_color=DANGER_H,
+                                          command=self._preset_delete)
+        self.b_preset_del.pack(side="left", padx=(6, 0))
+        Tooltip(self.b_preset_save, "Запомнит ТЕКУЩИЕ этапы/таблицы/корни deps/\n"
+                                    "галочку «Обновлять существующие» под именем, "
+                                    "которое введёшь. Свой пресет живёт рядом с "
+                                    "конфигом (<конфиг>_work/gui_presets.json) — "
+                                    "у FW и SG наборы свои. Применение — как у "
+                                    "встроенных: селектор + «Применить пресет».")
+        Tooltip(self.b_preset_del, "Удаляет ВЫБРАННЫЙ свой пресет с подтверждением. "
+                                   "Встроенные пресеты удалить нельзя.")
+        self._preset_refresh()
 
         # 22.10 (перенос): карточка «Пути и лимиты» живёт на вкладке
         # Обслуживание (svc_scroll создан выше, карточка ляжет после
