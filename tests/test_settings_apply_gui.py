@@ -1,0 +1,243 @@
+# -*- coding: utf-8 -*-
+# tests/test_settings_apply_gui.py — 01.12 (v6.12): настройки и селекторы
+# GUI РЕАЛЬНО работают и применяются, обе стороны конфиг-UI:
+#   A. UI -> конфиг: меняем контролы на форме, _collect_cfg() — значения
+#      попадают в cfg (лимиты, галочки вида/уведомлений, селекторы
+#      режима переноса/движка таблиц, deps/offset/префикс областей).
+#   B. Конфиг -> UI: пишем значения в файл конфига, _load_cfg() —
+#      контролы показывают именно их (та же карта ключей, другая
+#      сторона).
+#   C. Немедленно применяемые: тема (_toggle_theme -> appearance mode +
+#      cfg gui.theme + синхронизация обоих сегментов), акцент
+#      (_apply_accent -> глобальный ACCENT + cfg gui.accent; мусорная
+#      строка игнорируется).
+# Конфиг приложения бэкапится байт-в-байт и возвращается на место.
+# Запуск: bash scripts/run_tests.sh (Xvfb поднимается сам).
+# Коды: 0 — пройден, 1 — провал, 3 — среда (нет GUI-стека/дисплея).
+import io
+import json
+import os
+import sys
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, HERE)
+os.chdir(HERE)
+
+CFG_PATH = os.path.join(HERE, 'transfer_config.json')
+
+try:
+    import customtkinter as ctk
+
+    import transfer_gui_ctk as g
+except ImportError as e:
+    print('FAIL среда: нет GUI-стека (%s).' % e)
+    print('Подсказка: pip install -r requirements.txt')
+    sys.exit(3)
+
+FAILED = []
+
+
+def _check(name, cond, detail=''):
+    if cond:
+        print('ok   %s' % name)
+    else:
+        FAILED.append(name)
+        print('FAIL %s %s' % (name, detail))
+
+
+def _deepcopy(obj):
+    return json.loads(json.dumps(obj))
+
+
+def main():
+    with io.open(CFG_PATH, 'rb') as f:
+        backup = f.read()
+
+    try:
+        try:
+            app = g.App()
+        except Exception as e:
+            if 'display' in str(e).lower():
+                print('FAIL среда: нет дисплея (%s).' % str(e)[:80])
+                print('Подсказка: bash scripts/run_tests.sh (Xvfb)')
+                sys.exit(3)
+            raise
+        app.update_idletasks()
+        app.update()
+
+        # ---------- A. UI -> конфиг ----------
+        app.e_src.delete(0, 'end')
+        app.e_src.insert(0, r'C:\maps\A')
+        app.e_tgt.delete(0, 'end')
+        app.e_tgt.insert(0, r'C:\maps\B')
+        app.e_name.delete(0, 'end')
+        app.e_name.insert(0, 'тест переноса')
+        app.e_tmo.delete(0, 'end')
+        app.e_tmo.insert(0, '7')
+        app.e_ttmo.delete(0, 'end')
+        app.e_ttmo.insert(0, '12')
+        app.v_toast.set(False)
+        app.v_sounds.set(False)
+        app.v_autolog.set(True)
+        app.mode_var.set('custom_only')
+        app.engine_seg.set('fast (эксперимент)')
+        app.v_tupd.set(True)
+        app.v_tstd.set(True)
+        app.v_tfix.set(False)
+        app.e_roots.delete(0, 'end')
+        app.e_roots.insert(0, 'Hhero, Iitem')
+        app.e_skip.delete(0, 'end')
+        app.e_skip.insert(0, 'w3i, misc')
+        app.v_geom.set(True)
+        app.v_autooff.set(True)
+        app.e_regpref.delete(0, 'end')
+        app.e_regpref.insert(0, 'SG')
+        app.e_dx.delete(0, 'end')
+        app.e_dx.insert(0, '11392')
+        app.e_dy.delete(0, 'end')
+        app.e_dy.insert(0, '-2080,5')   # запятая как десятичный разделитель
+        app._collect_cfg()
+
+        c = app.cfg
+        _check('A1 пути в конфиг', c.get('source') == r'C:\maps\A'
+               and c.get('target') == r'C:\maps\B',
+               repr((c.get('source'), c.get('target'))))
+        _check('A2 название переноса', c.get('name') == 'тест переноса',
+               repr(c.get('name')))
+        _check('A3 лимит этапа 7.0',
+               c.get('safety', {}).get('stage_timeout_min') == 7.0,
+               repr(c.get('safety', {}).get('stage_timeout_min')))
+        _check('A4 лимит инструмента 12.0',
+               c.get('safety', {}).get('tool_timeout_min') == 12.0,
+               repr(c.get('safety', {}).get('tool_timeout_min')))
+        _check('A5 уведомления в gui',
+               c.get('gui', {}).get('toast') is False
+               and c.get('gui', {}).get('sounds') is False
+               and c.get('gui', {}).get('autolog') is True,
+               repr((c.get('gui', {}).get('toast'),
+                     c.get('gui', {}).get('sounds'),
+                     c.get('gui', {}).get('autolog'))))
+        _check('A6 режим переноса custom_only',
+               c.get('mapping', {}).get('mode') == 'custom_only',
+               repr(c.get('mapping', {}).get('mode')))
+        _check('A7 движок таблиц fast',
+               c.get('tables_engine') == 'fast', repr(c.get('tables_engine')))
+        _check('A8 галочки таблиц',
+               c.get('tables_update_existing') is True
+               and c.get('tables_skip_std') is True
+               and c.get('tables_fix_quotes') is False,
+               repr((c.get('tables_update_existing'),
+                     c.get('tables_skip_std'),
+                     c.get('tables_fix_quotes'))))
+        _check('A9 deps roots списком',
+               c.get('deps', {}).get('roots') == ['Hhero', 'Iitem'],
+               repr(c.get('deps', {}).get('roots')))
+        _check('A10 skip_tables списком',
+               c.get('skip_tables') == ['w3i', 'misc'],
+               repr(c.get('skip_tables')))
+        _check('A11 геометрия: enabled/auto_offset',
+               c.get('geometry', {}).get('enabled') is True
+               and c.get('geometry', {}).get('auto_offset') is True,
+               repr((c.get('geometry', {}).get('enabled'),
+                     c.get('geometry', {}).get('auto_offset'))))
+        _check('A12 префикс областей SG',
+               c.get('geometry', {}).get('regions', {}).get('prefix') == 'SG',
+               repr(c.get('geometry', {}).get('regions')))
+        _check('A13 offset с запятой -> -2080.5',
+               c.get('geometry', {}).get('offset') == [11392.0, -2080.5],
+               repr(c.get('geometry', {}).get('offset')))
+
+        # ---------- B. Конфиг -> UI ----------
+        cfg2 = _deepcopy(app.cfg)
+        cfg2.setdefault('safety', {})['stage_timeout_min'] = 42
+        cfg2.setdefault('safety', {})['tool_timeout_min'] = 0
+        cfg2.setdefault('gui', {})['toast'] = True
+        cfg2['gui']['autolog'] = False
+        cfg2.setdefault('mapping', {})['mode'] = 'replace_std'
+        cfg2['tables_engine'] = 'legacy'
+        cfg2.setdefault('geometry', {})['enabled'] = True
+        cfg2.setdefault('deps', {})['roots'] = ['Xx01']
+        cfg2['skip_tables'] = ['w3i']
+        with io.open(CFG_PATH, 'wb') as f:
+            f.write(json.dumps(cfg2, ensure_ascii=False,
+                               indent=2).encode('utf-8'))
+        app._load_cfg()
+        app.update()
+
+        _check('B1 лимит этапа 42', app.e_tmo.get() == '42',
+               repr(app.e_tmo.get()))
+        _check('B2 лимит инструмента 0', app.e_ttmo.get() == '0',
+               repr(app.e_ttmo.get()))
+        _check('B3 toast вернулся True, autolog False',
+               app.v_toast.get() is True and app.v_autolog.get() is False,
+               repr((app.v_toast.get(), app.v_autolog.get())))
+        _check('B4 режим replace_std',
+               app.mode_var.get() == 'replace_std', repr(app.mode_var.get()))
+        _check('B5 движок legacy',
+               app.engine_seg.get().startswith('legacy'),
+               repr(app.engine_seg.get()))
+        _check('B6 геометрия enabled', app.v_geom.get() is True,
+               repr(app.v_geom.get()))
+        _check('B7 roots в поле', 'Xx01' in app.e_roots.get(),
+               repr(app.e_roots.get()))
+        _check('B8 skip в поле', 'w3i' in app.e_skip.get(),
+               repr(app.e_skip.get()))
+
+        # ---------- C. Немедленно применяемые ----------
+        app._toggle_theme('Светлая')
+        app.update()
+        _check('C1 тема применилась (appearance light)',
+               str(ctk.get_appearance_mode()).lower() == 'light',
+               repr(ctk.get_appearance_mode()))
+        _check('C2 тема в конфиге light',
+               app.cfg.get('gui', {}).get('theme') == 'light',
+               repr(app.cfg.get('gui', {}).get('theme')))
+        _check('C3 оба сегмента темы синхронизированы',
+               app.theme_seg2.get() == 'Светлая'
+               and app.theme_seg.get() == 'Светлая',
+               repr((app.theme_seg2.get(), app.theme_seg.get())))
+        app._toggle_theme('dark')
+        app.update()
+        _check('C4 тема вернулась dark',
+               str(ctk.get_appearance_mode()).lower() == 'dark',
+               repr(ctk.get_appearance_mode()))
+
+        _acc0 = g.ACCENT
+        app._apply_accent('#8839bf')
+        app.update()
+        _check('C5 акцент применился глобально',
+               g.ACCENT == '#8839bf', repr(g.ACCENT))
+        _check('C6 акцент в конфиге',
+               app.cfg.get('gui', {}).get('accent') == '#8839bf',
+               repr(app.cfg.get('gui', {}).get('accent')))
+        app._apply_accent('мусор')
+        _check('C7 мусорная строка акцент не меняет',
+               g.ACCENT == '#8839bf', repr(g.ACCENT))
+        app._apply_accent(_acc0)
+        app.update()
+        _check('C8 акцент возвращён',
+               g.ACCENT == _acc0, repr(g.ACCENT))
+
+        try:
+            for aid in app.tk.call('after', 'info'):
+                try:
+                    app.tk.call('after', 'cancel', aid)
+                except Exception:
+                    pass
+        except Exception:
+            pass
+        app.destroy()
+
+        if FAILED:
+            print('\nТЕСТ ПРИМЕНЕНИЯ НАСТРОЕК: ПРОВАЛ (%d): %s'
+                  % (len(FAILED), FAILED))
+            sys.exit(1)
+        print('\nТЕСТ ПРИМЕНЕНИЯ НАСТРОЕК: ПРОЙДЕН')
+        sys.exit(0)
+    finally:
+        with io.open(CFG_PATH, 'wb') as f:
+            f.write(backup)
+
+
+if __name__ == '__main__':
+    main()
