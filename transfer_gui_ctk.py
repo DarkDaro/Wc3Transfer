@@ -2256,13 +2256,21 @@ class App(ctk.CTk):
         cf2, ci2 = self._card(right, "4. Таблицы",
                               subtitle="Списки table/*.ini: какие группы секций переносятся")
         cf2.pack(fill="x", pady=4)
-        ctk.CTkLabel(ci2, text="Переносить таблицы:",
+        # 01.12 (v6.11): две колонки — слева галочки таблиц,
+        # справа доп. таблицы и «Пропускать»
+        _cols = ctk.CTkFrame(ci2, fg_color="transparent")
+        _cols.pack(fill="x")
+        colL = ctk.CTkFrame(_cols, fg_color="transparent")
+        colL.pack(side="left", fill="both", expand=True)
+        colR = ctk.CTkFrame(_cols, fg_color="transparent")
+        colR.pack(side="left", fill="both", expand=True, padx=(28, 0))
+        ctk.CTkLabel(colL, text="Переносить таблицы:",
                      font=FONT_SMALL, anchor="w").pack(fill="x")
         # 04.11: вместо поля «через запятую» — галочки стандартных таблиц
         # (опечатка/затёртый символ в ручном вводе молча выпадал из
         # переноса). Всё сверх списка — в доп. поле ниже (e_tables_x).
         self.table_vars = {n: tk.BooleanVar(value=False) for n in TABLE_ORDER}
-        grid_t = ctk.CTkFrame(ci2, fg_color="transparent")
+        grid_t = ctk.CTkFrame(colL, fg_color="transparent")
         grid_t.pack(fill="x")
         for i, n in enumerate(TABLE_ORDER):
             cb = ctk.CTkCheckBox(grid_t, text=n, variable=self.table_vars[n],
@@ -2273,16 +2281,16 @@ class App(ctk.CTk):
             Tooltip(cb, TABLE_HINTS.get(n, n))
         grid_t.grid_columnconfigure(0, weight=1)
         grid_t.grid_columnconfigure(1, weight=1)
-        ctk.CTkLabel(ci2, text="Доп. (через запятую, редко нужно):",
+        ctk.CTkLabel(colR, text="Доп. (через запятую, редко нужно):",
                      font=FONT_SMALL, anchor="w").pack(fill="x", pady=(6, 0))
-        self.e_tables_x = ctk.CTkEntry(ci2, font=FONT_MONO, height=28)
+        self.e_tables_x = ctk.CTkEntry(colR, font=FONT_MONO, height=28)
         self.e_tables_x.pack(fill="x")
         Tooltip(self.e_tables_x, "Ручные имена таблиц сверх стандартных галочек.\n"
                                  "Обычно пусто: misc и w3i НЕ переносят (ломают карту) —\n"
                                  "они в поле «Пропускать» ниже.")
-        ctk.CTkLabel(ci2, text="Пропускать (w3i, misc):",
+        ctk.CTkLabel(colR, text="Пропускать (w3i, misc):",
                      font=FONT_SMALL, anchor="w").pack(fill="x", pady=(6, 0))
-        self.e_skip = ctk.CTkEntry(ci2, font=FONT_MONO, height=28)
+        self.e_skip = ctk.CTkEntry(colR, font=FONT_MONO, height=28)
         self.e_skip.pack(fill="x", pady=(0, 6))
         Tooltip(self.e_skip, "w3i — настройки карты (слоты, игроки), misc — константы.\n"
                              "Эти таблицы НЕ переносят (ломают карту).\n"
@@ -2343,27 +2351,35 @@ class App(ctk.CTk):
         imf, imi = self._card(right, "5. Импорт ассетов",
                               subtitle="Исключения из импорта (иконки, модели, звуки)")
         imf.pack(fill="x", pady=4)
-        ctk.CTkLabel(imi, text="НЕ импортировать (по одному в строке, подстрока в пути):",
+        # 01.12 (v6.11): две колонки — слева исключения импорта (текстбокс),
+        # справа перехват моделей, каталоги копирования, автокопия .mdl
+        _cols = ctk.CTkFrame(imi, fg_color="transparent")
+        _cols.pack(fill="x")
+        colL = ctk.CTkFrame(_cols, fg_color="transparent")
+        colL.pack(side="left", fill="both", expand=True)
+        colR = ctk.CTkFrame(_cols, fg_color="transparent")
+        colR.pack(side="left", fill="both", expand=True, padx=(28, 0))
+        ctk.CTkLabel(colL, text="НЕ импортировать (по одному в строке, подстрока в пути):",
                      font=FONT_SMALL, anchor="w").pack(fill="x")
-        self.t_excl = ctk.CTkTextbox(imi, height=90, font=FONT_MONO)
+        self.t_excl = ctk.CTkTextbox(colL, height=90, font=FONT_MONO)
         self.t_excl.pack(fill="x", pady=(0, 6))
         Tooltip(self.t_excl, "Ассеты с этими сегментами пути не копируются.\n'UI' = папка UI\\... (или \\UI\\ внутри), не «ui» где угодно.\nДефолт уже защищает миникарту, лоадскрин, скин.\nПример: LoadingScreen, minimap, war3mapMap.blp")
         # 20.09: перехват игровых моделей (Abilities/Units/ReplaceableTextures)
         self.v_override = ctk.BooleanVar(value=self.cfg.get('import', {}).get('allow_override', True))
-        cb_ovr = ctk.CTkCheckBox(imi, text="Перехват игровых моделей (Abilities/Units/ReplaceableTextures)",
+        cb_ovr = ctk.CTkCheckBox(colR, text="Перехват игровых моделей (Abilities/Units/ReplaceableTextures)",
                                  variable=self.v_override, font=FONT_SMALL)
         cb_ovr.pack(anchor="w", pady=(0, 6))
         Tooltip(cb_ovr, "ВКЛ: файлы по стандартным путям WC3 копируются поверх\nи заменяют модель ГЛОБАЛЬНО для всей карты приёмника.\nВЫКЛ: такие ассеты пропускаются (игровые модели приёмника не трогаются).\nПо умолчанию ВКЛ (как раньше).")
         # 03.11: import.copy_dirs и mdl_autocopy — конфиг↔UI вместе
-        ctk.CTkLabel(imi, text="Каталоги копирования (через запятую):",
+        ctk.CTkLabel(colR, text="Каталоги копирования (через запятую):",
                      font=FONT_SMALL, anchor="w").pack(fill="x", pady=(6, 0))
-        self.e_copydirs = ctk.CTkEntry(imi, font=FONT_MONO, height=28)
+        self.e_copydirs = ctk.CTkEntry(colR, font=FONT_MONO, height=28)
         self.e_copydirs.pack(fill="x")
         Tooltip(self.e_copydirs, "Какие каталоги донора копировать целиком\n"
                                 "(import.copy_dirs). По умолчанию resource, sound.\n"
                                 "Внутри них работают исключения из списка выше.")
         self.v_mdlauto = tk.BooleanVar(value=True)
-        cb_mdl = ctk.CTkCheckBox(imi, text="Автокопирование .mdl рядом с .mdx",
+        cb_mdl = ctk.CTkCheckBox(colR, text="Автокопирование .mdl рядом с .mdx",
                                  variable=self.v_mdlauto, font=FONT_SMALL,
                                  checkbox_width=18, checkbox_height=18)
         cb_mdl.pack(anchor="w", pady=(4, 0))
