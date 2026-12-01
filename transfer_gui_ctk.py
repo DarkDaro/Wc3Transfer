@@ -889,6 +889,8 @@ class App(ctk.CTk):
         self._nav_service.go(self.cfg.get('ui', {}).get('nav_svc', 'check'))
         # 01.12 (v6.12-чанк4): память секции «Геометрии» (ui.nav_geom)
         self._nav_geometry.go(self.cfg.get('ui', {}).get('nav_geom', 'deco'))
+        # 01.12 (v6.12-чанк5): память секции «Сравнения» (ui.nav_cmp)
+        self._nav_compare.go(self.cfg.get('ui', {}).get('nav_cmp', 'maps'))
         # 19.09 (v7-fix): восстановить режим ПОСЛЕ
         # отрисовки окна (configure до первого рендера
         # ломает pack-геометрию главного окна — окно
@@ -1494,17 +1496,30 @@ class App(ctk.CTk):
         # баффы/улучшения/...) и пишет текстовый отчёт в <конфиг>_work/.
         # Пустое поле карты = донор/приёмник из вкладки Перенос.
         self._cmp_report = ''
-        # 09.11 (v6.4.2): вкладка — в скролле. Раньше карточка «Отчёт»
-        # расширялась (fill=both, expand) и на малой высоте окна съедала
-        # место: сначала выдавливалась карточка «До/после» с кнопками
-        # снапшота, при ещё меньшей высоте срезались и кнопки «Сравнить»
-        # /«Открыть отчёт». В скролле все карточки и кнопки доступны
-        # всегда; текстбоксу отчёта задана фиксированная высота 320.
-        c_scroll = ctk.CTkScrollableFrame(tab_c, fg_color="transparent")
-        c_scroll.pack(fill="both", expand=True)
-        cmpf1, cmpi1 = self._card(c_scroll, "Карты для сравнения",
+        # 09.11 (v6.4.2): текстбоксу отчёта задана фиксированная высота 320
+        # (раньше карточка «Отчёт» расширялась и на малой высоте окна
+        # съедала место). 01.12 (v6.12, Obsidian): навигатор секций, как
+        # на остальных вкладках — слева разделы, справа ОДНА карточка за
+        # раз во всю ширину.
+        cmp_nav = SectionNav(
+            tab_c, [
+                ('maps',   'Карты',
+                 'Карта A (как было) и карта B (как стало);\nпусто = донор/приёмник из «Переноса».'),
+                ('cats',   'Что сравнивать',
+                 'Категории данных и опции отчёта.'),
+                ('report', 'Отчёт',
+                 'Результат текстом: открыть и копировать.'),
+                ('snap',   'До/после',
+                 'Снапшот приёмника и изменения\nсо снапшота.'),
+            ],
+            width=178, title='Разделы',
+            on_change=lambda k: self.cfg.setdefault('ui', {})
+            .__setitem__('nav_cmp', k))
+        cmp_nav.pack(fill="both", expand=True, padx=10, pady=4)
+        self._nav_compare = cmp_nav
+        cmpf1, cmpi1 = self._card(cmp_nav.page('maps'), "Карты для сравнения",
                                   subtitle="Пустое поле = карта из вкладки Перенос (донор / приёмник)")
-        cmpf1.pack(fill="x", padx=10, pady=(8, 4))
+        cmpf1.pack(fill="x", pady=4)
 
         def _cmp_row(label, tip):
             row = ctk.CTkFrame(cmpi1, fg_color="transparent")
@@ -1530,9 +1545,9 @@ class App(ctk.CTk):
             "lni-папка второй карты (с подпапкой table/).\n"
             "Пусто = приёмник из вкладки Перенос.")
 
-        cmpf2, cmpi2 = self._card(c_scroll, "Что сравнивать",
+        cmpf2, cmpi2 = self._card(cmp_nav.page('cats'), "Что сравнивать",
                                   subtitle="Категории данных и опции отчёта")
-        cmpf2.pack(fill="x", padx=10, pady=(4, 4))
+        cmpf2.pack(fill="x", pady=4)
         cmp_row2 = ctk.CTkFrame(cmpi2, fg_color="transparent")
         cmp_row2.pack(fill="x")
         self.v_cmp_cats = {}
@@ -1562,10 +1577,9 @@ class App(ctk.CTk):
         Tooltip(cb_files, "Дополнительный блок: какие файлы map/ и trigger/ есть\n"
                           "только в одной карте (имена и размеры, без содержимого).")
 
-        cmpf3, cmpi3 = self._card(c_scroll, "Отчёт",
+        cmpf3, cmpi3 = self._card(cmp_nav.page('report'), "Отчёт",
                                   subtitle="Результат — текстом, копируется целиком (ПКМ или «Копировать всё»)")
-        # 09.11 (v6.4.2): pack самой карточки — ниже, ПОСЛЕ карточки
-        # «До/после» (порядок паковки = приоритет места при малой высоте).
+        cmpf3.pack(fill="x", pady=4)
         cmp_btns = ctk.CTkFrame(cmpi3, fg_color="transparent")
         cmp_btns.pack(fill="x")
         self.b_cmp_run = ctk.CTkButton(cmp_btns, text="Сравнить", width=130, height=30,
@@ -1588,13 +1602,10 @@ class App(ctk.CTk):
         # Оркестратор сам снимает снапшот перед боевым прогоном и печатает
         # дифф после; здесь — то же вручную в любой момент: запомнил
         # приёмник до эксперимента -> что изменилось после.
-        cmpf4, cmpi4 = self._card(c_scroll, "Приёмник: до/после (снапшот файлов)",
+        cmpf4, cmpi4 = self._card(cmp_nav.page('snap'),
+                                  "Приёмник: до/после (снапшот файлов)",
                                   subtitle="Что изменилось в приёмнике между прогонами")
-        # 09.11 (v6.4.2): pack «Отчёта» — после карточки «До/после», чтобы
-        # сохранить экранный порядок карточек (Карты -> Что сравнивать ->
-        # Отчёт -> До/после); вкладка в скролле — все кнопки видимы всегда.
-        cmpf4.pack(side="bottom", fill="x", padx=10, pady=(4, 8))
-        cmpf3.pack(fill="x", padx=10, pady=(4, 8))
+        cmpf4.pack(fill="x", pady=4)
         cmp_row4 = ctk.CTkFrame(cmpi4, fg_color="transparent")
         cmp_row4.pack(fill="x")
         self.b_snap = ctk.CTkButton(cmp_row4, text="Снапшот приёмника", width=150,
