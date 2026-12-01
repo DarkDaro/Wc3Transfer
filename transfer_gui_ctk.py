@@ -765,6 +765,10 @@ class App(ctk.CTk):
             self.bind_all('<Control-Key-%d>' % i,
                           lambda e, t=tabname: self._goto_tab(t))
         self.bind_all('<Control-s>', lambda e: self._save_cfg_user())
+        # 01.12 (v6.11): Alt+стрелки — назад/вперёд по секциям «Переноса»
+        # (в полях ввода не конфликтуют: там слово двигают Ctrl+стрелки)
+        self.bind_all('<Alt-Left>', lambda e: self._nav_step(-1))
+        self.bind_all('<Alt-Right>', lambda e: self._nav_step(1))
 
     # ---------- построение UI ----------
 
@@ -815,6 +819,8 @@ class App(ctk.CTk):
         """Показать секцию навигатора: остальные прячутся (pack_forget),
         пункт сайдбара подсвечивается — фон surface2 и обычный текст,
         как активная строка списка файлов в Obsidian."""
+        if key not in self._pages:
+            key = 'stages'
         for k, pg in self._pages.items():
             if k == key:
                 pg.pack(fill="both", expand=True)
@@ -826,6 +832,32 @@ class App(ctk.CTk):
             else:
                 b.configure(fg_color="transparent", text_color=T('muted'))
         self._nav_cur = key
+        # 01.12 (v6.11): счётчик секций в сайдбаре и запоминание
+        # последней секции (ui.nav_page пишется при ближайшем сохранении
+        # конфига — здесь только в память, чтобы не писать файл во время
+        # построения окна)
+        try:
+            _idx = self._nav_order.index(key)
+            self.lbl_nav_pos.configure(
+                text="%d / %d" % (_idx + 1, len(self._nav_order)))
+        except Exception:
+            pass
+        try:
+            self.cfg.setdefault('ui', {})['nav_page'] = key
+        except Exception:
+            pass
+
+    def _nav_step(self, delta):
+        """«Назад/Далее» по секциям навигатора (кнопки сайдбара и
+        Alt+стрелки). Действует только когда открыта вкладка «Перенос»;
+        по концам списка ходит по кругу."""
+        try:
+            if self.tabview.get() != 'Перенос':
+                return
+            _idx = self._nav_order.index(self._nav_cur)
+        except Exception:
+            return
+        self._nav_go(self._nav_order[(_idx + delta) % len(self._nav_order)])
 
     # ---------- 08.11 (v6.4): акцент как в Obsidian ----------
 
@@ -1993,6 +2025,27 @@ class App(ctk.CTk):
             _b.pack(fill="x", padx=6, pady=1)
             Tooltip(_b, self._nav_hints[_k])
             self._nav_btns[_k] = _b
+        # 01.12 (v6.11): внизу сайдбара — «Назад/Далее» по секциям и
+        # счётчик (как пагинация в мастерах Obsidian-подобных приложений)
+        _nb = ctk.CTkFrame(nav, fg_color="transparent")
+        _nb.pack(side="bottom", fill="x", padx=6, pady=(6, 8))
+        self.b_nav_prev = ctk.CTkButton(
+            _nb, text="‹", width=30, height=26, font=FONT_SMALL,
+            fg_color="transparent", border_width=1,
+            border_color=T('border2'), text_color=T('muted'),
+            hover_color=T('hover'), command=lambda: self._nav_step(-1))
+        self.b_nav_prev.pack(side="left")
+        Tooltip(self.b_nav_prev, "Предыдущая секция (Alt+стрелка влево).")
+        self.lbl_nav_pos = ctk.CTkLabel(_nb, text="", font=FONT_MICRO,
+                                        text_color=T('faint'))
+        self.lbl_nav_pos.pack(side="left", fill="x", expand=True)
+        self.b_nav_next = ctk.CTkButton(
+            _nb, text="›", width=30, height=26, font=FONT_SMALL,
+            fg_color="transparent", border_width=1,
+            border_color=T('border2'), text_color=T('muted'),
+            hover_color=T('hover'), command=lambda: self._nav_step(1))
+        self.b_nav_next.pack(side="right")
+        Tooltip(self.b_nav_next, "Следующая секция (Alt+стрелка вправо).")
         self._page_host = ctk.CTkFrame(mid, fg_color="transparent")
         self._page_host.pack(side="left", fill="both", expand=True)
 
@@ -2736,7 +2789,8 @@ class App(ctk.CTk):
         # с подписанными строками (Подготовка / Прогон / Донор) — раньше
         # это были два безымянных ряда кнопок без контекста
         # 01.12 (v6.11): каркас навигатора собран — показать стартовую секцию
-        self._nav_go('stages')
+        # (последняя открытая хранится в конфиге ui.nav_page)
+        self._nav_go(self.cfg.get('ui', {}).get('nav_page', 'stages'))
 
         runf, runi = self._card(tab_t, "Запуск и управление",
                                 accent=DANGER)
