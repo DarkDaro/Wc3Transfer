@@ -5894,31 +5894,15 @@ class App(ctk.CTk):
         self._run(args)
 
     def _verify_only(self):
-        if self.running:
-            messagebox.showwarning('Занято', 'Прогон уже выполняется — дождись завершения.')
-            return
-        # 25.10 (T1): запись через общий writer (атомарно, с .bak)
-        try:
-            if not self._save_cfg():
-                raise RuntimeError('файл конфига не читается (битый JSON)')
-        except Exception as e:
-            self._log('Прогон не стартовал: конфиг не записан: %s' % e, 'err')
-            self._toast('Прогон не стартовал: конфиг не записан', 'err')
-            return
-        cmd = [sys.executable, '-u', os.path.join(HERE, 'stage_verify.py'), self._cfg_path()]
-        # 19.09: в режиме Обслуживания — без маппинга
-        # (маппинг от чужого переноса даёт ложные
-        # «нет секций в приёмнике»)
+        # 04.12 (аудит): через оркестратор (--verify) — тот же путь, что
+        # и терминал. Раньше GUI звал stage_verify.py напрямую: флаг
+        # --verify в scope-фильтре _run был мёртвым маркером, а сборка
+        # команды дублировалась. --no-map в Обслуживании — как раньше
+        # (маппинг от чужого переноса даёт ложные «нет секций в приёмнике»).
+        args = ['--verify']
         if self.mode_seg.get() == 'Обслуживание':
-            cmd.append('--no-map')
-        self._log('>>> Верификация приёмника (без переноса)', 'ok')
-        self.running = True
-        self._full_run = False
-        self._run_failed = False
-        self.status.configure(text='верификация...')
-        # 03.11 (аудит): «Стоп» активен и для верификации
-        self.b_stop.configure(state='normal')
-        threading.Thread(target=self._worker, args=(cmd,), daemon=True).start()
+            args.append('--no-map')
+        self._run(args)
 
     def _verify_native_save(self):
         """04.11: снять базу родных предупреждений приёмника (--save-native).
@@ -8394,7 +8378,10 @@ class App(ctk.CTk):
             self._save_cfg()
             self._log('Перенос триггеров: %s -> %s' % (len(sel) if sel else 'ВСЁ', ', '.join(sel[:8]) + ('...' if len(sel) > 8 else '')))
             win.destroy()
-            self._run([['--stage', 'code'], ['--stage', 'verify']])
+            # 04.12 (аудит): --triggers — один живой сервис-флаг оркестратора
+            # (code+verify одним прогоном) вместо двух процессов --stage.
+            # Маркер --triggers в scope-фильтре _run больше не мёртвый.
+            self._run([['--triggers']])
 
         ctk.CTkButton(btns, text='ПЕРЕНЕСТИ ВЫБРАННЫЕ', height=36,
                       fg_color=OKGREEN, hover_color=OKGREEN_H,

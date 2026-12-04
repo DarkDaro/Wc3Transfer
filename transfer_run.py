@@ -557,6 +557,30 @@ def main():
                     help='разрешить прогон, если у донора catalog.lml пуст '
                          'при живом war3map.j (защита/оптимизатор вырезали '
                          'WE-данные)')
+    # 04.12 (аудит): сервис-режимы обслуживания — те же операции, что
+    # кнопки/окна GUI («Верификация», «Чистка объектов...», «Починить
+    # таблицы», «Триггеры...»), теперь и из терминала. До этого флаги
+    # --verify/--cleanup/--repair/--triggers были мёртвыми маркерами
+    # в scope-фильтре _run GUI: оркестратор их не принимал.
+    ap.add_argument('--verify', action='store_true',
+                    help='проверка приёмника без переноса (stage_verify; '
+                         'ничего не пишет в карту)')
+    ap.add_argument('--no-map', action='store_true',
+                    help='для --verify: только приёмник, без маппинга '
+                         '(обслуживание карты без донора)')
+    ap.add_argument('--cleanup', action='store_true',
+                    help='скан чистки приёмника: суффиксы/битые равкоды/'
+                         'unused/каскад (отчёт; удаление — с выбором строк '
+                         'в окне чистки GUI)')
+    ap.add_argument('--repair', action='store_true',
+                    help='скан починки таблиц приёмника; с --apply — '
+                         'применить правки (бэкап + журнал)')
+    ap.add_argument('--apply', action='store_true',
+                    help='для --repair: применить правки к таблицам '
+                         '(бэкап + журнал)')
+    ap.add_argument('--triggers', action='store_true',
+                    help='перенос только триггеров: этапы code+verify '
+                         'одним прогоном (как окно «Триггеры...» в GUI)')
     args = ap.parse_args()
 
     if args.stage and args.stage not in STAGES:
@@ -580,6 +604,91 @@ def main():
             sys.exit(1)
         print('=== КОНФИГ ГОТОВ: ошибок нет, предупреждений %d' % len(_warns))
         return
+
+    # 04.12 (аудит): сервис-режимы (см. help выше). Работают до машины
+    # состояния: state не пишут, приёмник не переносят (кроме --triggers,
+    # который и есть штатный прогон этапов code+verify).
+    if args.verify:
+        # та же операция, что кнопка «Верификация» GUI: stage_verify.py
+        # <конфиг> [--no-map]; в Обслуживании GUI передаёт --no-map
+        import subprocess
+        _cmd = [sys.executable, '-u', os.path.join(HERE, 'stage_verify.py'),
+                CFG_PATH]
+        if args.no_map:
+            _cmd.append('--no-map')
+        sys.exit(subprocess.call(_cmd))
+    if args.cleanup:
+        # скан чистки на приёмнике — как «Скан» в окне чистки GUI.
+        # Удаление НЕ дублируем: в GUI строки выбирают вручную (каскад
+        # и unused решает человек), терминалом только отчёт.
+        _t = cfg.get('target', '')
+        if not os.path.isdir(_t):
+            print('ОШИБКА: приёмник не найден: %s' % _t)
+            sys.exit(2)
+        import stage_cleanup as _sc
+        _cc = cfg.get('cleanup', {})
+        _pats = _cc.get('suffix_patterns') or _sc.DEFAULT_SUFFIX_PATTERNS
+        _manual = _cc.get('manual_ids', {})
+        _protect = {}
+        _pp = cfgwork.file(CFG_PATH, 'cleanup_protect.json')
+        if os.path.exists(_pp):
+            try:
+                _protect = json.load(io.open(_pp, 'rb'))
+            except Exception as _e:
+                print('ВНИМАНИЕ: cleanup_protect.json не читается (%s) — '
+                      'скан без защитного списка' % _e)
+        _res = _sc.scan(_t, _pats, _manual, _protect, cfgp=CFG_PATH,
+                        progress=lambda m: print('  ' + m))
+        print('=== СКАН ЧИСТКИ: %s' % _t)
+        _n = 0
+        for _tt, _d in _res['suffix'].items():
+            for _sid, _v in _d.items():
+                print('  суффикс/ручной: [%s] %s %s (%s)'
+                      % (_tt, _sid, _v.get('name') or '', _v.get('suffix', '')))
+                _n += 1
+        for _tt, _d in _res['badcode'].items():
+            for _sid, _v in _d.items():
+                print('  битый равкод: [%s] %s %s'
+                      % (_tt, _sid, _v.get('name') or ''))
+                _n += 1
+        for _tt, _d in _res['unused'].items():
+            for _sid, _v in _d.items():
+                print('  неиспользуемый: [%s] %s %s'
+                      % (_tt, _sid, _v.get('name') or ''))
+                _n += 1
+        for _i, _w in enumerate(_res.get('waves', []), 1):
+            for _sid, _v in _w.items():
+                print('  каскад, волна %d: [%s] %s %s <- %s'
+                      % (_i, _v['type'], _sid, _v.get('name') or '',
+                         ', '.join(_v.get('owners', []))))
+                _n += 1
+        print('Всего кандидатов: %d. Удаление — из окна чистки GUI '
+              '(выбор строк, бэкап, журнал).' % _n)
+        return
+    if args.repair:
+        # 21.10: пути починки настраиваемые (repair.backup_dir),
+        # дефолт — <имя конфига>_work/<safety.backup_dir>/repair (как в GUI)
+        _t = cfg.get('target', '')
+        if not os.path.isdir(_t):
+            print('ОШИБКА: приёмник не найден: %s' % _t)
+            sys.exit(2)
+        import stage_repair as _sr
+        _rc = cfg.get('repair', {})
+        _sbd = cfg.get('safety', {}).get('backup_dir', 'transfer_backup')
+        _bdir = _rc.get('backup_dir') or os.path.join(
+            cfgwork.dir(CFG_PATH), _sbd, 'repair')
+        _lines, _total = _sr.repair(
+            _t, None, _bdir, do=bool(args.apply), cfgp=CFG_PATH,
+            progress=lambda m: print('  ' + m))
+        for _l in _lines:
+            print(_l)
+        if args.apply:
+            print('=== ПОЧИНКА ПРИМЕНЕНА: правок %d ===' % _total)
+        else:
+            print('=== СКАН ПОЧИНКИ: проблем %d. '
+                  'Применить: --repair --apply (бэкап + журнал) ===' % _total)
+        return
+
     # 25.10: неизвестный движок tables не должен молча откатываться на
     # legacy, иначе эксперимент выглядит включённым, а работает старый код.
     try:
@@ -746,7 +855,16 @@ def main():
         log(cfg, 'ПЕРЕМАППИНГ ЗАВЕРШЁН')
         return
 
-    if args.all or args.stage or args.dry_run or args.loop:
+    # 04.12 (аудит): --triggers — перенос только триггеров: этапы
+    # code+verify одним прогоном (то же, что окно «Триггеры...» GUI,
+    # которое раньше звало --stage code и --stage verify двумя процессами)
+    if args.triggers:
+        if args.stage or args.all or args.loop:
+            print('ОШИБКА: --triggers не сочетается с --stage/--all/--loop')
+            sys.exit(2)
+        stages = ['code', 'verify']
+
+    if args.all or args.stage or args.dry_run or args.loop or args.triggers:
         # 04.11: ЦЕЛЫЙ прогон (--all/--loop/--dry-run) — сначала полная
         # валидация: битый путь/таблица/набор ловится СРАЗУ, а не падением
         # этапа посреди прогона. Одиночный --stage НЕ проверяется (легальные
@@ -781,7 +899,8 @@ def main():
         # неразличимы (append без маркеров)
         log(cfg, '=== ПРОГОН %s | пара %s -> %s | %s ===' % (
             ('dry-run ' if args.dry_run else '') + ('loop' if args.loop else
-             'stage ' + args.stage if args.stage else 'all'),
+             'stage ' + args.stage if args.stage else
+             ('triggers' if args.triggers else 'all')),
             cfg['source'], cfg['target'],
             time.strftime('%Y-%m-%d %H:%M:%S')))
         # 25.10 (T5): ограничение code.only_dirs раньше срабатывало тихо:
