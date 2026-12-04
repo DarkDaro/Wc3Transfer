@@ -50,6 +50,24 @@ import sys
 import tempfile
 from pathlib import Path
 
+# 04.12 (аудит): --help — ранний выход до разбора argv. Гейт
+# tests/test_cli_parity.py сверяет флаги GUI с живым выводом --help
+# (сильная проверка вместо сверки по исходнику). Текст собран из
+# шапки файла скриптом scripts/add_help_flags.py.
+_USAGE = """\
+tool_integrity.py — справка (--help).
+
+
+
+Флаги: --count, --porcelain, --repair, --selftest
+
+Полное описание — шапка файла и docs/PROJECT_MAP.md.
+"""
+if __name__ == '__main__' and '--help' in sys.argv:
+    print(_USAGE)
+    sys.exit(0)
+
+
 HERE = Path(__file__).resolve().parent
 
 # --- обязательные наборы (метафайл живёт руками: добавил файл — допиши) ---

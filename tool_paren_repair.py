@@ -34,6 +34,24 @@ import io
 import os
 import sys
 
+# 04.12 (аудит): --help — ранний выход до разбора argv. Гейт
+# tests/test_cli_parity.py сверяет флаги GUI с живым выводом --help
+# (сильная проверка вместо сверки по исходнику). Текст собран из
+# шапки файла скриптом scripts/add_help_flags.py.
+_USAGE = """\
+tool_paren_repair.py — справка (--help).
+
+
+
+Флаги: --fix
+
+Полное описание — шапка файла и docs/PROJECT_MAP.md.
+"""
+if __name__ == '__main__' and '--help' in sys.argv:
+    print(_USAGE)
+    sys.exit(0)
+
+
 
 def _scan_line(line, in_str):
     """(индекс, дельта) для скобок вне строк/комментариев; in_str сбрасывается

@@ -39,6 +39,24 @@ import re
 import sys
 from collections import Counter
 
+# 04.12 (аудит): --help — ранний выход до разбора argv. Гейт
+# tests/test_cli_parity.py сверяет флаги GUI с живым выводом --help
+# (сильная проверка вместо сверки по исходнику). Текст собран из
+# шапки файла скриптом scripts/add_help_flags.py.
+_USAGE = """\
+tool_code_check.py — справка (--help).
+
+
+
+Флаги: --entry-prefix
+
+Полное описание — шапка файла и docs/PROJECT_MAP.md.
+"""
+if __name__ == '__main__' and '--help' in sys.argv:
+    print(_USAGE)
+    sys.exit(0)
+
+
 FUNC_DEF = re.compile(r'^\s*(?:constant\s+)?function\s+([A-Za-z_]\w*)\s+takes\b')
 GLOB_DEF = re.compile(
     r'^\s*(?:constant\s+)?(\w+)\s+(?:array\s+)?([A-Za-z_]\w*)\s*(?:=[^=].*)?$')

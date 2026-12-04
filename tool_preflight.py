@@ -55,6 +55,62 @@ import subprocess
 import sys
 import tempfile
 
+# 04.12 (аудит): --help — ранний выход до разбора argv. Гейт
+# tests/test_cli_parity.py сверяет флаги GUI с живым выводом --help
+# (сильная проверка вместо сверки по исходнику). Текст собран из
+# шапки файла скриптом scripts/add_help_flags.py.
+_USAGE = """\
+tool_preflight.py — справка (--help).
+
+tool_preflight.py — ПРЕФЛАЙТ-ВАЛИДАТОР lni-карты перед выдачей (R-01/TD-12,
+20.11). Повод: утилита хрупкая, совместимость с редактором тяжело
+поддерживать, а самые сильные проверки должны запускаться одним
+запуском и без WE.
+
+Основание (REWORK_PLAN.md, разведка 19.11): у w3x2lni НЕТ отдельного
+CLI-валидатора — самый сильный интегральный тест лни-папки это сама
+сборка lni->w3x (StormLib + все конвертеры + встроенные проверки
+checker.lua/frontend_wtg). knowledge/05_W3X2LNI.md § «Команды CLI».
+
+Что делает (read-only, исходники карты не трогает):
+шаг 1. tool_lml_check по карте (грамматика lml, каталог, глобалки);
+шаг 2. tool_trigger_check по карте (баланс endfunction, BOM, код);
+шаг 3. поиск базы w3x2lni (--base, затем transfer_config.json:
+source -> родитель папки; mapping.prebuilt_dir -> корень базы);
+при найденной базе — сборка lni->w3x «w2l.exe lni <карта>
+<tmp>/preflight.w3x» ВО ВРЕМЕННУЮ папку (исходники не тронуты,
+tmp удаляется) + разбор вывода и <база>/log/report.log.
+Вердикт: ГОТОВО / НЕ ГОТОВО со списком причин. Ошибки сборки —
+не готово; предупреждения — не блокируют.
+
+Коды префлайта (находки суб-инструментов цитируются дословно):
+PF-E1 путь не lni-папка (нет trigger/);
+PF-E2 mark-файл .w3x есть, но байты 9-12 не W2L\\x01 — w3x2lni
+отвергает папку (frontend_lml «UNSUPPORTED_LNI_MARK», convert.lua);
+PF-E3 tool_lml_check: ошибки (E/S/V-находки или код входа 2);
+PF-E4 tool_trigger_check: ошибки кода (.j);
+PF-E5 сборка не удалась: exit failed/error, report уровня 1
+(WTG_UI_NOT_FOUND, WTG_ERROR_ARG, TEXT_TOO_LONG_IN_WTG, «commas
+and double quotes», «Need complete (listfile)»), rc != 0, таймаут;
+PF-E6 --base указан, но папка не похожа на базу (нет w2l.exe/w3x2lni.exe
+или script/);
+PF-W1 mark-файл .w3x отсутствует (w3x2lni идёт дальше без lni-режима);
+PF-W2 tool_lml_check: только предупреждения (W-класс);
+PF-W3 сборка: предупреждения (report уровня 2);
+PF-W4 в папке нет map/ (бинарных данных карты);
+PF-W5 база w3x2lni изменилась с прошлого прогона (отпечаток канон-файлов
+§7 FORMAT_RESEARCH.md в logs/w3x2lni_base.json) — прогони сверку;
+PF-I1 информ: сборка пропущена (база не найдена / --skip-build).
+
+Флаги: --base, --config, --out, --selftest, --skip-build, --timeout
+
+Полное описание — шапка файла и docs/PROJECT_MAP.md.
+"""
+if __name__ == '__main__' and '--help' in sys.argv:
+    print(_USAGE)
+    sys.exit(0)
+
+
 REPO = os.path.dirname(os.path.abspath(__file__))
 CHECKER_TIMEOUT = 300          # сек на каждый чекер
 BUILD_TIMEOUT = 1800           # сек на сборку lni->w3x

@@ -29,6 +29,51 @@
 #   только репортятся (не чинятся автоматически).
 import io, os, sys, json, glob
 
+# 04.12 (аудит): --help — ранний выход до разбора argv. Гейт
+# tests/test_cli_parity.py сверяет флаги GUI с живым выводом --help
+# (сильная проверка вместо сверки по исходнику). Текст собран из
+# шапки файла скриптом scripts/add_help_flags.py.
+_USAGE = """\
+tool_lni_escape_fix.py — справка (--help).
+
+07.11: починка невалидных Lua-escape в table/*.ini ГОТОВОГО приёмника.
+07.11 (вечер): правила сверены с исходниками w3x2lni (см. lni_escape.py):
+парсер lni (actboy168/lni, lni_parser.h parse_string) принимает в
+кавычках только \\" \\' \\\\ \\a\\b\\f\\n\\r\\t\\v \\ddd(<=255); \\x \\u \\z
+закомментированы с начального коммита (никогда не работали).
+
+Прогон LOWWWW222 07.11: сборка карты падает
+ability:93973: invalid escape sequence near '\\В'
+(frontend_lni.lua:26 -> модуль lni; ошибка выводится как файл:строка).
+Повторный этап tables существующие секции НЕ переписывает (они уже в
+приёмнике, to_move их пропускает), поэтому текущий приёмник чинится
+этим инструментом:
+
+python tool_lni_escape_fix.py transfer_config2.json           # чинить
+python tool_lni_escape_fix.py transfer_config2.json --dry-run # показать
+python tool_lni_escape_fix.py C:/AgentLetta/LOWWWW222         # по каталогу
+
+21.11 (v6.8.0): перед записью оригинал бэкапится рядом как
+<имя>.ini.bak_escapeN (домашний стиль пишущих инструментов; GUI-окно
+«Эскейпы lni: починить...» подставляет --dry-run для скана).
+
+Правило то же, что в санитайзере этапа tables (lni_escape.py):
+НЕ трогаются только данные самого w3x2lni (он пишет через Lua %q):
+\\\\ \\" \\r и \\ddd <= 255; ВСЁ иное после одиночного `\\` удваивается —
+и краш-векторы (\\В, \\x, \\u, \\z, \\ddd>255), и молчаливая порча
+донорских путей (\\t -> табуляция, \\n -> перевод строки). Блоки
+[=[ ]=] не трогаются. Незакрытые строки и backslash вне кавычек
+только репортятся (не чинятся автоматически).
+
+Флаги: --dry-run
+
+Полное описание — шапка файла и docs/PROJECT_MAP.md.
+"""
+if __name__ == '__main__' and '--help' in sys.argv:
+    print(_USAGE)
+    sys.exit(0)
+
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lni_escape
 

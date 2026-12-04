@@ -19,6 +19,41 @@
 # Коды выхода: 0 — нет E (верdict ГОТОВО/ГОТОВО С ЗАМЕЧАНИЯМИ), 1 — есть E.
 import io, os, re, sys
 
+# 04.12 (аудит): --help — ранний выход до разбора argv. Гейт
+# tests/test_cli_parity.py сверяет флаги GUI с живым выводом --help
+# (сильная проверка вместо сверки по исходнику). Текст собран из
+# шапки файла скриптом scripts/add_help_flags.py.
+_USAGE = """\
+tool_import_limits.py — справка (--help).
+
+tool_import_limits.py — TD-16 (20.11): лимиты импортов WC3 1.26
+
+Источник правил: knowledge/02_MAP_CONTAINER.md (WC3 Map Doctor):
+- точка в имени файла импорта = отказ редактора;
+- формат .tif = отказ редактора;
+- текстуры > 512 px критичны для 1.26 (может отказать);
+- недопустимые символы пути (<>:"|?* и /) — отказ MPQ.
+
+Проверяет table/imp.ini приёмника (lni-раскладка w3x2lni):
+E1 точка в имени файла (больше одной точки в basename)
+E2 расширение .tif/.tiff
+E3 недопустимые символы в пути
+W1 имя файла без расширения (WE может не подхватить)
+W2 текстура > 512 px (по шапке TGA/BLP; критично для 1.26)
+
+Коды: python tool_import_limits.py <lni_root> [--out файл]
+Самотест: python tool_import_limits.py --selftest
+Коды выхода: 0 — нет E (верdict ГОТОВО/ГОТОВО С ЗАМЕЧАНИЯМИ), 1 — есть E.
+
+Флаги: --out, --selftest
+
+Полное описание — шапка файла и docs/PROJECT_MAP.md.
+"""
+if __name__ == '__main__' and '--help' in sys.argv:
+    print(_USAGE)
+    sys.exit(0)
+
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 FMT = {'E1': 'ОШИБКА (отказ WE)', 'E2': 'ОШИБКА (отказ WE)',
