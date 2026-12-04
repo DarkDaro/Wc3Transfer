@@ -1,0 +1,271 @@
+# -*- coding: utf-8 -*-
+# tests/test_cli_parity.py — аудит консистентности GUI <-> CLI (01.12).
+#
+# Повод: проверка, что GUI-кнопки и терминальные команды работают
+# одинаково — каждый скрипт, который зовёт GUI, существует; каждый
+# флаг, который GUI передаёт, принимается скриптом; команды не
+# содержат молчаливых пустых/None аргументов; на пустых полях
+# сборщик команд шумит (ValueError), а не строит битую команду.
+#
+# Часть A (статическая, без GUI): AST-скан transfer_gui_ctk.py —
+#   A1. каждая ссылка на .py-скрипт (os.path.join(HERE, 'x.py')) —
+#       существующий файл в корне репо;
+#   A2. каждый '--флаг' в функции, где упоминается скрипт, есть в
+#       исходнике хотя бы одного скрипта этой функции (ловит
+#       переименования флагов в CLI, после которых GUI молча
+#       передавал бы старый).
+# Часть B (живая, без дисплея — сборщики не трогают виджеты):
+#   B1. все 17 сборщиков App._cmd_*: на vals=['X']*8 возвращают
+#       список команд без None/пустых строк, скрипт команды
+#       существует, каждый --флаг принимается скриптом (сильно:
+#       `python script --help`; слабо: строка флага в исходнике,
+#       если --help не поддерживается);
+#   B2. на пустых vals [''] сборщик ИЛИ шумит ValueError, ИЛИ
+#       возвращает корректную команду — никогда None/мусор.
+# Запуск: python3 tests/test_cli_parity.py. Коды: 0 — ок, 1 — находки,
+# 3 — среда (нет customtkinter). В наборе CI (run_tests.sh).
+import ast
+import io
+import os
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, ROOT)
+
+GUI = os.path.join(ROOT, 'transfer_gui_ctk.py')
+
+fails = []
+notes = []
+
+
+def fail(msg):
+    fails.append(msg)
+
+
+def note(msg):
+    notes.append(msg)
+
+
+def script_path(name):
+    return os.path.join(ROOT, name)
+
+
+# списки-команды git — их флаги не относятся к скриптам репо
+GIT_WORDS = {'git', 'pull', 'push', 'fetch', 'rev-parse', 'clone',
+             'checkout', 'submodule', 'show-ref', 'merge-base'}
+
+
+def list_const_cmd_flags(node):
+    """Флаги '--x' из литерала списка/кортежа, похожего на команду.
+    Пропускаем: (а) кортежи-маркеры (все элементы '--x' и >= 4 —
+    фильтры scope, не команды), (б) списки git."""
+    consts = [x.value for x in ast.walk(node)
+              if isinstance(x, ast.Constant) and isinstance(x.value, str)]
+    flags = [c for c in consts if c.startswith('--') and len(c) > 2]
+    if not flags:
+        return []
+    if any(c in GIT_WORDS for c in consts):
+        return []
+    non_flags = [c for c in consts if not c.startswith('--')]
+    if not non_flags and len(flags) >= 4:
+        return []  # маркер-кортеж (scope-фильтр), не команда
+    return flags
+
+
+def tool_flags_strong(script):
+    """Флаги, которые скрипт РЕАЛЬНО принимает: вывод --help.
+    Запуск в tmp-cwd: у инструмента без argparse '--help' может
+    уехать в позиционный аргумент — мусорные записи не в репо."""
+    try:
+        r = subprocess.run(
+            [sys.executable, '-u', script, '--help'],
+            capture_output=True, timeout=20, cwd=tempfile.mkdtemp())
+    except (subprocess.TimeoutExpired, OSError) as e:
+        return None, 'запуск --help не удался: %s' % e
+    if r.returncode != 0:
+        return None, 'exit %d' % r.returncode
+    return (r.stdout.decode('utf-8', 'replace') +
+            r.stderr.decode('utf-8', 'replace')), None
+
+
+def check_flags_on_script(script, flags, where):
+    """Каждый --флаг должен приниматься скриптом. Сильно — через
+    --help; если инструмент --help не поддерживает — по исходнику."""
+    if not flags:
+        return
+    text, err = tool_flags_strong(script)
+    src = None
+    if text is None:
+        p = script_path(script) if not os.path.isabs(script) else script
+        with io.open(p, encoding='utf-8', errors='replace') as f:
+            src = f.read()
+        note('%s: %s — --help %s, сверка по исходнику' %
+             (where, os.path.basename(script), err))
+    for fl in sorted(flags):
+        if text is not None and fl in text:
+            continue
+        if src is not None and fl in src:
+            continue
+        fail('%s: %s не принимает флаг %s (нет ни в --help, ни в исходнике)'
+             % (where, os.path.basename(script), fl))
+
+
+# ---------- Часть A: статический AST-скан ----------
+with io.open(GUI, encoding='utf-8') as f:
+    gui_src = f.read()
+tree = ast.parse(gui_src)
+
+scripts_anywhere = set()
+
+
+def const_strs(node):
+    for x in ast.walk(node):
+        if isinstance(x, ast.Constant) and isinstance(x.value, str):
+            yield x.value
+
+
+for fn in [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)]:
+    fn_scripts = set()
+    for s in const_strs(fn):
+        if s.endswith('.py') and '/' not in s and '\\' not in s:
+            fn_scripts.add(s)
+    scripts_anywhere |= fn_scripts
+    # флаги ТОЛЬКО из командных списков (см. list_const_cmd_flags) —
+    # строковые константы '--x' вне списков (сравнения, маркеры) не флаги
+    fn_flags = set()
+    for x in ast.walk(fn):
+        if isinstance(x, (ast.List, ast.Tuple)):
+            fn_flags |= set(list_const_cmd_flags(x))
+    if fn_scripts and fn_flags:
+        for sc in sorted(fn_scripts):
+            p = script_path(sc)
+            if not os.path.exists(p):
+                fail('A1: %s: скрипт %s не существует' % (fn.name, sc))
+        # флаги функции против объединённого исходника её скриптов
+        union_src = ''
+        for sc in fn_scripts:
+            p = script_path(sc)
+            if os.path.exists(p):
+                with io.open(p, encoding='utf-8', errors='replace') as f:
+                    union_src += f.read()
+        for fl in sorted(fn_flags):
+            if fl not in union_src:
+                fail('A2: %s: флаг %s не найден в исходниках %s'
+                     % (fn.name, fl, ', '.join(sorted(fn_scripts))))
+
+# A1: даже вне функций — все ссылки на скрипты существуют
+for s in sorted(scripts_anywhere):
+    if not os.path.exists(script_path(s)):
+        fail('A1: ссылка на несуществующий скрипт %s' % s)
+
+print('A: функций со скриптами+флагами проверено, ссылок на скрипты: %d'
+      % len(scripts_anywhere))
+
+# ---------- Часть B: живой вызов сборщиков ----------
+try:
+    import transfer_gui_ctk as g
+except SystemExit:
+    print('КОД 3: импорт transfer_gui_ctk вышел с SystemExit '
+          '(нет customtkinter?) — pip install -r requirements.txt')
+    sys.exit(3)
+
+App = g.App
+import ast as _ast
+_app_cls = next(n for n in _ast.parse(gui_src).body
+                if isinstance(n, _ast.ClassDef) and n.name == 'App')
+builders = sorted(n.name for n in _app_cls.body
+                  if isinstance(n, _ast.FunctionDef)
+                  and n.name.startswith('_cmd_'))
+print('B: сборщиков _cmd_*: %d' % len(builders))
+
+# кэш --help по скрипту
+help_cache = {}
+script_src_cache = {}
+
+
+def flags_accepted(script, flags, where):
+    base = os.path.basename(script)
+    if script not in help_cache:
+        help_cache[script] = tool_flags_strong(script)
+    text, err = help_cache[script]
+    if text is None:
+        if script not in script_src_cache:
+            with io.open(script, encoding='utf-8', errors='replace') as f:
+                script_src_cache[script] = f.read()
+        note('B: %s: --help %s, флаги %s сверены по исходнику'
+             % (base, err, ', '.join(sorted(flags))))
+        src = script_src_cache[script]
+        for fl in flags:
+            if fl not in src:
+                fail('B: %s: флаг %s не найден в исходнике (сборка команды %s)'
+                     % (base, fl, where))
+        return
+    for fl in flags:
+        if fl not in text:
+            fail('B: %s: --help не знает флаг %s (сборка команды %s)'
+                 % (base, fl, where))
+
+
+def check_cmd(cmd, where):
+    if not isinstance(cmd, list) or not cmd:
+        fail('%s: команда не непустой список: %r' % (where, cmd))
+        return None
+    for el in cmd:
+        if not isinstance(el, str):
+            fail('%s: не-строковый элемент команды: %r' % (where, el))
+            return None
+        if not el.strip():
+            fail('%s: пустой/пробельный элемент команды (молчаливый null)'
+                 % where)
+            return None
+    pys = [el for el in cmd if el.endswith('.py')]
+    if not pys:
+        fail('%s: в команде нет .py-скрипта: %r' % (where, cmd))
+        return None
+    for p in pys:
+        if not os.path.exists(p):
+            fail('%s: скрипт команды не существует: %s' % (where, p))
+    return pys[0]
+
+
+DUMMY = ['X'] * 8
+for name in builders:
+    fn = getattr(App, name)
+    # B1: полные vals
+    try:
+        cmd = fn(None, list(DUMMY))
+    except ValueError as e:
+        fail('%s: ValueError на непустых vals: %s' % (name, e))
+        continue
+    except Exception as e:
+        fail('%s: неожиданное исключение на непустых vals: %r' % (name, e))
+        continue
+    sc = check_cmd(cmd, name)
+    if sc:
+        fls = [el for el in cmd if el.startswith('--')]
+        flags_accepted(sc, fls, name)
+    # B2: пустые vals — шум или корректная команда, никогда мусор
+    try:
+        cmd2 = fn(None, [''] * 8)
+    except ValueError:
+        continue  # шумный отказ — правильно
+    except Exception as e:
+        fail('%s: неожиданное исключение на пустых vals: %r' % (name, e))
+        continue
+    if cmd2 is None:
+        fail('%s: на пустых vals вернул None (молчаливый null)' % name)
+        continue
+    check_cmd(cmd2, name + '(пустые vals)')
+
+# ---------- Итог ----------
+for n in notes:
+    print('note:', n)
+if fails:
+    print('НАХОДКИ (%d):' % len(fails))
+    for m in fails:
+        print('  FAIL:', m)
+    sys.exit(1)
+print('CLI-PARITY: ОК — сборщики и флаги согласованы с CLI')
