@@ -173,6 +173,10 @@ python transfer_run.py --loop        # цикл с автоматическим 
 python transfer_run.py --remap       # пересчёт реестра и маппинга под пару карт
 python transfer_run.py --rollback    # откат к снимку последнего этапа
 python transfer_run.py --status     # состояние прогресса
+python transfer_run.py --verify     # только верификация приёмника (+--no-map без сверки маппинга)
+python transfer_run.py --cleanup    # скан чистки приёмника (удаление — в GUI, выбор строк вручную)
+python transfer_run.py --repair     # скан правок .j (--apply применить: бэкап + журнал)
+python transfer_run.py --triggers   # этапы code+verify одним прогоном
 ```
 
 Dry-run не меняет приёмник, но пересобирает рабочие файлы прогона
