@@ -1149,9 +1149,6 @@ class App(ctk.CTk):
                 pass
         self.destroy()
 
-    def _cfg_dir(self):
-        return os.path.dirname(os.path.abspath(self._cfg_path()))
-
     def _run_streamed(self, cmd, prefix='  ', on_line=None, timeout=None):
         """21.10: потоковый запуск инструмента — вывод идёт в журнал
         ПОСТРОЧНО. Раньше подокна собирали вывод subprocess.run до конца:
@@ -5875,9 +5872,6 @@ class App(ctk.CTk):
         except Exception:
             pass
         return win
-
-    def _log_add(self, msg):
-        self._log(msg)
 
     def _run_all(self):
         # 25.10 (T2): «ЗАПУСК (запись!)» — только запись, всегда --all.
