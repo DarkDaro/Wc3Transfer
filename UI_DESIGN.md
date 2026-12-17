@@ -30,7 +30,8 @@ CustomTkinter. Все решения проверены автотестами �
   прозрачные фреймы (gL/gR), слева «что», справа «как и запуск».
 - **Смоук-тесты вёрстки**: `tests/audit_gui_layout.py` (2 экрана),
   `tests/test_clip_menu.py` (все поля всех окон), `tests/audit_gui_buttons_map.py`,
-  `tests/audit_gui_selectors.py`, `tests/smoke_gui.py`.
+  `tests/audit_gui_selectors.py`, `tests/smoke_gui.py`,
+  `tests/audit_gui_clicks.py` (автоклик по каждой кнопке главного окна).
 
 ## 1. Структура окна
 

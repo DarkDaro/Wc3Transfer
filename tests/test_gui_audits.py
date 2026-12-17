@@ -23,6 +23,7 @@ AUDITS = [
     'audit_gui_selectors.py',     # селекторы vs методы App (AST, оффлайн)
     'smoke_gui.py',               # сборка App, гигиена виджетов, E2E (~10 с)
     'audit_gui_layout.py',        # окна не вылезают за экран (~10 с)
+    'audit_gui_clicks.py',        # автоклик по каждой кнопке главного окна
     'e2e_gui_repair.py',          # ремкомплект в живом GUI (~5 с)
 ]
 
