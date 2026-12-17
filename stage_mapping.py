@@ -122,11 +122,37 @@ def main():
     if os.path.exists(prev_p) and same_pair and not fresh:
         prev = json.load(io.open(prev_p, 'rb'))
         kept = 0
+        # 18.12: KEEP проверяет регистр против свежего реестра приёмника.
+        # Точное совпадение с ID приёмника — наша прошлая запись (её и
+        # держим), а вот ID, отличающийся только регистром, — конфликт:
+        # его отбрасываем, и основной цикл выдаст объекту свободный ID.
+        reg_lower = {}
+        for t_reg, secs in reg.get('tables', {}).items():
+            reg_lower[t_reg] = {sid.lower(): sid for sid in secs}
+        kept_lower = set()
+        kept_conflicts = []
         for k, v in prev.items():
             t, old = k.split(':', 1)
+            vl = str(v).lower()
+            clash = reg_lower.get(t, {}).get(vl)
+            if clash is not None and clash != v:
+                kept_conflicts.append('%s:%s -> %s (занято %s)'
+                                      % (t, old, v, clash))
+                continue
+            if (t, vl) in kept_lower:
+                kept_conflicts.append('%s:%s -> %s (дубль ID)'
+                                      % (t, old, v))
+                continue
             mapping[(t, old)] = v
-            used_lower.add(v.lower())  # выданные ранее ID заняты навсегда
+            kept_lower.add((t, vl))
+            used_lower.add(vl)  # выданные ранее ID заняты навсегда
             kept += 1
+        if kept_conflicts:
+            report.append('KEEP-КОНФЛИКТ: отброшено %d прежних назначений: %s'
+                          % (len(kept_conflicts),
+                             ', '.join(kept_conflicts[:20])))
+            print('маппинг: KEEP-конфликты регистра отброшены: %d (%s)'
+                  % (len(kept_conflicts), ', '.join(kept_conflicts[:5])))
         if kept:
             report.append('KEEP: %d прежних назначений сохранено (инкрементально)' % kept)
     elif pair_old is not None and not same_pair:
