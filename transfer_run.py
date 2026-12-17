@@ -806,8 +806,13 @@ def main():
                 print('Архив отката:', arch)
         else:
             print('Файлы, созданные этапом заново, откат не удаляет.')
-        st['completed'] = st['completed'][:st['completed'].index(last)] if last in st.get('completed', []) else st.get('completed', [])
-        st['last_ok_stage'] = None
+        comp = st.get('completed', [])
+        if last in comp:
+            comp = comp[:comp.index(last)]
+        st['completed'] = comp
+        # 18.12: откат по шагам — следующий --rollback восстанавливает
+        # предыдущий завершённый этап, а не упирается в «нет этапов».
+        st['last_ok_stage'] = comp[-1] if comp else None
         save_state(cfg, st)
         return
 

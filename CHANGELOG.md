@@ -1,5 +1,12 @@
 # Список изменений Wc3Transfer
 
+## 18.12 — фикс: --rollback откатывает этапы по шагам
+
+- `transfer_run.py`: после отката `last_ok_stage` становится предыдущим
+  завершённым этапом (а не `None`) — цепочка откатов testspawn -> globals
+  -> code -> tables работает повторными запусками.
+- Тест `tests/test_rollback_chain.py`: три отката подряд + пустой state.
+
 ## 18.12 — тесты: лимит времени обёртки GUI-аудитов
 
 - `scripts/run_tests.sh`: для `test_gui_audits` отдельный лимит 480 с
