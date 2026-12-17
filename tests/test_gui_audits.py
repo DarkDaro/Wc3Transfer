@@ -37,10 +37,10 @@ for _a in AUDITS:
     _t0 = time.time()
     try:
         _r = subprocess.run([sys.executable, os.path.join(HERE, _a)],
-                            capture_output=True, text=True, timeout=150)
+                            capture_output=True, text=True, timeout=300)
     except subprocess.TimeoutExpired:
         fails.append(_a)
-        print('FAIL  %s (таймаут 150с)' % _a, flush=True)
+        print('FAIL  %s (таймаут 300с)' % _a, flush=True)
         continue
     _dur = int(time.time() - _t0)
     if _r.returncode == 0:

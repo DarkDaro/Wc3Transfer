@@ -106,11 +106,11 @@ for t in tests/test_*.py; do
         *" $name "*) _py="python3" ;;
         *) _py="env -u DISPLAY python3" ;;
     esac
-    # 18.12: обёртка GUI-аудитов гоняет 6 скриптов (~260 с на Windows),
-    # общий таймаут 180 с её резал — для неё отдельный лимит.
+    # 18.12: обёртка GUI-аудитов гоняет 6 скриптов (~260-400 с на
+    # Windows), общий таймаут 180 с её резал — для неё отдельный лимит.
     _lim="$TIMEOUT_SECS"
     if [ "$name" = "test_gui_audits" ]; then
-        _lim="${RUN_TESTS_GUI_AUDITS_TIMEOUT:-480}"
+        _lim="${RUN_TESTS_GUI_AUDITS_TIMEOUT:-720}"
     fi
     _start=$(date +%s)
     if timeout "$_lim" $_py "$t" >"$_last" 2>&1; then
