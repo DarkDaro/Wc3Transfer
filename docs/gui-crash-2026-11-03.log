@@ -1,0 +1,10 @@
+Traceback (most recent call last):
+  File "C:\AgentLetta\scripts\transfer\transfer_gui_ctk.py", line 5581, in <module>
+    app = App()
+  File "C:\AgentLetta\scripts\transfer\transfer_gui_ctk.py", line 425, in __init__
+    self._load_cfg()
+    ~~~~~~~~~~~~~~^^
+  File "C:\AgentLetta\scripts\transfer\transfer_gui_ctk.py", line 2889, in _load_cfg
+    self.e_tsitems.insert(0, ', '.join(self.cfg.get('testspawn', {}).get('items', [])))
+                             ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: can only join an iterable
