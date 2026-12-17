@@ -32,6 +32,10 @@ except ImportError as e:
 
 FAILED = []
 
+# 18.12: тест не должен зависеть от last_config.txt рабочей машины
+g._restore_last_cfg = lambda *a, **k: None
+g._save_last_cfg = lambda *a, **k: None
+
 
 def _check(name, cond, detail=''):
     if cond:

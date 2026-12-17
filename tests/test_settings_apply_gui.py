@@ -17,13 +17,17 @@
 import io
 import json
 import os
+import shutil
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 os.chdir(HERE)
 
-CFG_PATH = os.path.join(HERE, 'transfer_config.json')
+# 18.12: тест работает с временной копией конфига и не зависит от
+# last_config.txt рабочей машины (раньше подхватывал transfer_config2).
+CFG_PATH = None
 
 try:
     import customtkinter as ctk
@@ -50,6 +54,13 @@ def _deepcopy(obj):
 
 
 def main():
+    global CFG_PATH
+    tmpdir = tempfile.mkdtemp(prefix='settings_apply_gui_')
+    CFG_PATH = os.path.join(tmpdir, 'transfer_config.json')
+    shutil.copyfile(os.path.join(HERE, 'transfer_config.json'), CFG_PATH)
+    g.CFG = CFG_PATH
+    g._restore_last_cfg = lambda *a, **k: None
+    g._save_last_cfg = lambda *a, **k: None
     with io.open(CFG_PATH, 'rb') as f:
         backup = f.read()
 
@@ -237,6 +248,7 @@ def main():
     finally:
         with io.open(CFG_PATH, 'wb') as f:
             f.write(backup)
+        shutil.rmtree(tmpdir, ignore_errors=True)
 
 
 if __name__ == '__main__':
