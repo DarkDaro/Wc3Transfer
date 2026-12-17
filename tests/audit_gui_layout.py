@@ -56,6 +56,45 @@ def quiesce(app):
         pass
 
 
+def clip_problems(app):
+    """18.12: текст, обрезанный вёрсткой (inner-метка шире/выше виджета)."""
+    bad = []
+
+    def walk(w, out):
+        out.append(w)
+        for ch in w.winfo_children():
+            walk(ch, out)
+
+    ws = []
+    walk(app, ws)
+    for w in ws:
+        if w is app:
+            continue
+        try:
+            if not w.winfo_viewable():
+                continue
+            inner = None
+            if isinstance(w, ctk.CTkLabel):
+                inner = w._label
+                kind = 'CTkLabel'
+            elif isinstance(w, ctk.CTkButton):
+                inner = w._text_label
+                kind = 'CTkButton'
+            elif isinstance(w, (ctk.CTkCheckBox, ctk.CTkRadioButton)):
+                inner = w._text_label
+                kind = type(w).__name__
+            if inner is None or not inner.winfo_viewable():
+                continue
+            rw, rh = inner.winfo_reqwidth(), inner.winfo_reqheight()
+            aw, ah = inner.winfo_width(), inner.winfo_height()
+            if (aw > 1 and rw > aw + 3) or (ah > 1 and rh > ah + 3):
+                bad.append('%s %r: нужно %dx%d, дано %dx%d'
+                           % (kind, str(w.cget('text'))[:40], rw, rh, aw, ah))
+        except Exception:
+            pass
+    return bad
+
+
 def probe_windows(app, tag):
     sw = app.winfo_screenwidth()
     sh = app.winfo_screenheight()
@@ -69,10 +108,20 @@ def probe_windows(app, tag):
         fails.append('%s: главное окно не умещается' % tag)
 
     # вкладки: проверяем, что контент вкладок доступен (скролл-фреймы)
+    # и ни один текст не обрезан (сайдбары навигаторов, чипы, кнопки).
     for t in ('Перенос', 'Обслуживание', 'Геометрия', 'Сравнение', 'Журнал',
               'Настройки'):
         app.tabview.set(t)
         pump(app, 2)
+        nav = getattr(app, '_nav_by_tab', {}).get(t)
+        keys = nav.order if nav else [None]
+        for k in keys:
+            if k is not None:
+                nav.go(k)
+                pump(app, 2)
+            for msg in clip_problems(app):
+                fails.append('%s/%s/%s: обрезан текст: %s' % (tag, t, k, msg))
+                print('  ОБРЕЗ: %s/%s: %s' % (t, k, msg))
     app.tabview.set('Перенос')
     pump(app, 2)
 

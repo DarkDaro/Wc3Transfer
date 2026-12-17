@@ -44,7 +44,7 @@ import appdicts  # 30.11 (v6.9.0): словари приложения в dictio
 # 07.11: версия приложения — в заголовке окна, шапке и на вкладке
 # «Настройки». Правило: любое изменение transfer_gui_ctk.py повышает
 # версию (фича — второй разряд, фикс/правка — третий) в том же коммите.
-APP_VERSION = '6.12.3'
+APP_VERSION = '6.12.4'
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(HERE, 'transfer_config.json')
@@ -625,11 +625,13 @@ class SectionNav(ctk.CTkFrame):
                  on_change=None):
         super().__init__(parent, fg_color="transparent")
         self.on_change = on_change
-        # --- сайдбар: фиксированная ширина, все пункты видны сразу ---
+        # --- сайдбар: фиксированная ширина, высота растёт по числу пунктов ---
+        # 18.12: pack_propagate(False) при дефолтной высоте CTkFrame (200px)
+        # сжимал 6 пунктов до полосок 3-8px. Ширину держит width кнопок,
+        # высоту pack считает сам (все пункты видны, при DPI масштабируется).
         self.sidebar = ctk.CTkFrame(self, fg_color=T('bg_soft'),
                                     corner_radius=10, width=width)
         self.sidebar.pack(side="left", fill="y", padx=(0, 8))
-        self.sidebar.pack_propagate(False)
         ctk.CTkLabel(self.sidebar, text=title,
                      font=(_FONT_UI[0], 10, "bold"),
                      text_color=T('faint'), anchor="w").pack(
@@ -642,6 +644,7 @@ class SectionNav(ctk.CTkFrame):
         for k, _t, hint in sections:
             b = ctk.CTkButton(
                 self.sidebar, text=self.titles[k], anchor="w", height=30,
+                width=max(80, width - 12),
                 corner_radius=8, font=FONT_SMALL, fg_color="transparent",
                 text_color=T('muted'), hover_color=T('hover'),
                 command=lambda kk=k: self.go(kk))
@@ -2064,25 +2067,36 @@ class App(ctk.CTk):
                            fg_color=ACCENT)
         cob.pack(side="left", fill="y", padx=(6, 0), pady=6)
         self._reg_accent(cob, 'fg_color')
-        coi = ctk.CTkFrame(cof, fg_color="transparent")
-        coi.pack(side="left", fill="both", expand=True, padx=(8, 6), pady=6)
-        ctk.CTkLabel(coi, text="Быстрый старт", font=(_FONT_UI[0], 11, "bold"),
-                     anchor="w", text_color=T('text')).pack(anchor="w")
-        ctk.CTkLabel(
-            coi, justify="left", anchor="w", font=FONT_MICRO,
-            text_color=T('muted'),
-            text="1. Проверь пути донора и приёмника (карточка ниже) · "
-                 "2. Новая пара карт — «Переписать маппинг» · "
-                 "3. «Dry-run всего» и журнал · "
-                 "4. «ЗАПУСК (запись!)». "
-                 "Подробно — «Инструкция» на вкладке Настройки.").pack(
-            anchor="w")
+        # 18.12: кнопка пакуется ДО текста (иначе длинная строка сжимала
+        # её до 20px), текст переносится по фактической ширине блока.
         ctk.CTkButton(cof, text="Понятно", width=76, height=26,
                       font=FONT_SMALL, fg_color="transparent",
                       border_width=1, border_color=T('border2'),
                       text_color=T('muted'), hover_color=T('hover'),
                       command=self._dismiss_onboarding).pack(
             side="right", padx=(6, 10), pady=6)
+        coi = ctk.CTkFrame(cof, fg_color="transparent")
+        coi.pack(side="left", fill="both", expand=True, padx=(8, 6), pady=6)
+        ctk.CTkLabel(coi, text="Быстрый старт", font=(_FONT_UI[0], 11, "bold"),
+                     anchor="w", text_color=T('text')).pack(anchor="w")
+        onb_lbl = ctk.CTkLabel(
+            coi, justify="left", anchor="w", font=FONT_MICRO,
+            text_color=T('muted'), wraplength=760,
+            text="1. Проверь пути донора и приёмника (карточка ниже) · "
+                 "2. Новая пара карт — «Переписать маппинг» · "
+                 "3. «Dry-run всего» и журнал · "
+                 "4. «ЗАПУСК (запись!)». "
+                 "Подробно — «Инструкция» на вкладке Настройки.")
+        onb_lbl.pack(anchor="w")
+
+        def _onb_wrap(event, lbl=onb_lbl, host=coi):
+            try:
+                w = int(host._reverse_widget_scaling(event.width)) - 8
+                if w > 80 and int(getattr(lbl, '_wraplength', 0)) != w:
+                    lbl.configure(wraplength=w)
+            except Exception:
+                pass
+        coi.bind('<Configure>', _onb_wrap)
         Tooltip(cof, "Сворачивается кнопкой «Понятно»; отметка хранится\n"
                      "в конфиге (gui.onboarding_done). Вернуть — кнопка\n"
                      "«Показать подсказку» на вкладке Настройки.")
@@ -2096,14 +2110,16 @@ class App(ctk.CTk):
                                      "зелёный — пройден; блёклый — отключён галочкой")
         self._ribbon_frame = rf
         rf.pack(fill="x", padx=10, pady=(4, 4))
-        chiprow = ctk.CTkFrame(ri, fg_color="transparent")
+        # 18.12: чипы переносятся на новую строку, иначе при DPI/узком
+        # окне последние сжимаются до нечитаемых полосок.
+        chiprow = _FlowRow(ri, padx=2)
         chiprow.pack(fill="x")
         self.stage_chips = {}
         for s in STAGES:
             ch = ctk.CTkLabel(chiprow, text=" " + SHORT.get(s, STAGE_LABELS[s]) + " ",
                               font=(_FONT_UI[0], 10), height=22, corner_radius=10,
                               fg_color=T('surface2'), text_color=T('muted'))
-            ch.pack(side="left", padx=(0, 4), pady=2)
+            chiprow.add(ch)
             Tooltip(ch, STAGE_HINTS[s] + "\n\nВключается/выключается галочкой\n"
                                         "в секции «2. Этапы».")
             self.stage_chips[s] = ch
