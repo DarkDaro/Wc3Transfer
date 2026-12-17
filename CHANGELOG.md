@@ -1,5 +1,12 @@
 # Список изменений Wc3Transfer
 
+## 18.12 — тесты: лимит времени обёртки GUI-аудитов
+
+- `scripts/run_tests.sh`: для `test_gui_audits` отдельный лимит 480 с
+  (`RUN_TESTS_GUI_AUDITS_TIMEOUT`), общий 180 с резал 6 аудитов (~260 с).
+- `tests/test_gui_audits.py`: каждый аудит ограничен 150 с, при таймауте
+  обёртка не зависает и печатает провал.
+
 ## 18.12 — фикс: preflight find_base нормализует путь базы (Windows)
 
 - `find_base` в `tool_preflight.py` возвращает `os.path.normpath(c)`:

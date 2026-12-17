@@ -35,14 +35,20 @@ if sys.platform.startswith('linux') and not os.environ.get('DISPLAY'):
 fails = []
 for _a in AUDITS:
     _t0 = time.time()
-    _r = subprocess.run([sys.executable, os.path.join(HERE, _a)],
-                        capture_output=True, text=True)
+    try:
+        _r = subprocess.run([sys.executable, os.path.join(HERE, _a)],
+                            capture_output=True, text=True, timeout=150)
+    except subprocess.TimeoutExpired:
+        fails.append(_a)
+        print('FAIL  %s (таймаут 150с)' % _a, flush=True)
+        continue
     _dur = int(time.time() - _t0)
     if _r.returncode == 0:
-        print('PASS  %s (%ds)' % (_a, _dur))
+        print('PASS  %s (%ds)' % (_a, _dur), flush=True)
     else:
         fails.append(_a)
-        print('FAIL  %s (код %d, %ds)' % (_a, _r.returncode, _dur))
+        print('FAIL  %s (код %d, %ds)' % (_a, _r.returncode, _dur),
+              flush=True)
         _tail = (_r.stdout + '\n' + _r.stderr).strip().splitlines()[-8:]
         for _ln in _tail:
             print('      ' + _ln)
