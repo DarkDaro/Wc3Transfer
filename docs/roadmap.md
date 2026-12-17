@@ -24,6 +24,12 @@ description: "Глобальный план утилиты переноса: э�
   открытие в редакторе и чистый повтор 19.12); TD-11 ЗАКРЫТ (gui_crash.log
   от 03.11 — GUI на testspawn.items=true, не парсер; docs/gui-crash-2026-11-03.log);
   TD-10 и TD-26 остаются на контроле.
+- **Подготовка чистого повтора (18.12 04:02-04:04)**: откат testspawn ->
+  globals -> code -> tables выполнен пошаговым --rollback, затем --remap
+  пересобрал registry+mapping по восстановленному приёмнику (561 запись,
+  конфликтов регистра 0); state: пройдены registry/deps/import, прогон
+  19.12 стартует с `--all` (mapping, tables, code, globals, testspawn,
+  verify).
 - **TODO автоклика (04.12) закрыт**: tests/audit_gui_clicks.py — 138
   активных кнопок, 13 значений сегментов, 0 ошибок.
 

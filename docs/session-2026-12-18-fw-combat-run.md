@@ -93,6 +93,22 @@ target_id_registry.json, поэтому конфликт доехал до table
   map/war3map.j и trigger/ нет (1707 + 874 имени);
 - отключено (Disab в catalog.lml): 2628 проверок .j пропущено.
 
+## Подготовка чистого повтора (выполнено 18.12 04:02-04:04)
+- Откат четырёх этапов подряд (`--rollback` с фиксом d7041c7):
+  testspawn (3054 файла), globals (3054), code (2902), tables (7).
+  Приёмник возвращён к состоянию до tables; state: registry, deps,
+  import, последний успешный import.
+- `--remap`: registry + mapping пересобраны с нуля по восстановленному
+  приёмнику: 561 запись (546 NEW-ID, 15 AS-IS), replace_std 0,
+  конфликтов регистра 0; старый маппинг в архиве
+  `transfer_config_work/transfer_backup/mapping_*`.
+- Остаточные файлы trigger/FW, созданные этапами code/testspawn 18.12,
+  rollback не удаляет (правило «не удалять»); повторный прогон с тем же
+  префиксом FW перезапишет их.
+- Готовность к 19.12: `py -3.14 transfer_run.py --all` (докатка:
+  registry/deps/import уже пройдены, mapping/tables/code/globals/
+  testspawn/verify пойдут заново).
+
 ## Что важно знать преемнику
 1. Снапшоты этапов этого прогона лежат в
    transfer_config_work/transfer_backup/{import,tables,code,globals,testspawn}
