@@ -44,7 +44,7 @@ import appdicts  # 30.11 (v6.9.0): словари приложения в dictio
 # 07.11: версия приложения — в заголовке окна, шапке и на вкладке
 # «Настройки». Правило: любое изменение transfer_gui_ctk.py повышает
 # версию (фича — второй разряд, фикс/правка — третий) в том же коммите.
-APP_VERSION = '6.12.4'
+APP_VERSION = '6.12.5'
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(HERE, 'transfer_config.json')
@@ -217,6 +217,33 @@ FONT_SMALL = ("Segoe UI", 11)
 FONT_MICRO = ("Segoe UI", 9)   # 22.10: описания пресетов
 FONT_MONO = ("Consolas", 10)
 _FONT_UI = ("Segoe UI", 9)     # 08.11: тултипы/тосты/заголовки секций
+
+
+def _ui_scale(widget):
+    """18.12: масштаб DPI/окна, которым живёт CTk (tk/ttk его не знают)."""
+    for attr in ('_get_widget_scaling', '_get_window_scaling'):
+        fn = getattr(widget, attr, None)
+        if callable(fn):
+            try:
+                return max(0.1, float(fn()))
+            except Exception:
+                pass
+    try:
+        return max(0.1, float(ctk.ScalingTracker.get_widget_scaling(widget)))
+    except Exception:
+        return 1.0
+
+
+def _scaled_font(font, widget):
+    """Нативный tk/ttk шрифт: пункты -> пиксели с масштабом CTk."""
+    k = _ui_scale(widget)
+    if isinstance(font, (tuple, list)) and len(font) >= 2:
+        try:
+            px = max(1, int(round(float(font[1]) * 4.0 / 3.0 * k)))
+            return (font[0], -px) + tuple(font[2:])
+        except Exception:
+            return tuple(font)
+    return font
 
 # 08.11 (v6.4): замена шрифтов на доступные в системе. На Windows ничего
 # не меняет (Segoe UI/Consolas есть); на Linux без замены кириллица
@@ -430,16 +457,19 @@ class Tooltip:
             bg, fg, brd = "#262626", "#dadada", "#3d3d3d"
         else:
             bg, fg, brd = "#ffffff", "#1f1f1f", "#d5d3db"
-        x = self.widget.winfo_rootx() + 15
-        y = self.widget.winfo_rooty() + self.widget.winfo_height() + 5
+        k = _ui_scale(self.widget)
+        x = self.widget.winfo_rootx() + int(round(15 * k))
+        y = (self.widget.winfo_rooty() + self.widget.winfo_height()
+             + int(round(5 * k)))
         self.tip = tk.Toplevel(self.widget)
         self.tip.wm_overrideredirect(True)
         self.tip.wm_geometry(f"+{x}+{y}")
 
         tk.Label(self.tip, text=self.text, justify="left", bg=bg, fg=fg,
-                 wraplength=self.wraplength, padx=10, pady=6,
+                 wraplength=int(round(self.wraplength * k)),
+                 padx=int(round(10 * k)), pady=int(round(6 * k)),
                  highlightthickness=1, highlightbackground=brd,
-                 font=_FONT_UI).pack()
+                 font=_scaled_font(_FONT_UI, self.widget)).pack()
         self.tip.wm_deiconify()
 
     def _leave(self, _e=None):
@@ -797,25 +827,39 @@ class _FlowRow(ctk.CTkFrame):
 
 
 class App(ctk.CTk):
+    def _logical_screen(self):
+        """18.12: экран в логических единицах CTk (tk отдаёт физические)."""
+        k = _ui_scale(self)
+        return (max(640, int(self.winfo_screenwidth() / k)),
+                max(480, int(self.winfo_screenheight() / k)))
+
     # 29.09: авто-подгонка Toplevel-окон под контент (правило: нижние
     # кнопки не должны обрезаться). Окно растёт под содержимое, но не
     # выше 90% экрана; ресайз разрешён.
     def _fit_toplevel(self, win, min_w=None, min_h=None):
+        # 18.12: reqwidth/rootx/screen — физические пиксели, а geometry
+        # CTkToplevel принимает логические единицы (умножает на DPI).
+        # Делим на масштаб окна, иначе на 125-150% подокна лезут за экран.
         win.update_idletasks()
-        req_w = win.winfo_reqwidth()
-        req_h = win.winfo_reqheight()
-        sw = win.winfo_screenwidth()
-        sh = win.winfo_screenheight()
+        k = _ui_scale(win)
+        req_w = int(win.winfo_reqwidth() / k)
+        req_h = int(win.winfo_reqheight() / k)
+        sw = int(win.winfo_screenwidth() / k)
+        sh = int(win.winfo_screenheight() / k)
         max_w = int(sw * 0.9)
         max_h = int(sh * 0.9)
         w = max(req_w, min_w or 0)
         h = max(req_h, min_h or 0)
         w = min(w, max_w)
         h = min(h, max_h)
-        # центр к главному окну
+        # центр к главному окну (тоже логические единицы)
         try:
-            mx = self.winfo_rootx() + (self.winfo_width() - w) // 2
-            my = self.winfo_rooty() + (self.winfo_height() - h) // 2
+            rx = int(self.winfo_rootx() / k)
+            ry = int(self.winfo_rooty() / k)
+            rw = int(self.winfo_width() / k)
+            rh = int(self.winfo_height() / k)
+            mx = rx + (rw - w) // 2
+            my = ry + (rh - h) // 2
         except Exception:
             mx, my = (sw - w) // 2, (sh - h) // 2
         mx = max(0, min(mx, sw - w))
@@ -838,7 +882,7 @@ class App(ctk.CTk):
         # и ленту прогресса. 21.10 (аудит): на 1920x1080 окно 1264x1130
         # уходило нижним краем за экран — статусбар был не виден.
         # Считаем размер от фактического экрана.
-        sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
+        sw, sh = self._logical_screen()
         w0 = min(1264, sw - 40)
         h0 = min(1130, sh - 90)
         self.geometry('%dx%d' % (w0, h0))
@@ -4390,28 +4434,33 @@ class App(ctk.CTk):
                                  '#262626' if dark else '#ffffff')
             fg = '#ffffff' if (kind in ('ok', 'err') or dark) else '#1f1f1f'
             dur = 6.0 if kind == 'err' else 3.5   # ошибки висят дольше
+            k = _ui_scale(self)
             win = tk.Toplevel(self)
             win.withdraw()
             win.overrideredirect(True)
             win.attributes('-topmost', True)
-            fr = tk.Frame(win, bg=bg, padx=12, pady=9,
+            fr = tk.Frame(win, bg=bg,
+                          padx=int(round(12 * k)), pady=int(round(9 * k)),
                           highlightthickness=1,
                           highlightbackground=('#3d3d3d' if dark else '#d5d3db'))
             fr.pack()
             lbl = tk.Label(fr, text=text, bg=bg, fg=fg,
-                           wraplength=280, justify="left",
-                           font=(_FONT_UI[0], 10))
+                           wraplength=int(round(280 * k)), justify="left",
+                           font=_scaled_font((_FONT_UI[0], 10), self))
             lbl.pack()
             win.update_idletasks()
-            w = min(max(win.winfo_reqwidth(), 210), 330)
+            w = min(max(win.winfo_reqwidth(), int(round(210 * k))),
+                    int(round(330 * k)))
             h = win.winfo_reqheight()
-            x = max(0, self.winfo_rootx() + self.winfo_width() - w - 14)
+            x = max(0, self.winfo_rootx() + self.winfo_width() - w
+                    - int(round(14 * k)))
             # 46 — над строкой статуса/прогресса
-            base_y = max(0, self.winfo_rooty() + self.winfo_height() - h - 46)
+            base_y = max(0, self.winfo_rooty() + self.winfo_height() - h
+                         - int(round(46 * k)))
             toasts = getattr(self, '_toasts', None)
             if toasts is None:
                 toasts = self._toasts = []
-            y = base_y - len(toasts) * (h + 6)
+            y = base_y - len(toasts) * (h + int(round(6 * k)))
             win.geometry('%dx%d+%d+%d' % (w, h, x, y))
             win.deiconify()
             # закрытие по клику
@@ -5551,7 +5600,7 @@ class App(ctk.CTk):
                     mm = re.search(r'([+-]\d+)\s*([+-]\d+)\s*$', geo)
                     if mm:
                         x, y = int(mm.group(1)), int(mm.group(2))
-                        sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
+                        sw, sh = self._logical_screen()
                         x = max(-40, min(x, sw - 320))
                         y = max(-40, min(y, sh - 320))
                         w2 = min(int(m.group(1)), sw - 40)
@@ -5561,8 +5610,9 @@ class App(ctk.CTk):
                         self.minsize(min(1000, w2), min(620, h2))
                         self.geometry('%dx%d+%d+%d' % (w2, h2, x, y))
                     else:
-                        w2 = min(int(m.group(1)), self.winfo_screenwidth() - 40)
-                        h2 = min(int(m.group(2)), self.winfo_screenheight() - 90)
+                        sw, sh = self._logical_screen()
+                        w2 = min(int(m.group(1)), sw - 40)
+                        h2 = min(int(m.group(2)), sh - 90)
                         self.minsize(min(1000, w2), min(620, h2))
                         self.geometry('%dx%d' % (w2, h2))
             except Exception:
@@ -7574,7 +7624,8 @@ class App(ctk.CTk):
             lb = tk.Listbox(wrap, bg=lb_bg, fg=lb_fg,
                             selectbackground=lb_sel,
                             selectforeground='#ffffff' if dark else '#000000',
-                            font=FONT_MONO, activestyle='none')
+                            font=_scaled_font(FONT_MONO, win),
+                            activestyle='none')
             sb = tk.Scrollbar(wrap, command=lb.yview)
             lb.configure(yscrollcommand=sb.set)
             sb.pack(side='right', fill='y')
@@ -7949,26 +8000,30 @@ class App(ctk.CTk):
         lst, li = self._card(win, 'Скан (выдели строки и подтверди удаление)')
         lst.pack(fill='both', expand=True, padx=8, pady=4)
         dark = APPEARANCE == 'dark'
+        k = _ui_scale(win)
         style = ttk.Style(win)
         style.configure('TrigClean.Treeview', background="#181b21" if dark else "#ffffff",
                         fieldbackground="#181b21" if dark else "#ffffff",
                         foreground="#e8edf4" if dark else "#1a1a1a",
-                        font=('Segoe UI', 10), rowheight=24, borderwidth=0)
+                        font=_scaled_font(('Segoe UI', 10), win),
+                        rowheight=int(round(24 * k)), borderwidth=0)
         style.map('TrigClean.Treeview', background=[('selected', ACCENT)],
                   foreground=[('selected', '#ffffff')])
-        style.configure('TrigClean.Treeview.Heading', font=('Segoe UI', 10, 'bold'),
+        style.configure('TrigClean.Treeview.Heading',
+                        font=_scaled_font(('Segoe UI', 10, 'bold'), win),
                         background="#262b33" if dark else "#e3e8ef",
-                        foreground="#e8edf4" if dark else "#1a1a1a", padding=(6, 4))
+                        foreground="#e8edf4" if dark else "#1a1a1a",
+                        padding=(int(round(6 * k)), int(round(4 * k))))
         tree = ttk.Treeview(li, columns=('cat', 'name', 'size', 'why'), show='headings', height=13,
                             selectmode='extended', style='TrigClean.Treeview')
         tree.heading('cat', text='Категория')
         tree.heading('name', text='Имя')
         tree.heading('size', text='Размер')
         tree.heading('why', text='Причина')
-        tree.column('cat', width=170)
-        tree.column('name', width=280)
-        tree.column('size', width=70, anchor='e')
-        tree.column('why', width=330)
+        tree.column('cat', width=int(round(170 * k)))
+        tree.column('name', width=int(round(280 * k)))
+        tree.column('size', width=int(round(70 * k)), anchor='e')
+        tree.column('why', width=int(round(330 * k)))
         tree.pack(side='left', fill='both', expand=True, padx=4, pady=4)
         sb = ctk.CTkScrollbar(li, command=tree.yview)
         sb.pack(side='left', fill='y')
@@ -8338,7 +8393,8 @@ class App(ctk.CTk):
         ctk.CTkLabel(ti, text=src, font=FONT_SMALL, anchor="w").pack(fill="x", pady=2)
 
         lb = tk.Listbox(ti, selectmode='extended', exportselection=False,
-                        font=('Consolas', 11), activestyle='none',
+                        font=_scaled_font(('Consolas', 11), win),
+                        activestyle='none',
                         bg="#181b21" if APPEARANCE == 'dark' else "#ffffff",
                         fg="#e8edf4" if APPEARANCE == 'dark' else "#1a1a1a",
                         selectbackground=ACCENT, selectforeground="#ffffff",
@@ -8502,24 +8558,28 @@ class App(ctk.CTk):
         lst, li = self._card(win, 'Скан (выдели строки и подтверди удаление)')
         lst.pack(fill='both', expand=True, padx=8, pady=4)
         dark = APPEARANCE == 'dark'
+        k = _ui_scale(win)
         style = ttk.Style(win)
         style.configure('Clean.Treeview', background="#181b21" if dark else "#ffffff",
                         fieldbackground="#181b21" if dark else "#ffffff",
                         foreground="#e8edf4" if dark else "#1a1a1a",
-                        font=('Segoe UI', 10), rowheight=24, borderwidth=0)
+                        font=_scaled_font(('Segoe UI', 10), win),
+                        rowheight=int(round(24 * k)), borderwidth=0)
         style.map('Clean.Treeview', background=[('selected', ACCENT)],
                   foreground=[('selected', '#ffffff')])
-        style.configure('Clean.Treeview.Heading', font=('Segoe UI', 10, 'bold'),
+        style.configure('Clean.Treeview.Heading',
+                        font=_scaled_font(('Segoe UI', 10, 'bold'), win),
                         background="#262b33" if dark else "#e3e8ef",
-                        foreground="#e8edf4" if dark else "#1a1a1a", padding=(6, 4))
+                        foreground="#e8edf4" if dark else "#1a1a1a",
+                        padding=(int(round(6 * k)), int(round(4 * k))))
         tree = ttk.Treeview(li, columns=('id', 'type', 'name'), show='headings', height=14,
                             selectmode='extended', style='Clean.Treeview')
         tree.heading('id', text='Равкод')
         tree.heading('type', text='Тип')
         tree.heading('name', text='Имя / причина')
-        tree.column('id', width=90)
-        tree.column('type', width=100)
-        tree.column('name', width=560)
+        tree.column('id', width=int(round(90 * k)))
+        tree.column('type', width=int(round(100 * k)))
+        tree.column('name', width=int(round(560 * k)))
         tree.pack(side='left', fill='both', expand=True, padx=4, pady=4)
         sb = ctk.CTkScrollbar(li, command=tree.yview)
         sb.pack(side='left', fill='y')
@@ -10666,8 +10726,8 @@ class App(ctk.CTk):
 
     def _rawconv_pick(self, entry):
         # 21.09: выбор файла ИЛИ папки — два диалога через меню выбора
-        q = tk.Toplevel(self)
-        q.title('Выбор'); q.geometry('280x120')
+        q = ctk.CTkToplevel(self)
+        q.title('Выбор')
         q.transient(self)
         ctk.CTkLabel(q, text='Что выбираем?', font=FONT_SMALL).pack(pady=10)
         def pick_file():
@@ -10686,6 +10746,7 @@ class App(ctk.CTk):
         fr = ctk.CTkFrame(q, fg_color='transparent'); fr.pack(pady=6)
         ctk.CTkButton(fr, text='Файл', width=100, command=pick_file).pack(side='left', padx=6)
         ctk.CTkButton(fr, text='Папка', width=100, command=pick_dir).pack(side='left', padx=6)
+        self._fit_toplevel(q, min_w=280, min_h=130)
 
     def _rawconv_scan(self, e_dir, lbl, rc, v_mode=None, v_dir=None, v_to=None):
         p = e_dir.get().strip()
