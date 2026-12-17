@@ -1,0 +1,119 @@
+ВНИМАНИЕ: равкод в разных типах получил разные ID — замена пропущена:
+  B000 -> BV91, BW61
+  B001 -> BW91, BX61
+  B002 -> BX91, BY61
+  B003 -> BY91, BZ61
+  B004 -> BZ91, Ba61
+  B005 -> BV71, Bb61
+  B006 -> Ba91, Bc61
+  B007 -> BW71, Bd61
+  B008 -> BX71, Be61
+  B009 -> BY71, Bf61
+  B00A -> BZ71, Bg61
+  B00B -> B181, Bh61
+типов юнитов на карте приёмника (doo): 37 (записей: 114)
+путей конфликт-замены для кода: 28
+префикс функций: FW | функций донора: 664 | InitTrig_* пропущено
+.j файлов источника: 92
+обычных литералов для замены: 444 в 77 файлах
+  1-AIFunctionList.j: 18 (A00J->AN01, A01G->AM11, A01W->A421, A01Z->A721, A023->AB21, H002->HT10 ...)
+  2-ModGoldRage.j: 1 (u00D->ue20)
+  12-KillSystem.j: 1 (I01D->IO81)
+  13-TreeKillSystem.j: 6 (e000->ea50, e003->ec50, e004->ed50, e005->ee50, e006->eB00, e007->ef50)
+  2-Summon owls.j: 3 (A030->AA31, h00M->hB10, u00N->uU60)
+  3-KeeperIsDie.j: 4 (e00A->ei50, n004->n820, n00H->nL20, n00I->nM20)
+  03-LearnEffects.j: 8 (A00A->AE01, A00Z->A511, A02U->A431, A03K->AU31, A045->AH41, A062->AI61 ...)
+  04-SetChargesInItems.j: 4 (I019->IK81, I01A->IL81, I01B->IM81, I01C->IN81)
+  05-GiveItemAgainstSvitok.j: 26 (I00B->Ig71, I00G->Il71, I00J->Io71, I00M->Ir71, I00O->It71, I00P->Iu71 ...)
+  06-ItemSbor.j: 47 (I000->IV71, I001->IW71, I002->IX71, I003->IY71, I004->IZ71, I005->Ia71 ...)
+  08-EnergyItem.j: 2 (A01F->AL11, u003->uU20)
+  09-FireCloth.j: 2 (A03M->AW31, e00A->ei50)
+  12-DamageEventSystemMain.j: 24 (A00A->AE01, A00T->AX01, A00Z->A511, A010->A611, A01T->AZ11, A02P->AX21 ...)
+  1-FirePotion.j: 7 (A054->AI51, A056->AK51, A057->AL51, A059->AN51, u00A->ub20, u00W->u370 ...)
+  2-AlcoPotion.j: 4 (A055->AJ51, A058->AM51, u00A->ub20, u00X->u470)
+  1-RocketStrike.j: 4 (A05B->AP51, A05K->AY51, u00A->ub20, u013->uA70)
+  1-FlameRain.j: 5 (A04O->A251, A061->AH61, u009->ua20, u00A->ub20, u00J->uQ60)
+  1-MusticSpiral.j: 3 (A02B->AJ21, u00A->ub20, u00X->u470)
+  2-ChainHex.j: 3 (A006->AA01, A007->AB01, u00A->ub20)
+  3-MusticEmpat.j: 2 (A05R->A761, u018->uF70)
+  4-MystikTotemMove.j: 1 (A02I->AQ21)
+  5-MystikTotemSummon.j: 3 (A02F->AN21, A02I->AQ21, o001->oG60)
+  1-ShotMaster.j: 2 (A05W->AC61, A05Z->AF61)
+  2-ShotMasterUp.j: 4 (A05W->AC61, A05Y->AE61, A05Z->AF61, A060->AG61)
+  3-ShotUp.j: 3 (A05S->A861, A05T->A961, u00A->ub20)
+  4-ShotGood.j: 2 (A05U->AA61, A05V->AB61)
+  5-ShotAgi.j: 2 (A05X->AD61, u019->uG70)
+  1-FleshHunger.j: 3 (A01T->AZ11, A027->AF21, u00A->ub20)
+  2-DeathCatch.j: 1 (A01K->AQ11)
+  3-PlagueBoy.j: 4 (A01O->AU11, A051->AF51, u00A->ub20, u016->uD70)
+  4-UnholyFrenzyKill.j: 1 (A01N->AT11)
+  5-UnholyFrenzy.j: 2 (A01N->AT11, A05M->A261)
+  1-IceMissile.j: 5 (A02A->AI21, A04Y->AC51, u005->uW20, u00A->ub20, u015->uC70)
+  2-IceRain.j: 5 (A02H->AP21, A04Z->AD51, u005->uW20, u00A->ub20, u017->uE70)
+  3-IceDeath.j: 5 (A05L->AZ51, e00A->ei50, u005->uW20, u00V->u270, u015->uC70)
+  1-DarkWave.j: 6 (A00S->AW01, A01J->AP11, A03J->AT31, A05F->AT51, u00A->ub20, u010->u770)
+  2-Absorb.j: 6 (A00P->AT01, A03H->AR31, A03J->AT31, A05A->AO51, u00A->ub20, u00Z->u670)
+  3-DarkMagic.j: 5 (A00P->AT01, A00S->AW01, A03J->AT31, A05G->AU51, u011->u870)
+  4-DarkHeart.j: 5 (A05G->AU51, A05H->AV51, A05I->AW51, u010->u770, u012->u970)
+  1-FrostNova.j: 5 (A00J->AN01, A01U->A221, A023->AB21, u005->uW20, u00A->ub20)
+  2-FrostLife.j: 4 (A01Z->A721, A023->AB21, A053->AH51, u00A->ub20)
+  3-FrostHeart.j: 1 (A023->AB21)
+  4-FrostGhosts.j: 4 (A01W->A421, A023->AB21, A052->AG51, u00V->u270)
+  1-WaterWave.j: 4 (A04R->A551, A04S->A651, u00A->ub20, u00S->uZ60)
+  2-WaterGain.j: 4 (A04T->A751, A04U->A851, u00A->ub20, u00T->u070)
+  3-WaterShield.j: 2 (A04V->A951, u00T->u070)
+  4-WaterNaga.j: 3 (A04W->AA51, A04X->AB51, u00E->uf20)
+  1-FireSwordsLearn.j: 1 (A05N->A361)
+  1-ShockWave.j: 2 (A03P->AZ31, u00F->ug20)
+  2-StormRush.j: 4 (A035->AF31, A04L->AX41, u00A->ub20, u00H->ui20)
+  3-StormMeditation.j: 2 (A04G->AS41, u00I->uP60)
+  4-EyeOfStorm.j: 5 (A04E->AQ41, A04F->AR41, u00A->ub20, u00F->ug20, u00U->u170)
+  1-EarthStomp.j: 4 (A00U->AY01, A00W->A211, u001->uS20, u00A->ub20)
+  2-EarthStoneStorm.j: 4 (A00N->AR01, A00V->AZ01, u000->uO60, u00A->ub20)
+  3-EarthShake.j: 2 (A00H->AL01, u002->uT20)
+  2-MagicWeb.j: 6 (A03D->AN31, A03E->AO31, A03K->AU31, A065->AL61, u008->uZ20, u00A->ub20)
+  3-ImpaleBorrow.j: 3 (A02Q->AY21, A02Z->A931, u00A->ub20)
+  4-MoskitForm.j: 3 (A02W->A631, A03G->AQ31, u007->uY20)
+  5-MoskitReform.j: 1 (A02Y->A831)
+  1-StillStorm.j: 2 (A008->AC01, A009->AD01)
+  2-StormEnergy.j: 1 (A01I->AO11)
+  3-StormArmor.j: 2 (A00A->AE01, A00B->AF01)
+  4-StormStrike.j: 1 (A00C->AG01)
+  1-BeornWrath.j: 2 (A00L->AP01, A02K->AS21)
+  2-ForestHelp.j: 4 (A01Q->AW11, A02J->AR21, A02O->AW21, u00A->ub20)
+  3-BeornClawsLearnBuff.j: 2 (A013->A911, A02P->AX21)
+  4-ForestWrath.j: 3 (A003->A701, A026->AE21, u00A->ub20)
+  1-HandOfInt.j: 4 (A005->A901, A00F->AJ01, A00R->AV01, u00R->uY60)
+  2-holy flame.j: 6 (A022->AA21, A024->AC21, A025->AD21, A02S->A231, A02T->A331, u00G->uh20)
+  3-holy master.j: 3 (A00R->AV01, A022->AA21, A02U->A431)
+  4-holy master manaa regen.j: 2 (A02U->A431, A02V->A531)
+  5-Help of Light.j: 1 (A03L->AV31)
+  1-FireBall.j: 5 (A010->A611, A03N->AX31, A03R->A341, u00O->uV60, u00P->uW60)
+  2-FireCurse.j: 3 (A03O->AY31, A03S->A441, u00A->ub20)
+  3-FirePowerInt.j: 2 (A00E->AI01, A010->A611)
+  4-FireRain.j: 5 (A004->A801, A01M->AS11, A03Q->A241, u00A->ub20, u00Q->uX60)
+  code.j: 93 (A004->A801, A005->A901, A009->AD01, A00B->AF01, A00F->AJ01, A00N->AR01 ...)
+B-литералов (нужен контекст): 20
+   12-DamageEventSystemMain.j B00V -> B671 (buff)
+   12-DamageEventSystemMain.j B00V -> B671 (buff)
+   12-DamageEventSystemMain.j B00V -> B671 (buff)
+   12-DamageEventSystemMain.j B00J -> Bp61 (buff)
+   12-DamageEventSystemMain.j B00V -> B671 (buff)
+   3-ShotUp.j B00V -> B671 (buff)
+   3-ShotUp.j B01G -> BR71 (buff)
+   1-WaterWave.j B013 -> BE71 (buff)
+   1-WaterWave.j B013 -> BE71 (buff)
+   2-WaterGain.j B013 -> BE71 (buff)
+ВНИМАНИЕ: конфликтов имён с НЕвалидными JASS-именами: 17, не переименованы: 'Camera Periodic', 'Help of Light', 'Hero Limit', 'Init 2', 'Order Catch', 'Periodic check', 'Periodic check run', 'Summon owls' — InitTrig_ для таких имён редактор не соберёт
+конфликтов имён триггеров: 135 — переименовано: FW_AIFunctionList, FW_Absorb, FW_AdminDialog, FW_AlcoPotion, FW_AssistEnter, FW_AssistInit, FW_AssistMain, FW_BeornClawsLearnBuff
+файлов с заменами записано: 91 (раскладка по папкам донора)
+битых gg_unit -> null: 50 переменных (17 типов)
+GUI-триггеров (пары .lml+.txt) перенесено: 62
+шапка донора: дописана в code.j приёмника (блок // === FW header (перенос) ===)
+дубли глобалов: вырезано 48 объявлений
+монолит: дубли удалены — функций 381, globals-строк 0
+ВНИМАНИЕ: тела дублей различаются (оставлена версия из других файлов): FWAbsorb_c, FWAbsorb_m, FWAbsorb_remove, FWAlcoholPotion_m, FWChainLightningHex_m, FWCircleMoveDist, FWCircleMoveHeight, FWCreateFloatText, FWCreateGoldText, FWDamageEventSystemMain, FWDarkHeart_m, FWDarkHeart_m2, FWDarkHeart_remove, FWDarkMagic_m, FWDarkWave_m, FWDarkWave_remove, FWDeathCatch_m, FWDeathTimer, FWEarthShake_c, FWEarthShake_m
+ВНИМАНИЕ: дубли значений в каталоге приёмника (InitTrig_<имя> коллизируют, родной каталог): 13 ('---------------------------', '//К0. Атака юнита рукой', '//К1. Урон от скилла. Не возвращается', '//К2. Урон от скилла. Возвращается', '//К3.Немодифицируемый урон' ...)
+ВНИМАНИЕ: наши записи совпадают по значению с записями приёмника (InitTrig_<имя>): 'Camera Periodic', 'FW_AIFunctionList', 'FW_AlcoPotion', 'FW_ChainHex', 'FW_CreepDenayHPCheck', 'FW_DamageEventSystemMain', 'FW_FireBall', 'FW_MainFunc'
+catalog.lml: секций 1, записей 153 (папки донора)
+манифест деплоя: 153 файлов, 1 записей каталога

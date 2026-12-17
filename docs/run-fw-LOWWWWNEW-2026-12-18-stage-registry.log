@@ -1,0 +1,19 @@
+unit: секций 1984 (стандартных защищено: 836)
+ability: секций 4019 (стандартных защищено: 799)
+buff: секций 828 (стандартных защищено: 245)
+item: секций 1247 (стандартных защищено: 273)
+upgrade: секций 16 (стандартных защищено: 0)
+doodad: секций 203 (стандартных защищено: 0)
+destructable: секций 58 (стандартных защищено: 0)
+ДУБЛИ ИМЁН (приёмник): 543
+   Иллюзионист -> ['unit:E000', 'unit:E500', 'unit:E900']
+   Паладин -> ['unit:H00H', 'unit:O520', 'unit:nM50']
+   Костолом -> ['unit:H01U', 'unit:H099']
+   Тень -> ['unit:H037', 'unit:e016']
+   Шторм -> ['unit:N00E', 'ability:A01G', 'ability:A0LM', 'ability:APF0', 'ability:AQY0']
+   Всадник -> ['unit:O003', 'unit:O004']
+   Пламенный Берсеркер -> ['unit:O008', 'unit:O009']
+   Гнев Титана -> ['unit:O00C', 'ability:A0BO']
+   Рыцарь глубин -> ['unit:O00G', 'unit:HJ10', 'unit:uB60']
+   Лорд Хаоса -> ['unit:U00A', 'unit:U00B']
+реестр записан: C:\AgentLetta\scripts\transfer\transfer_config_work\target_id_registry.json
