@@ -1,0 +1,130 @@
+{
+  "_comment": "Конфиг переноса объектов между lni-картами. Заполнить под пару карт, затем: python transfer_run.py --plan",
+  "source": "",
+  "target": "",
+  "name": "",
+  "tables": [
+    "unit",
+    "ability",
+    "buff",
+    "item",
+    "upgrade",
+    "doodad",
+    "destructable"
+  ],
+  "skip_tables": [
+    "w3i",
+    "misc"
+  ],
+  "tables_update_existing": false,
+  "import": {
+    "enabled": true,
+    "copy_dirs": [
+      "resource",
+      "sound"
+    ],
+    "exclude_paths": [
+      "war3mapskin.txt",
+      "war3mapExtra.txt",
+      "war3mapMap.blp",
+      "war3mapMap.tga",
+      "war3mapMap.b00",
+      "minimap",
+      "LoadingScreen",
+      "loadingscreen",
+      "loadbar",
+      "console",
+      "war3mapMisc.txt",
+      "war3mapShadow",
+      "war3mapPreview",
+      "UI/Console",
+      "UI/"
+    ],
+    "check_missing_refs": true,
+    "allow_override": true
+  },
+  "ui": {
+    "enabled": false,
+    "mode": "service"
+  },
+  "code": {
+    "enabled": true,
+    "folders": "flat",
+    "trigger_dirs": [],
+    "shift_coords": {
+      "enabled": false,
+      "dx": 0.0,
+      "dy": 0.0,
+      "ufs_range": 4000.0
+    },
+    "deploy_to": "LIA",
+    "include_monolith": true,
+    "allow_b": true,
+    "only_dirs": [],
+    "header_mode": "append",
+    "func_prefix": "LIA",
+    "update_catalog": true,
+    "null_broken_gguits": true
+  },
+  "geometry": {
+    "enabled": true,
+    "offset": null,
+    "recount_z": true
+  },
+  "testspawn": {
+    "enabled": false,
+    "heroes": [],
+    "items": true,
+    "rect": "center"
+  },
+  "mapping": {
+    "pkl": "transfer_mapping.pkl",
+    "registry": "target_id_registry.json",
+    "case_conflict_check": true,
+    "duplicate_name_check": true,
+    "mode": "smart",
+    "prebuilt_dir": ""
+  },
+  "profile": "custom",
+  "safety": {
+    "backup_dir": "transfer_backup",
+    "state_file": "transfer_state.json",
+    "dry_run_first": true,
+    "stop_on_error": true,
+    "stage_timeout_min": 15.0
+  },
+  "deps": {
+    "roots": []
+  },
+  "code_cut": {
+    "enabled": false,
+    "entries": [],
+    "output": "cut_heroes.j",
+    "auto_expand": true
+  },
+  "stage_enabled": {
+    "mapping": true,
+    "registry": true,
+    "deps": true,
+    "tables": true,
+    "import": true,
+    "code": true,
+    "code_cut": false,
+    "geometry": true,
+    "testspawn": false,
+    "verify": true,
+    "globals": true
+  },
+  "gui": {
+    "autolog": true,
+    "log_font": 12,
+    "theme": "dark",
+    "toast": true,
+    "sounds": true,
+    "geometry": "1264x990+156+156"
+  },
+  "cleanup": {},
+  "trigclean": {},
+  "repair": {},
+  "rawconv": {}
+}

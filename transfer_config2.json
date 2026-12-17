@@ -44,7 +44,7 @@
     "mdl_autocopy": true
   },
   "ui": {
-    "mode": "transfer"
+    "mode": "service"
   },
   "code": {
     "enabled": true,
@@ -147,8 +147,8 @@
   },
   "gui": {
     "autolog": true,
-    "log_font": 12,
-    "geometry": "1851x990+-16+43",
+    "log_font": 13,
+    "geometry": "1851x1057+-16+43",
     "theme": "dark",
     "path_history": {
       "j": [
