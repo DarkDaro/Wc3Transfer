@@ -1,5 +1,12 @@
 # Список изменений Wc3Transfer
 
+## 18.12 — фикс: preflight find_base нормализует путь базы (Windows)
+
+- `find_base` в `tool_preflight.py` возвращает `os.path.normpath(c)`:
+  конфиг с путём через `/` на Windows давал строку со смешанными
+  разделителями, и самотест F9 падал на сравнении с родным путём.
+- Тесты: `tool_preflight --selftest` и `tests/test_preflight.py` зелёные.
+
 ## 18.12 — долги: ревизия перед чистым прогоном (TD-09/10/11)
 
 - TD-09 переведён в «В РАБОТЕ»: боевой прогон FW -> LOWWWWNEW 18.12

@@ -272,6 +272,8 @@ def find_base(cfg_path):
         cands.append(('transfer_config.json: mapping.prebuilt_dir',
                       _up_to_data(pre)))
     for how, c in cands:
+        if c:
+            c = os.path.normpath(c)
         if c and _looks_like_base(c):
             return c, how
     return None, ('в %s нет валидного корня w3x2lni (проверены: %s)'
