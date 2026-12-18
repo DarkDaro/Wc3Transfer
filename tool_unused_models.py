@@ -286,7 +286,8 @@ def scan_refs(mapdir, progress=None):
                 if not f.endswith(TEXT_EXT):
                     continue
                 prog('код: ' + f)
-                rel = os.path.relpath(os.path.join(root, f), mapdir)
+                rel = os.path.relpath(os.path.join(root, f), mapdir).replace(
+                    os.sep, '/')
                 try:
                     s = io.open(os.path.join(root, f), 'rb').read().decode(
                         'utf-8', errors='replace')
@@ -332,7 +333,8 @@ def scan_refs(mapdir, progress=None):
             for f in files:
                 if not f.lower().endswith(MODEL_EXT):
                     continue
-                rel = os.path.relpath(os.path.join(root, f), mapdir)
+                rel = os.path.relpath(os.path.join(root, f), mapdir).replace(
+                    os.sep, '/')
                 prog('модель: ' + rel)
                 try:
                     raw = io.open(os.path.join(root, f), 'rb').read()
@@ -371,7 +373,11 @@ def candidates(mapdir):
         for root, _dirs, files in os.walk(d):
             for f in files:
                 if f.lower().endswith(MODEL_EXT + TEX_EXT):
-                    out.append(os.path.relpath(os.path.join(root, f), mapdir))
+                    # 18.12 (аудит): пути всегда через '/', иначе на
+                    # Windows ключи tex_owner/имп-список не совпадали с
+                    # ожиданиями отчёта и самотеста.
+                    out.append(os.path.relpath(
+                        os.path.join(root, f), mapdir).replace(os.sep, '/'))
     return sorted(out)
 
 
