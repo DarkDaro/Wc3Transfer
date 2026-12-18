@@ -13,15 +13,19 @@
      (library/struct/method/static if///! textmacro) — парсер
      tool_cjass_check. ПЕРВАЯ ошибка файла = вероятная причина падения
      парсера редактора; следующие по файлу — каскад.
-  2. Дубли функций и глобалов между файлами («уже существует» /
-     «multiply defined» — молчаливый падёж компилятора). Области vJass
-     учтены: члены library/scope изолированы (по умолчанию private,
-     jasshelper переименовывает) — одинаковые имена в РАЗНЫХ
-     библиотеках НЕ дубль, внутри одной и вне библиотек — дубль;
-     модификаторы private/public/constant перед function срезаются.
+  2. Дубли функций и глобалов между ВКЛЮЧЁННЫМИ файлами trigger/
+     («уже существует» / «multiply defined» — молчаливый падёж
+     компилятора). Монолит map/war3map.j пересобирается из trigger/ и
+     в подсчёт не входит; отключённые (Disab) редактор не компилирует —
+     их дубли не считаются. Области vJass учтены: члены library/scope
+     изолированы (по умолчанию private, jasshelper переименовывает) —
+     одинаковые имена в РАЗНЫХ библиотеках НЕ дубль, внутри одной и вне
+     библиотек — дубль; модификаторы private/public/constant перед
+     function срезаются.
   3. Сверка trigger/catalog.lml с файлами: у каждой записи каталога
      должен быть .j-файл на диске и функция InitTrig_<имя> где-то в
-     коде (Comment-заглушки без .j пропускаются). Сорванный импорт
+     коде (Comment-заглушки без .j пропускаются; отключённые Disab не
+     компилируются — InitTrig у них не требуется). Сорванный импорт
      («триггеры побились») ловится именно здесь: запись есть — файла нет.
 
 Запуск:
@@ -154,6 +158,10 @@ def check_catalog(root, trig_dir, bare_names, out):
                                for e in ('.lml', '.txt'))
         flags = t.get('flags') or set()
         is_comment = any(f in ('Comment', 'Комментарий') for f in flags)
+        # 18.12 (аудит): Disab-запись редактор не компилирует — InitTrig
+        # в её файле не обязателен (каталог лишь описывает дерево).
+        is_disab = bool(flags & getattr(
+            st, 'FLAG_DISABLE', {'Disab', 'Disable', 'Отключён', 'Отключен'}))
         if not has_j:
             if is_comment and not has_any:
                 continue    # Comment-заглушка без файлов — норма
@@ -176,7 +184,8 @@ def check_catalog(root, trig_dir, bare_names, out):
             san2disp.setdefault(san or '_', []).append(disp)
         # InitTrig_<имя>: только для валидных имён (функция зовётся
         # InitTrig_<значение записи>, см. 20.09 fix №10 stage_import_trig)
-        if IDENT.match(disp) and ('InitTrig_' + disp) not in bare_names:
+        if (IDENT.match(disp) and not is_disab
+                and ('InitTrig_' + disp) not in bare_names):
             n_no_init += 1
             out.append('  %s/%s: InitTrig_%s НЕ найдена ни в одном .j'
                        ' (запись каталога без кода — редактор не соберёт)'
@@ -314,12 +323,20 @@ def run(root, report_path=None):
     # library/scope, снаружи — голое имя (дубли ловятся как раньше).
     # private/public перед function срезается (_strip_mods), иначе
     # 'private function InitTrig_X' невидима и даёт ложное «НЕ найдена».
+    # 18.12 (аудит): монолит и Disab-файлы в дублях не участвуют.
+    # Монолит пересобирается из trigger/ — совпадение с ним не ошибка;
+    # отключённые редактор не компилирует (правило «проверяем только
+    # включённые», 09.11). Имена из Disab-файлов всё же собираются в
+    # bare: check_catalog сверяет каталог с файлами на диске.
     fd, gd = {}, {}
     bare = set()      # все имена функций (для сверки InitTrig_<имя>)
-    lib_stack = []    # открытые library/scope ('\x00zinc' — зона Zinc)
     for rel, p in files:
+        if rel == MONO:
+            continue
+        is_dis = rel in disabled
         text, _bom, _bad = tjc._read(p)
         in_g = False
+        lib_stack = []  # открытые library/scope ('\x00zinc' — зона Zinc)
         for n, raw in enumerate(text.split('\n'), 1):
             # зона Zinc: синтаксис НЕ JASS — имена не собираем
             if lib_stack and lib_stack[-1] == '\x00zinc':
@@ -356,16 +373,18 @@ def run(root, report_path=None):
             m = FUNC_DEF.match(st) or FUNC_DEF.match(st2)
             if m:
                 bare.add(m.group(1))
-                fd.setdefault(scope + m.group(1), []).append((rel, n))
+                if not is_dis:
+                    fd.setdefault(scope + m.group(1), []).append((rel, n))
                 continue
             mcs = CSIG_DEF.match(st)
             if mcs:
                 bare.add(mcs.group(1))
-                fd.setdefault(scope + mcs.group(1), []).append((rel, n))
+                if not is_dis:
+                    fd.setdefault(scope + mcs.group(1), []).append((rel, n))
                 continue
             if in_g:
                 g = GLOB_DEF.match(st) or GLOB_DEF.match(st2)
-                if g:
+                if g and not is_dis:
                     gd.setdefault(scope + g.group(2), []).append((rel, n))
     dups = {k: v for k, v in fd.items() if len(v) > 1}
     gdups = {k: v for k, v in gd.items() if len(v) > 1}
@@ -406,7 +425,7 @@ def run(root, report_path=None):
     # None/True/False внутри строк и // не ловятся.
     n_garbage = 0
     for rel, p in files:
-        if rel == MONO:
+        if rel == MONO or rel in disabled:
             continue
         try:
             text, _bom, _bad = tjc._read(p)
@@ -535,6 +554,39 @@ SELFTEST_FIXTURES = [
       'endfunction\n'
       'endlibrary\n'},
      'H: заголовок\nCat: Категория\n    NoInit: NoInit\n', 0),
+    # 18.12 (аудит): монолит пересобирается из trigger/ — одинаковые
+    # имена в нём и в исходнике НЕ дубль (раньше давало тысячи ложных).
+    ('дубль с монолитом — НЕ дубль',
+     {'map/war3map.j':
+      'function InitTrig_A takes nothing returns nothing\nendfunction\n'
+      'function Dup takes nothing returns nothing\nendfunction\n',
+      'trigger/Cat/A.j':
+      'function InitTrig_A takes nothing returns nothing\nendfunction\n'
+      'function Dup takes nothing returns nothing\nendfunction\n'},
+     'H: заголовок\nCat: Категория\n    A: A\n', 0),
+    # 18.12 (аудит): Disab редактор не компилирует — дубли и мусор в
+    # отключённом файле не валят сборку (правило «только включённые»).
+    ('дубль и мусор в Disab-триггере — НЕ считаются',
+     {'map/war3map.j':
+      'function main takes nothing returns nothing\nendfunction\n',
+      'trigger/Cat/A.j':
+      'function InitTrig_A takes nothing returns nothing\nendfunction\n'
+      'function Dup takes nothing returns nothing\nendfunction\n',
+      'trigger/Cat/B.j':
+      '# python comment\n'
+      'function InitTrig_B takes nothing returns nothing\nendfunction\n'
+      'function Dup takes nothing returns nothing\nendfunction\n'},
+     'H: заголовок\nCat: Категория\n    A: A\n    B: B\n        Disab\n',
+     0),
+    # 18.12 (аудит): Disab-запись не компилируется — отсутствие
+    # InitTrig_ в её файле не ошибка (файл на диске при этом есть).
+    ('Disab-запись без InitTrig — не ошибка',
+     {'trigger/Cat/A.j':
+      'function InitTrig_A takes nothing returns nothing\nendfunction\n',
+      'trigger/Cat/B.j':
+      'function Helper takes nothing returns nothing\nendfunction\n'},
+     'H: заголовок\nCat: Категория\n    A: A\n    B: B\n        Disab\n',
+     0),
 ]
 
 
