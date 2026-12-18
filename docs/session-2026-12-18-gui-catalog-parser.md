@@ -57,9 +57,9 @@ status: завершено
 ## Проверка текущего кода (18.12)
 
 Взята копия чистого приёмника `LOWWWWNEWEX` (боевой `LOWWWWNEW` не
-трогался), прогнан `stage_code.py` FW→копия без таблиц/импорта. Из-за
-заполненного диска C: копия и артефакты перенесены в
-`D:\Temp\opencode_lml_e2e\` (recv, build.log, catfix_dry.txt).
+трогался), прогнан `stage_code.py` FW→копия без таблиц/импорта. Копия и
+артефакты лежат в `C:\Users\Dario\AppData\Local\Temp\opencode\lml_e2e\`
+(recv, build.log, catfix_dry.txt).
 
 Сравнение `tool_lml_check` по `trigger` до и после `stage_code`:
 
@@ -112,7 +112,8 @@ status: завершено
 Один запуск `w2l.exe lni` на копии (до запрета пользователя запускать
 w3x2lni из терминала): 26,4 с, в отчёте `Result: 0 errors, 0 warnings`
 (LmlParse каталог и GUI-.lml прочитал без ошибок). Выходной путь получился
-папкой lni (`D:\Temp\opencode_lml_e2e\build.w3x\`), а не `.w3x`-файлом —
+папкой lni (`C:\Users\Dario\AppData\Local\Temp\opencode\lml_e2e\build.w3x\`),
+а не `.w3x`-файлом —
 похоже на особенность вызова/режима; полноценную сборку `.w3x` в
 терминале не повторял. Больше w3x2lni не запускался.
 
