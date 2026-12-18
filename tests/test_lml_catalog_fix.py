@@ -124,6 +124,20 @@ def main():
     check('lml_check после ремонта без S6', '[S6]' not in r2.stdout,
           r2.stdout[:400])
 
+    # 4b. 18.12: ''-эскейп в кавыченных ключах — живая папка/файл с
+    # апострофом не считается S7 и не удаляется ремонтом
+    root = mk_map("'O''Hara': 'O''Hara'\n    '01-It''s': 'It''s'\n",
+                  files=("O'Hara/01-It's.j",))
+    r = run_tool([root])
+    check('апостроф: dry-run без S7', r.returncode == 0
+          and '[S7]' not in r.stdout, 'rc=%r\n%s' % (r.returncode,
+                                                     r.stdout[:400]))
+    r = run_tool([root, '--apply'])
+    txt = io.open(os.path.join(root, 'trigger', 'catalog.lml'),
+                  'rb').read().decode('utf-8')
+    check('апостроф: живая запись сохранена',
+          "01-It''s" in txt and "'O''Hara': 'O''Hara'" in txt, txt[:200])
+
     # 5. отказ: незакрытая кавычка — код 3, файл не тронут
     root = mk_map("'UFS': 'UFS'\n    '01-A': 'A\n",
                   files=('UFS/01-A.lml',))

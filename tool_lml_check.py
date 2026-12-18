@@ -145,7 +145,7 @@ if __name__ == '__main__' and '--help' in sys.argv:
 
 
 try:
-    from stage_triggers import TRIGGER_FLAGS, lml_unquote
+    from stage_triggers import TRIGGER_FLAGS, lml_unquote, lml_unescape
 except Exception:                                  # standalone-запуск
     TRIGGER_FLAGS = {'Disab', 'Disable', 'Closed', 'Close', 'Comment',
                      'Run', 'Отключён', 'Отключен', 'Закрыт', 'Комментарий'}
@@ -156,6 +156,10 @@ except Exception:                                  # standalone-запуск
         if len(s) >= 2 and s.startswith("'") and s.endswith("'"):
             return s[1:-1].replace("''", "'")
         return s
+
+    def lml_unescape(s):
+        """Автономная копия для standalone-запуска (эталон — stage_triggers)."""
+        return s.replace("''", "'")
 
 # 20.11 (R-06/TD-17): узнаваемые ключи СТАРОГО диалекта lml (v0/v1):
 # frontend_lml_v0/v1.lua w3x2lni понимают «ошибочный английский lml»
@@ -417,8 +421,13 @@ def parse_catalog_records(text):
             if not m:
                 out.append((ln_no, indent, None, None, False))
                 continue
-            key = m.group(2) if m.group(2) is not None else \
-                (m.group(3) or '').strip()
+            # 18.12: группа(2) уже БЕЗ обрамляющих кавычек — lml_unquote
+            # не увидит пару и оставит '' сырьём (S7 искал папку с '' на
+            # диске); для снятых кавычек — lml_unescape (TD-21).
+            if m.group(2) is not None:
+                key = lml_unescape(m.group(2))
+            else:
+                key = (m.group(3) or '').strip()
             val = m.group(5) if m.group(5) else None
             has_colon = m.group(4) is not None
         else:
@@ -437,6 +446,7 @@ def parse_catalog_records(text):
 def check_catalog(text, name, findings, map_root):
     """Структурные проверки catalog.lml (S1-S9)."""
     recs = parse_catalog_records(text)
+    raw_lines = text.split('\n')
     seen_sections = {}
     seen_records = {}
     seen_values = {}
@@ -485,7 +495,9 @@ def check_catalog(text, name, findings, map_root):
                                      % (val, val.replace(' ', '_'),
                                         seen_values[val])))
                 seen_values.setdefault(val, ln_no)
-                if "''" in (key or '') or "''" in (val or ''):
+                raw_line = raw_lines[ln_no - 1] \
+                    if 0 < ln_no <= len(raw_lines) else ''
+                if "''" in raw_line:
                     findings.append(('S8', ln_no, 5,
                                      "удвоенный апостроф '' в записи — эскейп "
                                      'донора: lml и читатели утилиты разворачивают '

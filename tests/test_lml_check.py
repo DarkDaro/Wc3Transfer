@@ -137,6 +137,22 @@ def main():
     _check('C5 запись без файла -> S7 (только 02-Нет)',
            len(s7) == 1 and '02-Нет' in s7[0][3], str(f))
 
+    # 18.12: ''-эскейп в кавыченных ключах секции и записи — путь
+    # разворачивается (папка/файл с реальным апострофом), ложного S7 нет
+    d = tempfile.mkdtemp(prefix='lmle2e_')
+    sec = "O'Hara"
+    trig = os.path.join(d, 'trigger', sec)
+    os.makedirs(trig)
+    io.open(os.path.join(trig, "01-It's.j"), 'wb').write(b'x')
+    io.open(os.path.join(d, 'trigger', 'catalog.lml'), 'wb').write(
+        ("'O''Hara': 'O''Hara'\n"
+         "    '01-It''s': 'It''s'\n").encode('utf-8'))
+    f, _ = tlc.check_file(os.path.join(d, 'trigger', 'catalog.lml'),
+                          map_root=d)
+    _check('C6 апостроф в ключах: S7 нет, S8 инфо остался',
+           not [x for x in f if x[0] == 'S7']
+           and bool([x for x in f if x[0] == 'S8']), str(f))
+
     # ---------- D. variable.lml ----------
     d2 = os.path.join(d, 'variable.lml')
     io.open(d2, 'wb').write("Good: integer\n    Array : 6\n"

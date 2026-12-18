@@ -54,7 +54,7 @@ import sys
 import time
 
 from tool_lml_check import (scan_line_grammar, scan_chars, lml_unquote,
-                            TRIGGER_FLAGS)
+                            lml_unescape, TRIGGER_FLAGS)
 
 # 04.12 (аудит): --help — ранний выход до разбора argv. Гейт
 # tests/test_cli_parity.py сверяет флаги GUI с живым выводом --help
@@ -182,7 +182,9 @@ def build_model(text):
         m_q = re.match(r"^'((?:[^']|'')*)'\s*:\s*(.*)$", body)
         m_u = None if m_q else re.match(r"^([^:]*?)\s*:\s*(.*)$", body)
         if m_q:
-            e['key'] = lml_unquote(m_q.group(1))
+            # 18.12: ключ в m_q уже без кавычек — lml_unquote не развернёт
+            # ''; без lml_unescape S7 удалял живые записи папок с апострофом.
+            e['key'] = lml_unescape(m_q.group(1))
             e['val'] = lml_unquote(m_q.group(2)) \
                 if m_q.group(2).strip() else None
             e['has_colon'] = True
