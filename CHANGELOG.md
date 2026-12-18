@@ -27,9 +27,13 @@
   считаются непарными.
 - `tool_code_check.py` использует те же `_kw`/`_string_end` из
   `tool_cjass_check` (единый источник, TD-20).
+- Там же: `constant function` снова открывает блок function (после
+  `_strip_mods` терялся префикс constant — ложный «endfunction без
+  function»), а `then` вплотную к числу/скобке (`if time > 0.0then`)
+  распознаётся как конец условия (регэксп с `(?<![A-Za-z_])` вместо `\b`).
 - Проверка: донорский `map/war3map.j` FW — было 558 блок-ошибок и 3
-  скобки, стало 0/0; `tool_cjass_check --selftest` 20/20 (3 новых
-  фикстуры), `test_file_target` 35/35.
+  скобки, стало 0/0; `tool_cjass_check --selftest` 22/22 (5 новых
+  фикстур), `test_file_target` 35/35.
 
 ## 18.12 — фикс: lml-инструменты разворачивают '' в кавыченных ключах
 

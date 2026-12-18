@@ -261,6 +261,10 @@ def analyze_text(text, rel):
         # 04.11: VJass-модификаторы (private/static/...) перед словом
         st2 = _strip_mods(st)
         w02 = _kw(st2)
+        # 19.12: constant function — легальный JASS; без снятия constant
+        # блок function не открывался и шёл ложный «endfunction без function»
+        if w02 == 'constant' and re.match(r'constant\s+function\b', st2):
+            w02 = 'function'
         mcs = None if w0 in ('function', 'native', 'constant') \
             else MARK_CSIG.match(st)
         # --- маркеры
@@ -292,7 +296,9 @@ def analyze_text(text, rel):
             else:
                 blocks.append((n, 'endfunction без function'))
         elif w02 == 'if':
-            if re.search(r'\bthen\s*$', st2):
+            # 19.12: 'if time > 0.0then' — WE пишет then вплотную к
+            # числу/скобке; \b между 0 и t не срабатывает
+            if re.search(r'(?<![A-Za-z_])then\s*$', st2):
                 stack.append(['if', n, False])
                 pushed = True
             # иначе — однострочный if или if(...){: блок держит {
@@ -643,6 +649,16 @@ FIXTURES = [
      'function F takes nothing returns nothing\n'
      'endfunction\n'
      'call BJDebugMsg("начало без конца\n', False, 1),
+    ('JASS: constant function — endfunction закрывает function',
+     'constant function F takes nothing returns integer\n'
+     '    return 1\n'
+     'endfunction\n', False, 0),
+    ('WE-JASS: then вплотную к числу (0.0then) — блок if открывается',
+     'function F takes nothing returns nothing\n'
+     'if time > 0.0then\n'
+     '    call DoNothing()\n'
+     'endif\n'
+     'endfunction\n', False, 0),
 ]
 
 

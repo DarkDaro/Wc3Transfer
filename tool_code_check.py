@@ -166,7 +166,7 @@ def scan_file(path, rel):
                         x.strip() for x in lines[d0:n - 1] if x.strip())
                     r['funcs'][name][-1] = (d0, body)
         elif first == 'if':
-            if re.search(r'\bthen\s*$', st):
+            if re.search(r'(?<![A-Za-z_])then\s*$', st):
                 stack.append(('if', n))
             # иначе — однострочный if (выражение в той же строке), блок не открыт
         elif first == 'endif':
