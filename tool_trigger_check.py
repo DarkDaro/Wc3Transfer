@@ -139,7 +139,7 @@ def check_catalog(root, trig_dir, bare_names, out):
                    ' выполнена, результат проверки НЕДОСТОВЕРЕН (раньше'
                    ' пропуск маскировал поломку)' % e)
         return 1
-    n_no_file = n_no_init = n_bad_name = 0
+    n_no_file = n_no_init = n_bad_name = n_gui = 0
     san2disp = {}   # TD-22: санированное имя -> [display-имена]
     for t in trigs:
         # 04.11: строка 0 каталога — ЗАГОЛОВОК файла (не запись),
@@ -154,8 +154,15 @@ def check_catalog(root, trig_dir, bare_names, out):
         base = os.path.join(trig_dir, cat_disk, disk) if cat_disk \
             else os.path.join(trig_dir, disk)
         has_j = os.path.exists(base + '.j')
-        has_any = has_j or any(os.path.exists(base + e)
-                               for e in ('.lml', '.txt'))
+        has_lml = os.path.exists(base + '.lml')
+        has_txt = os.path.exists(base + '.txt')
+        has_any = has_j or has_lml or has_txt
+        # 19.12: GUI-триггер в lni-формате хранится только .lml — JASS
+        # для него генерирует редактор/сборщик, .j на диске нет (так же
+        # устроены родные GUI приёмника и донорские GUI-.lml). Это не
+        # «сорванный импорт»: без .j ошибкой считается только запись без
+        # .lml (осиротевший .txt или ничего).
+        is_gui = has_lml and not has_j
         flags = t.get('flags') or set()
         is_comment = any(f in ('Comment', 'Комментарий') for f in flags)
         # 18.12 (аудит): Disab-запись редактор не компилирует — InitTrig
@@ -165,12 +172,16 @@ def check_catalog(root, trig_dir, bare_names, out):
         if not has_j:
             if is_comment and not has_any:
                 continue    # Comment-заглушка без файлов — норма
-            out.append('  %s/%s: файла .j НЕТ%s'
-                       % (cat_disk or '.', disk,
-                          ' (есть .lml/.txt)' if has_any
-                          else ' — НЕТ ФАЙЛОВ ВООБЩЕ (запись висит)'))
-            if not is_comment:
-                n_no_file += 1
+            if is_gui:
+                if not is_comment:
+                    n_gui += 1
+            else:
+                out.append('  %s/%s: файла .j НЕТ%s'
+                           % (cat_disk or '.', disk,
+                              ' (есть .lml/.txt)' if has_any
+                              else ' — НЕТ ФАЙЛОВ ВООБЩЕ (запись висит)'))
+                if not is_comment:
+                    n_no_file += 1
         # 21.11 (TD-22): имя каталога, НЕ валидное как JASS-идентификатор
         # (кириллица/пробелы/юникод), раньше ПРОСКАКИВАЛО молча —
         # InitTrig_<имя> для него не проверялся. Редактор санирует имя
@@ -184,7 +195,13 @@ def check_catalog(root, trig_dir, bare_names, out):
             san2disp.setdefault(san or '_', []).append(disp)
         # InitTrig_<имя>: только для валидных имён (функция зовётся
         # InitTrig_<значение записи>, см. 20.09 fix №10 stage_import_trig)
-        if (IDENT.match(disp) and not is_disab
+        # 19.12: для GUI-записи (.lml без .j) InitTrig_ генерирует
+        # редактор/сборщик из GUI — в .j его искать негде. Монолит донора
+        # (include_monolith) кладётся как trigger/<секция>/war3map.j с
+        # записью 'war3map' в каталоге — это скрипт карты, а не триггер,
+        # InitTrig_war3map ему не нужен (в бою 03.11 SG так и собиралось).
+        if (IDENT.match(disp) and not is_disab and not is_gui
+                and disp != 'war3map'
                 and ('InitTrig_' + disp) not in bare_names):
             n_no_init += 1
             out.append('  %s/%s: InitTrig_%s НЕ найдена ни в одном .j'
@@ -219,7 +236,10 @@ def check_catalog(root, trig_dir, bare_names, out):
     if n_no_init:
         out.append('catalog.lml: записей без InitTrig_<имя> — %d'
                    % n_no_init)
-    if not n_no_file and not n_no_init and not n_coll:
+    if n_gui:
+        out.append('catalog.lml: GUI-записей без .j-файла — %d (.lml;'
+                   ' код генерирует редактор/сборщик — не ошибка)' % n_gui)
+    if not n_no_file and not n_no_init and not n_coll and not n_gui:
         out.append('catalog.lml: %d записей — файлы и InitTrig_ на месте'
                    % len(trigs))
     return n_no_file + n_no_init + n_coll
@@ -587,6 +607,20 @@ SELFTEST_FIXTURES = [
       'function Helper takes nothing returns nothing\nendfunction\n'},
      'H: заголовок\nCat: Категория\n    A: A\n    B: B\n        Disab\n',
      0),
+    # 19.12: в lni-карте GUI-триггер хранится только .lml (донор FW,
+    # родные GUI приёмника) — .j для него генерирует редактор/сборщик.
+    ('GUI-запись: .lml без .j — не ошибка',
+     {'trigger/Cat/Real.j':
+      'function InitTrig_Real takes nothing returns nothing\nendfunction\n',
+      'trigger/Cat/Gui.lml':
+      'Event\n    TriggerRegisterAnyUnitEventBJ\n'},
+     'H: заголовок\nCat: Категория\n    Real: Real\n    Gui: Gui\n', 0),
+    # 19.12: монолит донора (include_monolith) — запись war3map без
+    # InitTrig_war3map, это скрипт карты, а не триггер.
+    ('монолит war3map без InitTrig_war3map — не ошибка',
+     {'trigger/Cat/war3map.j':
+      'function FWMain takes nothing returns nothing\nendfunction\n'},
+     'H: заголовок\nCat: Категория\n    war3map: war3map\n', 0),
 ]
 
 
