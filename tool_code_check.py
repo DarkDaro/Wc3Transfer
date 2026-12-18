@@ -81,6 +81,7 @@ _SURROG_RE = re.compile(r'[\uDC80-\uDCFF]')
 # горячести узел профиля на монолите). Экранирование \" и \\ по
 # pjass token.l (TD-20) внутри — зонный find.
 from tool_cjass_check import _code_part
+from tool_cjass_check import _kw, _string_end
 
 
 def _read(path):
@@ -112,10 +113,21 @@ def scan_file(path, rel):
     stack = []      # баланс блоков
     def_stack = []  # открытые function для пары к endfunction
     in_g = False
+    in_str = False   # 19.12: многострочный строковый литерал (WE)
+    str_line = 0
     for n, raw in enumerate(lines, 1):
+        was_cont = in_str
+        if in_str:
+            k = _string_end(raw)
+            if k < 0:
+                continue
+            in_str = False
+            raw = raw[k:]
         code, unclosed = _code_part(raw)
         if unclosed:
-            r['blocks'].append((n, 'незакрытая строка "'))
+            if not in_str:
+                str_line = n
+            in_str = True
         st = code.strip()
         if not st:
             continue
@@ -126,9 +138,10 @@ def scan_file(path, rel):
             continue  # препроцессор jasshelper — в баланс не мешаем
         if '{' in code or '}' in code:  # 03.11: маркер CJass/Zinc-диалекта
             r['cj_braces'] += 1
-        if code.count('(') != code.count(')'):
+        if not was_cont and not unclosed \
+                and code.count('(') != code.count(')'):
             r['parens'].append(n)
-        w0 = st.split(None, 1)[0]
+        w0 = _kw(st)
         first = 'function' if (w0 == 'constant'
                                and re.match(r'constant\s+function\b', st)) else w0
         is_def = None
@@ -200,6 +213,8 @@ def scan_file(path, rel):
         for m in IDGG_RE.finditer(st):
             (r['gg_used'] if m.group(0).startswith('gg_')
              else r['udg_used']).add(m.group(0))
+    if in_str:
+        r['blocks'].append((str_line, 'незакрытая строка "'))
     for kind, n in reversed(stack):
         r['blocks'].append((len(lines), 'не закрыт %s (открыт на строке %d)'
                             % (kind, n)))

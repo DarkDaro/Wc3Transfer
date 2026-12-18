@@ -155,6 +155,33 @@ def _code_part(line):
     return ''.join(out), False
 
 
+def _kw(st):
+    """Первое слово строки (ключевое слово или идентификатор).
+    19.12: 'if(...)then' без пробела после if — split(None) склеивал всё
+    в один токен, if не открывался и каскадом шли ложные «endif без if»."""
+    m = re.match(r'[A-Za-z_]\w*', st)
+    return m.group(0) if m else ''
+
+
+def _string_end(line):
+    """Продолжение строкового литерала: индекс сразу за закрывающей
+    кавычкой или -1, если строка ещё не закрыта. Учитывает \\" и \\\\.
+    19.12: WE пишет многострочные строки в war3map.j сырыми переводами
+    строк — это не незакрытая строка."""
+    i = 0
+    n = len(line)
+    while i < n:
+        bs = line.find('\\', i)
+        qt = line.find('"', i)
+        if bs != -1 and bs + 1 < n and (qt == -1 or bs < qt):
+            i = bs + 2
+            continue
+        if qt == -1:
+            return -1
+        return qt + 1
+    return -1
+
+
 def _read(path):
     """(текст, bom, не_utf8_байт) — как в tool_code_check: surrogateescape."""
     raw = io.open(path, 'rb').read()
@@ -175,6 +202,8 @@ def analyze_text(text, rel):
     stack = []    # [kind, строка, сигнатура_без_тела]; kind: function/if/
                   # loop/brace/method/library/scope/struct/module/interface/
                   # textmacro/zinc
+    in_str = False   # внутри многострочного строкового литерала
+    str_line = 0
     for n, raw in enumerate(lines, 1):
         # 04.11 (вечер): //! zinc ... //! endzinc — зона Zinc (СИНТАКСИС
         # НЕ JASS: library X { ... }). Внутри зоны JASS-правила баланса,
@@ -185,6 +214,13 @@ def analyze_text(text, rel):
                 stack.pop()
                 marks['VJass'] += 1
             continue
+        was_cont = in_str
+        if in_str:
+            k = _string_end(raw)
+            if k < 0:
+                continue        # строка всё ещё тянется
+            in_str = False
+            raw = raw[k:]       # хвост после закрывающей кавычки
         if ZINC_OPEN.match(raw):
             stack.append(['zinc', n, False])
             marks['VJass'] += 1
@@ -194,8 +230,11 @@ def analyze_text(text, rel):
             continue
         code, unclosed = _code_part(raw)
         if unclosed:
-            blocks.append((n, 'незакрытая строка "'))
-        if code.count('(') != code.count(')'):
+            if not in_str:
+                str_line = n
+            in_str = True
+        if not was_cont and not unclosed \
+                and code.count('(') != code.count(')'):
             parens.append(n)
         # 04.11: //! textmacro — БЛОЧНАЯ директива, проверяется ПО СЫРОЙ
         # строке ДО _code_part-комментариев (иначе "//!" срезается как
@@ -216,12 +255,12 @@ def analyze_text(text, rel):
             continue
         if st.startswith('//!'):
             continue  # прочие jasshelper-директивы — не маркер и не блок
-        w0 = st.split(None, 1)[0]
+        w0 = _kw(st)
         if w0 == 'constant' and re.match(r'constant\s+function\b', st):
             w0 = 'function'
         # 04.11: VJass-модификаторы (private/static/...) перед словом
         st2 = _strip_mods(st)
-        w02 = st2.split(None, 1)[0]
+        w02 = _kw(st2)
         mcs = None if w0 in ('function', 'native', 'constant') \
             else MARK_CSIG.match(st)
         # --- маркеры
@@ -320,6 +359,8 @@ def analyze_text(text, rel):
             else:
                 stack.append(['brace', n, False])
             pushed = True
+    if in_str:
+        blocks.append((str_line, 'незакрытая строка "'))
     for kind, n0, _s in stack:
         if kind == 'brace':
             blocks.append((len(lines),
@@ -584,6 +625,24 @@ FIXTURES = [
      '         BJDebugMsg("Hello World");\n'
      '    }\n'
      '}\n', True, 1),
+    # 19.12: JASS из WE (war3map.j донора FW): if(...)then без пробела
+    # после if и многострочные строковые литералы.
+    ('WE-JASS: if(...)then без пробела — блок if открывается',
+     'function F takes nothing returns nothing\n'
+     'if(IsUnitType(GetDyingUnit(),UNIT_TYPE_HERO)==true)then\n'
+     'return\n'
+     'endif\n'
+     'endfunction\n', False, 0),
+    ('WE-JASS: многострочная строка — не незакрытая строка',
+     'function F takes nothing returns nothing\n'
+     'call CreateQuestBJ(0,"Заголовок","Первая строка\n'
+     'Вторая строка)\n'
+     'Третья строка")\n'
+     'endfunction\n', False, 0),
+    ('WE-JASS: строка реально не закрыта до конца файла — ловится',
+     'function F takes nothing returns nothing\n'
+     'endfunction\n'
+     'call BJDebugMsg("начало без конца\n', False, 1),
 ]
 
 
