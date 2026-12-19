@@ -110,19 +110,22 @@ def _strip_mods(st):
             return st
 
 
-def _code_part(line):
-    """Строка без содержимого строковых литералов и без комментария.
-    Возвращает (код, незакрыта_ли_строка). Содержимое строки вырезается
-    ЦЕЛИКОМ (остаются только кавычки); экранирование \\" и \\\\ внутри
-    строк учитывается — "текст \\"слово\\"" больше не считается
-    незакрытой строкой и не съезжает по зонам (05.11, ночь).
-    21.11 (v6.7.0): результат тот же, сканирование — по ЗОНАМ через
-    str.find; раньше — посимвольный цикл (на монолите 300k+ строк это
-    был второй по горячести узел профиля)."""
+def _code_part_ex(line, in_blk=False):
+    """Как _code_part, но с состоянием блочного комментария /* ... */ между
+    строками. Возвращает (код, незакрыта_ли_строка, in_blk_после).
+    19.12: /* */ (JassHelper/CJass) — комментарий, а не код; в т.ч.
+    многострочный — без состояния содержимое комментариев считалось кодом."""
     out = []
     i = 0
     n = len(line)
     while i < n:
+        if in_blk:
+            j = line.find('*/', i)
+            if j < 0:
+                return ''.join(out), False, True
+            in_blk = False
+            i = j + 2
+            continue
         c = line[i]
         if c == '"':
             out.append('"')
@@ -131,28 +134,73 @@ def _code_part(line):
                 bs = line.find('\\', j)
                 qt = line.find('"', j)
                 if bs != -1 and bs + 1 < n and (qt == -1 or bs < qt):
-                    j = bs + 2            # пара \\X пропадает из вывода
+                    j = bs + 2
                     continue
                 if qt != -1:
-                    out.append('"')       # закрывающая кавычка, контент срезан
+                    out.append('"')
                     i = qt + 1
                     break
-                # незакрытая строка (и \ в самом конце) — до конца line
-                return ''.join(out), True
+                return ''.join(out), True, in_blk
             continue
         if c == '/' and line.startswith('//', i):
             break
-        # код до ближайшего маркера (" или //) — срезом
+        if c == '/' and line.startswith('/*', i):
+            j = line.find('*/', i + 2)
+            if j < 0:
+                in_blk = True
+                i = n
+                break
+            i = j + 2
+            continue
         q = line.find('"', i)
         sl = line.find('//', i)
+        bl = line.find('/*', i)
         k = n
-        if q != -1 and q < k:
-            k = q
-        if sl != -1 and sl < k:
-            k = sl
+        for m in (q, sl, bl):
+            if m != -1 and m < k:
+                k = m
         out.append(line[i:k])
         i = k
-    return ''.join(out), False
+    return ''.join(out), False, in_blk
+
+
+def _code_part(line):
+    """Строка без содержимого строковых литералов и комментариев (// и
+    /* */ внутри строки). Возвращает (код, незакрыта_ли_строка).
+    Содержимое строки вырезается ЦЕЛИКОМ (остаются только кавычки);
+    экранирование \\" и \\\\ внутри строк учитывается — "текст \\"слово\\""
+    больше не считается незакрытой строкой (05.11, ночь).
+    21.11 (v6.7.0): зонный str.find вместо посимвольного цикла.
+    19.12: обёртка над _code_part_ex; блочный комментарий между
+    строками держит состояние сам analyze_text."""
+    code, unclosed, _blk = _code_part_ex(line, False)
+    return code, unclosed
+
+
+def _then_end(st):
+    """Строка заканчивается на ключевое слово then (в т.ч. '0.0then')."""
+    return re.search(r'(?<![A-Za-z_])then\s*$', st) is not None
+
+
+# 19.12: с этих слов начинается оператор — значит, многострочное условие
+# if/elseif оборвалось без then.
+STMT_START = {
+    'call', 'set', 'local', 'return', 'if', 'elseif', 'else', 'endif',
+    'loop', 'endloop', 'exitwhen', 'function', 'endfunction', 'globals',
+    'endglobals', 'debug', 'constant', 'native', 'type', 'scope', 'endscope',
+    'library', 'endlibrary', 'struct', 'endstruct', 'method', 'endmethod',
+    'module', 'endmodule', 'interface', 'endinterface', 'private', 'public',
+    'static', 'readonly', 'override', 'stub',
+}
+
+
+def _after_then(st):
+    """Текст после ключевого слова then в строке ('' если then в конце).
+    None — then в строке не найден."""
+    m = re.search(r'(?<![A-Za-z_])then\b', st)
+    if not m:
+        return None
+    return st[m.end():].strip()
 
 
 def _kw(st):
@@ -203,7 +251,9 @@ def analyze_text(text, rel):
                   # loop/brace/method/library/scope/struct/module/interface/
                   # textmacro/zinc
     in_str = False   # внутри многострочного строкового литерала
+    in_blk = False   # 19.12: внутри блочного комментария /* ... */
     str_line = 0
+    pending_if = None   # (строка, 'if'|'elseif', было_двоеточие_открыто)
     for n, raw in enumerate(lines, 1):
         # 04.11 (вечер): //! zinc ... //! endzinc — зона Zinc (СИНТАКСИС
         # НЕ JASS: library X { ... }). Внутри зоны JASS-правила баланса,
@@ -215,6 +265,7 @@ def analyze_text(text, rel):
                 marks['VJass'] += 1
             continue
         was_cont = in_str
+        was_blk = in_blk
         if in_str:
             k = _string_end(raw)
             if k < 0:
@@ -228,12 +279,13 @@ def analyze_text(text, rel):
         if ZINC_CLOSE.match(raw):
             blocks.append((n, '//! endzinc без //! zinc'))
             continue
-        code, unclosed = _code_part(raw)
+        code, unclosed, in_blk = _code_part_ex(raw, in_blk)
         if unclosed:
             if not in_str:
                 str_line = n
             in_str = True
-        if not was_cont and not unclosed \
+        cont_cond = pending_if is not None
+        if not was_cont and not unclosed and not cont_cond \
                 and code.count('(') != code.count(')'):
             parens.append(n)
         # 04.11: //! textmacro — БЛОЧНАЯ директива, проверяется ПО СЫРОЙ
@@ -253,6 +305,33 @@ def analyze_text(text, rel):
         st = code.strip()
         if not st:
             continue
+        if pending_if is not None:
+            pk, pl, _pb = pending_if
+            kw0 = _kw(st)
+            post = _after_then(st)
+            if kw0 in STMT_START or kw0 in ('endif', 'else', 'elseif'):
+                # условие оборвалось без then (двухстрочное условие без
+                # then или синтаксическая ошибка) — точная строка if
+                blocks.append((pl, '%s без then на строке if'
+                               ' (редактор не поддерживает многострочные'
+                               ' условия)' % pk))
+                if pk == 'if':
+                    stack.append(['if', pl, False])
+                pending_if = None
+                # текущая строка — обычный код, обрабатываем ниже
+            else:
+                if post is not None:
+                    blocks.append((pl, '%s без then на строке if (then на'
+                                   ' строке %d — редактор не поддерживает'
+                                   ' многострочные условия)' % (pk, n)))
+                    if post:
+                        blocks.append((n, 'код после then на одной строке'
+                                          ' с условием (редактор требует'
+                                          ' переноса строки)'))
+                    if pk == 'if':
+                        stack.append(['if', pl, False])
+                    pending_if = None
+                continue
         if st.startswith('//!'):
             continue  # прочие jasshelper-директивы — не маркер и не блок
         w0 = _kw(st)
@@ -298,10 +377,46 @@ def analyze_text(text, rel):
         elif w02 == 'if':
             # 19.12: 'if time > 0.0then' — WE пишет then вплотную к
             # числу/скобке; \b между 0 и t не срабатывает
-            if re.search(r'(?<![A-Za-z_])then\s*$', st2):
+            post = _after_then(st2)
+            if post is not None:
+                if post:
+                    blocks.append((n, 'код после then на строке if'
+                                      ' (редактор требует переноса строки)'))
+                if not re.search(r'(?<![A-Za-z_])endif\b', post or ''):
+                    stack.append(['if', n, False])
+                    pushed = True
+                # одна строка if..then..endif — блок не тянется
+            elif '{' in code:
+                pass  # CJass/Zinc: if(...){ — блок держит {
+            elif in_blk:
+                pending_if = ('if', n, False)
+            else:
+                blocks.append((n, 'if без then на строке if'
+                                  ' (редактор не поддерживает условие'
+                                  ' без then на строке if)'))
+                # толкаем, чтобы endif ниже не сыпал каскад
                 stack.append(['if', n, False])
                 pushed = True
-            # иначе — однострочный if или if(...){: блок держит {
+        elif w02 == 'elseif':
+            post = _after_then(st2)
+            if post is not None:
+                if post:
+                    blocks.append((n, 'код после then на строке elseif'
+                                      ' (редактор требует переноса строки)'))
+            elif '{' in code:
+                pass
+            elif in_blk:
+                pending_if = ('elseif', n, False)
+            else:
+                blocks.append((n, 'elseif без then на строке elseif'
+                                  ' (редактор не поддерживает условие'
+                                  ' без then на строке elseif)'))
+        elif w0 == 'else':
+            _else_tail = st[4:].strip()
+            if _else_tail and not _else_tail.startswith('if') \
+                    and not _else_tail.startswith('{'):
+                blocks.append((n, 'код после else на одной строке'
+                                  ' (редактор требует переноса строки)'))
         elif w0 == 'endif':
             if stack and stack[-1][0] == 'if':
                 stack.pop()
@@ -367,6 +482,10 @@ def analyze_text(text, rel):
             pushed = True
     if in_str:
         blocks.append((str_line, 'незакрытая строка "'))
+    if pending_if is not None:
+        _pk, _pl, _pb = pending_if
+        blocks.append((_pl, '%s без then (условие оборвалось без then)'
+                       % _pk))
     for kind, n0, _s in stack:
         if kind == 'brace':
             blocks.append((len(lines),
@@ -658,6 +777,42 @@ FIXTURES = [
      'if time > 0.0then\n'
      '    call DoNothing()\n'
      'endif\n'
+     'endfunction\n', False, 0),
+    # 19.12: pjass/редактор не поддерживает многострочные условия и
+    # однострочные if с оператором после then; блок-комментарии /* */
+    # (в т.ч. многострочные) — зона комментария.
+    ('WE-JASS: многострочное условие (then на второй строке) — ловится',
+     'function Cond takes nothing returns nothing\n'
+     '    if GetWidgetLife(u) > 0.405 /*\n'
+     '    */ and IsUnitEnemy(u, p) then\n'
+     '        call Action()\n'
+     '    endif\n'
+     'endfunction\n', False, 1),
+    ('JASS: if без then — ловится на строке if (не каскадом endif)',
+     'function F takes boolean a returns nothing\n'
+     '    if a\n'
+     '        call DoNothing()\n'
+     '    endif\n'
+     'endfunction\n', False, 1),
+    ('JASS: elseif без then — ловится на строке elseif',
+     'function F takes boolean a returns nothing\n'
+     '    if a then\n'
+     '        call DoNothing()\n'
+     '    elseif a\n'
+     '        call DoNothing()\n'
+     '    endif\n'
+     'endfunction\n', False, 1),
+    ('JASS: оператор после then на одной строке — ловится',
+     'function F takes boolean a returns nothing\n'
+     '    if a then call DoNothing()\n'
+     '    endif\n'
+     'endfunction\n', False, 1),
+    ('JASS: блок-комментарий /* */ (в т.ч. между строк) — не код',
+     'function F takes boolean a returns nothing\n'
+     '    /* if\ne\nendif\n*/\n'
+     '    if a /* inline */ then\n'
+     '        call DoNothing()\n'
+     '    endif\n'
      'endfunction\n', False, 0),
 ]
 

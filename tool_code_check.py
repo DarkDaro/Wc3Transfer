@@ -81,7 +81,8 @@ _SURROG_RE = re.compile(r'[\uDC80-\uDCFF]')
 # горячести узел профиля на монолите). Экранирование \" и \\ по
 # pjass token.l (TD-20) внутри — зонный find.
 from tool_cjass_check import _code_part
-from tool_cjass_check import _kw, _string_end
+from tool_cjass_check import _kw, _string_end, _code_part_ex, _after_then
+from tool_cjass_check import STMT_START
 
 
 def _read(path):
@@ -114,6 +115,8 @@ def scan_file(path, rel):
     def_stack = []  # открытые function для пары к endfunction
     in_g = False
     in_str = False   # 19.12: многострочный строковый литерал (WE)
+    in_blk = False   # 19.12: блочный комментарий /* ... */ между строк
+    pending_if = None   # 19.12: (строка) if/elseif, условие ещё без then
     str_line = 0
     for n, raw in enumerate(lines, 1):
         was_cont = in_str
@@ -123,7 +126,7 @@ def scan_file(path, rel):
                 continue
             in_str = False
             raw = raw[k:]
-        code, unclosed = _code_part(raw)
+        code, unclosed, in_blk = _code_part_ex(raw, in_blk)
         if unclosed:
             if not in_str:
                 str_line = n
@@ -136,9 +139,34 @@ def scan_file(path, rel):
             r['imports'].append((n, mimp.group(1).strip()))
         if st.startswith('//!'):
             continue  # препроцессор jasshelper — в баланс не мешаем
+        was_cond = pending_if is not None
+        if pending_if is not None:
+            pk, pl = pending_if
+            kw0 = _kw(st)
+            post = _after_then(st)
+            if kw0 in STMT_START or kw0 in ('endif', 'else', 'elseif'):
+                r['blocks'].append((pl, '%s без then на строке if'
+                                    ' (редактор не поддерживает'
+                                    ' многострочные условия)' % pk))
+                if pk == 'if':
+                    stack.append(('if', pl))
+                pending_if = None
+            else:
+                if post is not None:
+                    r['blocks'].append((pl, '%s без then на строке if'
+                                        ' (then на строке %d)'
+                                        % (pk, n)))
+                    if post:
+                        r['blocks'].append((n, 'код после then на одной'
+                                               ' строке (редактор требует'
+                                               ' переноса строки)'))
+                    if pk == 'if':
+                        stack.append(('if', pl))
+                    pending_if = None
+                continue
         if '{' in code or '}' in code:  # 03.11: маркер CJass/Zinc-диалекта
             r['cj_braces'] += 1
-        if not was_cont and not unclosed \
+        if not was_cont and not unclosed and not was_cond \
                 and code.count('(') != code.count(')'):
             r['parens'].append(n)
         w0 = _kw(st)
@@ -166,9 +194,44 @@ def scan_file(path, rel):
                         x.strip() for x in lines[d0:n - 1] if x.strip())
                     r['funcs'][name][-1] = (d0, body)
         elif first == 'if':
-            if re.search(r'(?<![A-Za-z_])then\s*$', st):
+            post = _after_then(st)
+            if post is not None:
+                if post:
+                    r['blocks'].append((n, 'код после then на строке if'
+                                           ' (редактор требует переноса'
+                                           ' строки)'))
+                if not re.search(r'(?<![A-Za-z_])endif\b', post or ''):
+                    stack.append(('if', n))
+            elif '{' in code:
+                pass  # CJass/Zinc if(...){
+            elif in_blk:
+                pending_if = ('if', n)
+            else:
+                r['blocks'].append((n, 'if без then на строке if'
+                                       ' (редактор не поддерживает'
+                                       ' условие без then на строке if)'))
                 stack.append(('if', n))
-            # иначе — однострочный if (выражение в той же строке), блок не открыт
+        elif first == 'elseif':
+            post = _after_then(st)
+            if post is not None:
+                if post:
+                    r['blocks'].append((n, 'код после then на строке elseif'
+                                           ' (редактор требует переноса'
+                                           ' строки)'))
+            elif '{' in code:
+                pass
+            elif in_blk:
+                pending_if = ('elseif', n)
+            else:
+                r['blocks'].append((n, 'elseif без then на строке elseif'
+                                       ' (редактор не поддерживает'
+                                       ' условие без then на строке elseif)'))
+        elif first == 'else':
+            _else_tail = st[4:].strip()
+            if _else_tail and not _else_tail.startswith('if') \
+                    and not _else_tail.startswith('{'):
+                r['blocks'].append((n, 'код после else на одной строке'
+                                       ' (редактор требует переноса строки)'))
         elif first == 'endif':
             if stack and stack[-1][0] == 'if':
                 stack.pop()
@@ -215,6 +278,10 @@ def scan_file(path, rel):
              else r['udg_used']).add(m.group(0))
     if in_str:
         r['blocks'].append((str_line, 'незакрытая строка "'))
+    if pending_if is not None:
+        _pk, _pl = pending_if
+        r['blocks'].append((_pl, '%s без then (условие оборвалось без then)'
+                            % _pk))
     for kind, n in reversed(stack):
         r['blocks'].append((len(lines), 'не закрыт %s (открыт на строке %d)'
                             % (kind, n)))

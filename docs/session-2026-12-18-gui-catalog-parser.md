@@ -162,6 +162,34 @@ GUI и монолит), `b6bd6b6` (`constant function`, `0.0then`). Самоте
 `tool_cjass_check --selftest` 22/22, `tool_trigger_check --selftest`
 12/12, `test_file_target` 35/35.
 
+## 20.12: then не на строке if, блок-комментарии между строк
+
+`pjass.exe` (парсер редактора) не принимает `/* */` и требует `then` на
+строке условия, а также перенос строки после `then`/`else` (проверено
+прогоном сниппетов через `Parser\pjass.exe`). Чекеры по строкам этого не
+видели: `_code_part` не держал состояние `/* ... */`, `if ... /*` /
+`*/ ... then` давал ложный `endif без if`, а `if` без `then` вообще не
+отличался от однострочного CJass.
+
+Сделано 20.12 (`tool_cjass_check`/`tool_code_check`): `_code_part_ex` с
+состоянием блочного комментария между строками; `if`/`elseif` без
+`then` на строке — ошибка на строке условия («then на строке N», «if без
+then», «elseif без then»), код после `then`/`else` на строке — ошибка
+переноса; `if` ставится в стек, каскада нет. Самотест
+`tool_cjass_check --selftest` 27/27.
+
+Итог по приёмнику `LOWWWWNEWEX` / `build.w3x`: 174 ошибки / 16
+предупреждений в обеих картах. Девять «вероятных причин падения»:
+
+- 7 многострочных условий `if ... /*` + `*/ ... then` в vJass-файлах
+  `scope` (47-JaggerReturnPass.j:33, 48-ArmorDecreaseAttack.j:76,
+  01-ChainlightningAttack.j:86, 06-StoneGiantReturnPass.j:20,
+  06-WReturnPass.j:30, 09-RWolfPack.j:76, 1-WBetlesReturnPass.j:15) —
+  JassHelper, возможно, соберёт, но редактор/pjass — нет;
+- `123-Тёмный шаман/1-BasicBlink.j:16` — `if` без `then`;
+- `149-Мятежник/2-PassSlashC.j:34` — `elseif` без `then` (найден при
+  проверке elseif).
+
 ## Что не подтверждено
 
 - Открытие карты в World Editor вживую (нет WE в контуре).
