@@ -44,7 +44,7 @@ import appdicts  # 30.11 (v6.9.0): словари приложения в dictio
 # 07.11: версия приложения — в заголовке окна, шапке и на вкладке
 # «Настройки». Правило: любое изменение transfer_gui_ctk.py повышает
 # версию (фича — второй разряд, фикс/правка — третий) в том же коммите.
-APP_VERSION = '6.12.5'
+APP_VERSION = '6.13.0'
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(HERE, 'transfer_config.json')
@@ -3521,6 +3521,25 @@ class App(ctk.CTk):
            "«CJass: проверить...» (парсер здесь читает только чистый JASS).\n"
            "Родственный батник: check_mono.bat.",
            pos=24)
+        # 20.12 (v6.13.0): поиск и ремонт if/elseif без then и then не на
+        # строке условия (tool_then_fix): pjass/редактор требует then на
+        # строке условия и перенос строки после then. Двухшаговое окно
+        # Скан (отчёт) / Применить (запись с бэкапом .bak_thenN).
+        self.b_thenfix = ab_svc('Проверка и чистка',
+           "Then в if: починить...",
+           self._then_fix_window,
+           "РЕМОНТ if/elseif без then (tool_then_fix). Окно: Скан (отчёт\n"
+           "без записи) -> Применить (запись, бэкап <имя>.bak_thenN).\n"
+           "Чинит активные .j дерева trigger/: (1) if/elseif без then —\n"
+           "в конец условия вставляется then; (2) многострочное условие\n"
+           "(`if ... /*` + `*/ ... then`) — строки условия собираются в\n"
+           "одну, пустой блочный комментарий снимается. Редактор (pjass)\n"
+           "требует then на той же строке, что условие, и переноса строки\n"
+           "после then. Код после then на строке и блок-комментарий с\n"
+           "текстом в условии — только отчёт (вручную). Отключённые\n"
+           "(Disab) и монолит map/war3map.j не трогаются.\n"
+           "Цель: карта-lni, папка trigger ИЛИ один файл .j.",
+           color='warn', pos=25)
         # 06.11: валидатор целостности приложения (tool_integrity.py,
         # по образцу doctor из TextTools) — 07.11 переехал на вкладку
         # «Настройки» (карточка «Программа»)
@@ -3641,6 +3660,7 @@ class App(ctk.CTk):
                           # 21-22 — новые ремкомплекты
                           self.b_lmlchk, self.b_catfix, self.b_varfix,
                           self.b_preflight, self.b_parenfix, self.b_escfix,
+                          self.b_thenfix,
                           self.b_baknew, self.b_bakrestore, self.b_ggfix,
                           self.b_rawconv, self.b_deob, self.b_import_trig,
                           self.b_split_mono, self.b_manifest,
@@ -10363,6 +10383,198 @@ class App(ctk.CTk):
             threading.Thread(target=work, daemon=True).start()
 
         self._win_reg('escfix', win)
+        return win
+
+    def _then_fix_window(self):
+        """20.12 (v6.13.0): поиск и ремонт if/elseif без then и
+        многострочных условий (tool_then_fix). Скан = отчёт без записи;
+        «Применить» = --fix: вставка then / сборка условия в одну строку,
+        оригинал -> <имя>.bak_thenN рядом с файлом."""
+        w0 = self._win_existing('thenfix')
+        if w0 is not None:
+            return w0
+        win = ctk.CTkToplevel(self)
+        win.title('Ремонт if/elseif: then на строке условия')
+
+        def _front():
+            try:
+                win.lift()
+                win.focus_force()
+            except Exception:
+                pass
+        win.after(200, _front)
+
+        top, ti = self._card(win, 'Цель')
+        top.pack(fill='x', padx=8, pady=6)
+        row1 = ctk.CTkFrame(ti, fg_color="transparent")
+        row1.pack(fill="x", pady=(2, 0))
+        ctk.CTkLabel(row1, text='Карта / папка trigger / файл .j:',
+                     font=FONT_SMALL).pack(side='left')
+        e_dir = ctk.CTkEntry(row1, font=FONT_MONO, height=30)
+        e_dir.pack(side='left', fill='x', expand=True, padx=6)
+        pre = self.cfg.get('thenfix', {}).get('last_dir', '')
+        if not pre:
+            pre = self.e_tgt.get().strip()
+        if pre:
+            e_dir.insert(0, pre)
+        Tooltip(e_dir, 'lni-карта (scan trigger/**/*.j, Disab и монолит\n'
+                       'пропускаются), папка trigger ИЛИ один файл .j.\n'
+                       'Явный файл обрабатывается как есть.')
+        self._add_hist(e_dir, 'map')
+        self._bind_cfg_path(e_dir, 'thenfix', 'last_dir')
+
+        def _pick_dir():
+            import tkinter.filedialog as fd
+            d = fd.askdirectory(initialdir=e_dir.get().strip() or HERE)
+            if d:
+                e_dir.delete(0, 'end')
+                e_dir.insert(0, d.replace('/', '\\'))
+
+        def _pick_file():
+            import tkinter.filedialog as fd
+            d = fd.askopenfilename(initialdir=e_dir.get().strip() or HERE,
+                                   filetypes=[('JASS', '*.j'),
+                                              ('Все файлы', '*.*')])
+            if d:
+                e_dir.delete(0, 'end')
+                e_dir.insert(0, d.replace('/', '\\'))
+
+        ctk.CTkButton(row1, text='папка', width=58, height=30,
+                      command=_pick_dir).pack(side='left', padx=(0, 2))
+        ctk.CTkButton(row1, text='файл', width=48, height=30,
+                      command=_pick_file).pack(side='left')
+        ctk.CTkLabel(ti, text='Скан находит: if/elseif без then и then на '
+                              'другой строке (многострочное условие). '
+                              'Применить вставляет then в конец условия или '
+                              'собирает условие в одну строку (пустой /* */ '
+                              'снимается). Код после then и комментарий с '
+                              'текстом в условии — только отчёт (вручную).',
+                     font=FONT_MICRO, text_color=T('muted'),
+                     justify='left', wraplength=560).pack(fill='x',
+                                                          pady=(6, 0))
+
+        out = ctk.CTkTextbox(win, font=FONT_MONO, height=300)
+        out.pack(fill='both', expand=True, padx=8, pady=6)
+        out.insert('1.0',
+            'Ремонт if/elseif без then (tool_then_fix.py)\n\n'
+            '  Скан      — отчёт: где нет then и где then на другой строке.\n'
+            '  Применить — запись: then в конец условия / условие в одну\n'
+            '  строку; оригинал -> <имя>.bak_thenN рядом с файлом.\n'
+            '  Отключённые (Disab) триггеры и монолит не трогаются.\n'
+            '  Редактор (pjass) требует then на строке условия и перенос\n'
+            '  строки после then.')
+        out.configure(state='disabled')
+
+        state = {'log': None}
+
+        def _log_line(msg):
+            out.configure(state='normal')
+            out.insert('end', msg + '\n')
+            out.see('end')
+            out.configure(state='disabled')
+            if state.get('log'):
+                try:
+                    io.open(state['log'], 'a', encoding='utf-8').write(
+                        msg + '\n')
+                except OSError:
+                    pass
+
+        rowb = ctk.CTkFrame(win, fg_color="transparent")
+        rowb.pack(fill="x", padx=8, pady=(4, 6))
+        b_scan = ctk.CTkButton(rowb, text='Скан (без записи)', width=150,
+                               height=32, command=lambda: _run(False))
+        b_scan.pack(side='left', padx=3)
+        Tooltip(b_scan, 'Отчёт без записи: где if/elseif без then и где\n'
+                        'then не на строке условия.\n'
+                        'Журнал прогона: <конфиг>_work/thenfix_<штамп>.log')
+        b_apply = ctk.CTkButton(rowb, text='Применить (запись!)', width=150,
+                                height=32, fg_color=WARN, hover_color=WARN_H,
+                                command=lambda: _run(True))
+        b_apply.pack(side='left', padx=3)
+        Tooltip(b_apply, 'Записать ремонт (сначала сделай Скан).\n'
+                         'Бэкап <имя>.bak_thenN рядом с каждым файлом.')
+        b_log = ctk.CTkButton(rowb, text='Открыть лог', width=120,
+                              height=32, state='disabled',
+                              command=lambda: _open_log())
+        b_log.pack(side='left', padx=3)
+        Tooltip(b_log, 'Открыть журнал последнего прогона.')
+
+        def _open_log():
+            p = state.get('log')
+            if not p or not os.path.isfile(p):
+                self._toast('Лог ещё не создан — сначала Скан или '
+                            'Применить', kind='err')
+                return
+            try:
+                os.startfile(p)
+            except Exception as e:
+                self._toast('Не открыть лог: %s (%s)' % (e, p), kind='err')
+
+        def _run(apply_):
+            tgt = e_dir.get().strip().strip('"')
+            if not tgt:
+                self._toast('Укажи карту, папку trigger или файл .j',
+                            kind='err')
+                return
+            if not os.path.exists(tgt):
+                self._toast('Не найдено: %s' % tgt, kind='err')
+                return
+            for b in (b_scan, b_apply):
+                b.configure(state='disabled')
+            out.configure(state='normal')
+            out.delete('1.0', 'end')
+            out.configure(state='disabled')
+            stamp = time.strftime('%Y%m%d_%H%M%S')
+            logp = cfgwork.file(self._cfg_path(),
+                                'thenfix_%s.log' % stamp)
+            state['log'] = logp
+            cmd = [sys.executable, '-u',
+                   os.path.join(HERE, 'tool_then_fix.py'), tgt]
+            if apply_:
+                cmd.append('--fix')
+            _log_line('=== Then в if: %s ==='
+                      % ('ЗАПИСЬ (--fix)' if apply_
+                         else 'отчёт, ничего не пишется'))
+            _log_line('цель: %s' % tgt)
+            _log_line('')
+
+            def work():
+                err = None
+
+                def _on_line(ln):
+                    self._safe_after(win, lambda m=ln: _log_line(m))
+                    return False
+                try:
+                    rc, _ = self._run_streamed(cmd, on_line=_on_line)
+                except Exception as e:
+                    rc, err = 2, str(e)
+
+                def fin():
+                    for b in (b_scan, b_apply):
+                        try:
+                            b.configure(state='normal')
+                        except Exception:
+                            pass
+                    if err:
+                        _log_line('ОШИБКА: %s' % err)
+                    if state.get('log') and os.path.isfile(state['log']):
+                        b_log.configure(state='normal')
+                    _log_line('')
+                    _log_line('>>> %s' % (
+                        'Готово (сводка выше; бэкапы .bak_thenN)'
+                        if rc == 0 else
+                        ('Есть места, требующие РУЧНОГО внимания — '
+                         'список выше' if rc == 1 else
+                         'Ошибка входа (путь/каталог) — смотреть вывод выше')))
+                    self._toast('Then в if: готово' if rc == 0 else
+                                ('Then в if: есть ручные находки' if
+                                 rc == 1 else
+                                 'Then в if: ошибка входа (см. окно)'),
+                                kind='ok' if rc == 0 else 'err')
+                self._safe_after(win, fin)
+            threading.Thread(target=work, daemon=True).start()
+
+        self._win_reg('thenfix', win)
         return win
 
     # 03.11: тест-карта (--make-test-map) — диагностика крашей

@@ -83,7 +83,7 @@ TOOLS_MIN = ['tool_cjass_check.py', 'tool_char_clean.py',
              'tool_lml_var_fix.py', 'tool_lni_escape_fix.py',
              'tool_map_backup.py', 'tool_map_diag.py', 'tool_map_diff.py',
              'tool_mono_diff.py', 'tool_paren_repair.py', 'tool_pjass.py',
-             'tool_preflight.py', 'tool_trig_scan.py',
+             'tool_preflight.py', 'tool_then_fix.py', 'tool_trig_scan.py',
              'tool_trigger_check.py', 'tool_unused_models.py',
              'tool_w3r_check.py']
 BATS = ['backup_map.bat', 'check_garbage.bat', 'check_lml.bat',
