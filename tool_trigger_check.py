@@ -679,6 +679,30 @@ SELFTEST_FIXTURES = [
      {'trigger/Cat/war3map.j':
       'function FWMain takes nothing returns nothing\nendfunction\n'},
      'H: заголовок\nCat: Категория\n    war3map: war3map\n', 0),
+    # 21.12 (аудит): файл вне catalog.lml (осиротевшая ветка trigger/)
+    # редактор не собирает — его дубли в сборку не попадают.
+    ('сирота вне каталога: дубль в нём — НЕ дубль',
+     {'map/war3map.j':
+      'function main takes nothing returns nothing\nendfunction\n',
+      'trigger/Cat/A.j':
+      'function InitTrig_A takes nothing returns nothing\nendfunction\n'
+      'function Dup takes nothing returns nothing\nendfunction\n',
+      'trigger/Cat/Orphan.j':
+      'function Dup takes nothing returns nothing\nendfunction\n'
+      'function InitTrig_Orphan takes nothing returns nothing\nendfunction\n'},
+     'H: заголовок\nCat: Категория\n    A: A\n', 0),
+    # 21.12 (аудит): vJass library без InitTrig — норма (initializer).
+    ('vJass library без InitTrig — не ошибка',
+     {'trigger/Cat/Lib.j':
+      'library L\n'
+      'function Helper takes nothing returns nothing\nendfunction\n'
+      'endlibrary\n'},
+     'H: заголовок\nCat: Категория\n    Lib: Lib\n', 0),
+    # 21.12 (аудит): обычный файл без InitTrig — предупреждение, не ошибка.
+    ('обычный триггер без InitTrig — предупреждение, не ошибка',
+     {'trigger/Cat/NoInit.j':
+      'function Helper takes nothing returns nothing\nendfunction\n'},
+     'H: заголовок\nCat: Категория\n    NoInit: NoInit\n', 0),
 ]
 
 
