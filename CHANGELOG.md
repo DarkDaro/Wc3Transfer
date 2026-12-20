@@ -1,5 +1,40 @@
 # Список изменений Wc3Transfer
 
+## 20.12 — аудит согласованности скриптов и GUI-префлайт сборки
+
+- Зоны кода/строк/комментариев сведены к одному движку
+  `tool_trig_scan.line_mask_ex`: незакрытая строка тянется через перевод
+  строки (многострочные строки WE), `/* */` и rawcode `'...'` — маска
+  литерала; `tool_j_check`, `tool_char_clean`, `tool_cjass_check`
+  (`_code_part_ex`, `_string_end`) и `tool_paren_repair` используют его.
+  Ушли 18 ложных дисбалансов CJass-блоков от `'}'`/`'{'` в rawcode.
+- `tool_char_clean`: заметки без JASS-конструкций пропускаются,
+  `Comment`-триггеры (`stage_triggers.comment_j_paths`) исключаются как
+  `Disab`; сухой прогон по обоим приёмникам — 0 находок.
+- `tool_trigger_check`: файлы вне `catalog.lml` (осиротевшие ветки
+  `trigger/` после переноса) не проверяются; vJass `library/scope/struct`
+  без `InitTrig` — норма; прочие без `InitTrig` — предупреждение;
+  `Disab`-записи не участвуют в коллизиях санированных имён.
+  `LOWWWW222`: 1565 -> 0 ошибок после правки каталога (см. ниже).
+- `tool_preflight`: полный отчёт `tool_lml_check` читается из `--out`;
+  `E7` (многострочное значение в кавычках) в GUI-`.lml` — предупреждение
+  `PF-W2`, блокирует только `E7` в `catalog.lml`/`variable.lml`; `S*`/`W*`
+  не блокируют.
+- Боевые каталоги: в `LOWWWW222` отключён `Disab` дубль
+  `095-Чародей/2-Mark of Fire` (бэкап
+  `trigger/catalog.lml.bak-20261220_081700`); в `LOWWWWNEW` отключены 86
+  старых корневых копий, дублировавших ветку `FW`, и
+  `095-Чародей/2-Mark of Fire` (87 записей; бэкап
+  `trigger/catalog.lml.bak-20261220_081704`). Код не менялся.
+- GUI-префлайт по обоим приёмникам после правки каталога: сборка
+  `w2l lni` `Result: 0 errors, 0 warnings`, `ВЕРДИКТ: ГОТОВО` (код 0),
+  остались только предупреждения `PF-W2` (27 и 71); `stage_verify
+  --no-map` — 0 ошибок (23 и 25 предупреждений).
+- Новые тесты: `tests/test_zones_parity.py` (паритет масок и rawcode),
+  `tests/e2e_gui_preflight.py` (драйвер GUI-префлайта); расширены
+  `test_trig_scan.py`, `test_char_clean.py`, `test_preflight.py`.
+- План и итоги аудита — `docs/audit-2026-12-20-scripts-consistency-plan.md`.
+
 ## 20.12 — боевые прогоны FW/LG, ремонт then и остаток проверок
 
 - GUI-прогон `transfer_config.json` (FW `ForestWarriors2` → `LOWWWWNEW`):
