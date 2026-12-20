@@ -44,7 +44,12 @@
     "mdl_autocopy": true
   },
   "ui": {
-    "mode": "service"
+    "mode": "transfer",
+    "nav_page": "stages",
+    "nav_set": "app",
+    "nav_svc": "reports",
+    "nav_geom": "deco",
+    "nav_cmp": "maps"
   },
   "code": {
     "enabled": true,
@@ -120,7 +125,8 @@
     "backup_keep_old": 20,
     "stage_log_keep": 30,
     "stop_on_error": true,
-    "stage_timeout_min": 60.0
+    "stage_timeout_min": 60.0,
+    "tool_timeout_min": 30.0
   },
   "deps": {
     "roots": [],
@@ -148,7 +154,7 @@
   "gui": {
     "autolog": true,
     "log_font": 13,
-    "geometry": "1851x1057+-16+43",
+    "geometry": "1851x990+-16+43",
     "theme": "dark",
     "path_history": {
       "j": [
@@ -173,7 +179,8 @@
       ]
     },
     "sounds": true,
-    "toast": true
+    "toast": true,
+    "integrity_on_start": false
   },
   "cleanup": {
     "last_dir": "C:/AgentLetta/LOWSLOWSG1",
