@@ -439,28 +439,51 @@ def preflight(map_dir, base=None, cfg_path=None, out=None, timeout=None,
     # шаг 1: lml
     if os.path.isdir(trig):
         tmpd = tempfile.mkdtemp(prefix='pf_lml_')
+        rep1 = os.path.join(tmpd, 'lml_check.txt')
         rc1, so1, _ = _run_py('tool_lml_check.py',
-                              [map_dir, '--out',
-                               os.path.join(tmpd, 'lml_check.txt')], tmo)
+                              [map_dir, '--out', rep1], tmo)
+        # 20.12: stdout tool_lml_check печатает не больше 12 находок на
+        # файл — для вердикта нужен полный список из файла отчёта
+        src1 = so1
+        if os.path.isfile(rep1):
+            try:
+                with io.open(rep1, 'r', encoding='utf-8-sig',
+                             errors='replace') as f:
+                    src1 = f.read()
+            except OSError:
+                pass
         shutil.rmtree(tmpd, ignore_errors=True)
         if rc1 is None:
             findings.append(('PF-E3', 'tool_lml_check не завершился'))
         else:
-            lml_rep = [l for l in so1.splitlines()
-                       if re.search(r'\[([ESVW]\d)\]', l)]
+            lml_rep = [l for l in src1.splitlines()
+                       if re.search(r'\[([A-Z]\d)\]', l)]
+            # 20.12: коды ошибок — E* (грамматика/символы) и V1/V5
+            # (variable.lml); S* (структура/инфо), W*, D1 — не блокируют
+            # (S8 = инфо о данных, W4 = стиль концов строк).
             errs = [l for l in lml_rep
-                    if re.search(r'\[[ESV]\d\]', l)]
-            wrns = [l for l in lml_rep if re.search(r'\[W\d\]', l)]
-            if errs:
+                    if re.search(r'\[(?:E\d|V1|V5)\]', l)]
+            wrns = [l for l in lml_rep if l not in errs]
+            # 20.12: E7 (многострочное значение в кавычках) — штатная
+            # запись .lml: w3x2lni её собирает (проверено сборкой).
+            # Блокирует только в catalog.lml/variable.lml — их читают
+            # построчные парсеры stage_triggers/tool_lml_var_fix.
+            e7 = [l for l in errs if '[E7]' in l]
+            e7_block = [l for l in e7 if re.search(
+                r'(?:^|[\s\\/])(?:catalog|variable)\.lml:', l)]
+            blocking = [l for l in errs if '[E7]' not in l] + e7_block
+            e7_warn = [l for l in e7 if l not in e7_block]
+            n_wr = len(wrns) + len(e7_warn)
+            if blocking:
                 findings.append(('PF-E3', 'tool_lml_check: %d ошибок'
-                                 % len(errs)))
+                                 % len(blocking)))
                 lines.append('--- tool_lml_check ---')
-                lines.extend(errs[:80])
-            elif wrns:
+                lines.extend(blocking[:80])
+            elif n_wr:
                 warns_all.append(('PF-W2', 'tool_lml_check: %d предупреждений'
-                                  % len(wrns)))
+                                  % n_wr))
                 lines.append('--- tool_lml_check (предупреждения) ---')
-                lines.extend(wrns[:80])
+                lines.extend((wrns + e7_warn)[:80])
             elif rc1 not in (0, 1):
                 findings.append(('PF-E3', 'tool_lml_check: код входа %d'
                                  % rc1))
@@ -472,7 +495,7 @@ def preflight(map_dir, base=None, cfg_path=None, out=None, timeout=None,
                 lines.append('--- tool_lml_check ---')
                 lines.extend(so1.splitlines()[-30:])
             lines.append('шаг 1/3 tool_lml_check: %d ошибок, %d предупреждений'
-                         ' (rc %d)' % (len(errs), len(wrns), rc1))
+                         ' (rc %d)' % (len(blocking), n_wr, rc1))
 
         # шаг 2: триггеры
         rc2, so2, _ = _run_py('tool_trigger_check.py', [map_dir], tmo)
@@ -690,6 +713,23 @@ def selftest():
     errs, _, _, _ = classify_w2l([], stderr_tail='lua: WTG_ERROR_ARG: bad args')
     _check('F8 WTG_ERROR_ARG в stderr -> ошибка',
            len(errs) == 1 and 'WTG_ERROR_ARG' in errs[0][1], str(errs))
+
+    # F11 (20.12): E7 в GUI-.lml (многострочное значение) — штатная
+    # запись, w3x2lni её собирает: предупреждение PF-W2, не блокирует.
+    d11 = tempfile.mkdtemp(prefix='pf_')
+    _mk_lni(d11, body="01-A\n    List\n        Const : 'первая\nвторая'\n")
+    rc, verdict, lines = preflight(d11,
+                                   cfg_path=os.path.join(d11, 'нет.json'))
+    _check('F11 E7 в GUI .lml -> PF-W2, ГОТОВО rc 0',
+           rc == 0 and verdict == 'ГОТОВО' and any('PF-W2' in l for l in lines)
+           and any('E7' in l for l in lines), '\n'.join(lines))
+    # F12: E7 в catalog.lml по-прежнему блокирует (построчный разбор)
+    d12 = tempfile.mkdtemp(prefix='pf_')
+    _mk_lni(d12, catalog="'Root': 'Root'\nUFS: UFS\n    '01-A': 'A\nB'\n")
+    rc, verdict, lines = preflight(d12,
+                                   cfg_path=os.path.join(d12, 'нет.json'))
+    _check('F12 E7 в catalog.lml -> PF-E3, НЕ ГОТОВО',
+           rc == 1 and any('PF-E3' in l for l in lines), '\n'.join(lines))
 
     # F9: find_base по конфигу с валидной «базой» (директория-пустышка
     # с script/ и w2l.exe)
