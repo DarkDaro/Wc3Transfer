@@ -82,7 +82,8 @@ _SURROG_RE = re.compile(r'[\uDC80-\uDCFF]')
 # tool_cjass_check (была локальная посимвольная копия — второй по
 # горячести узел профиля на монолите). Экранирование \" и \\ по
 # pjass token.l (TD-20) внутри — зонный find.
-from tool_cjass_check import _code_part
+# 21.12 (аудит): _code_part больше не нужен — scan_file на _code_part_ex
+# from tool_cjass_check import _code_part
 from tool_cjass_check import _kw, _string_end, _code_part_ex, _after_then
 from tool_cjass_check import STMT_START, paren_track, _strip_mods
 
@@ -517,6 +518,14 @@ def report(root, scans, lml_uses, donor_scans, entry_prefix):
 
     # 4: использованные, но не объявленные udg_/gg_
     declared = set(gd)
+    # 21.12 (аудит): активный триггер из catalog.lml получает gg_trg_<имя>
+    # от редактора — явного объявления в globals у него может не быть
+    # (новый триггер дерева: «Undeclared variable» был ложным).
+    try:
+        from tool_gg_null import catalog_trg_names
+        declared |= catalog_trg_names(root)
+    except Exception:
+        pass
     used_gg, used_udg = set(), set()
     for s in scans:
         if s.get('mono'):
