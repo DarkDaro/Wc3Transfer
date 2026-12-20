@@ -144,45 +144,80 @@ HOMO = {'а': 'a', 'е': 'e', 'о': 'o', 'р': 'p', 'с': 'c', 'у': 'y',
 LIM_FILES, LIM_ERR, LIM_WARN = 12, 12, 4
 
 
-def line_mask(line, in_blk=False):
+def _str_close(line, i):
+    """Индекс сразу за закрывающей кавычкой строки, начавшейся до i,
+    или -1, если до конца строки литерал не закрыт. Учитывает \\" и \\. """
+    n = len(line)
+    while i < n:
+        bs = line.find('\\', i)
+        qt = line.find('"', i)
+        if bs != -1 and bs + 1 < n and (qt == -1 or bs < qt):
+            i = bs + 2
+            continue
+        if qt == -1:
+            return -1
+        return qt + 1
+    return -1
+
+
+def line_mask_ex(line, in_blk=False, in_str=False):
     """Маска зон на символ: 0=код, 1=строковый литерал, 2=комментарий
     (// до конца строки или /* ... */ — может тянуться на следующие
     строки через in_blk). Учитывает JASS-экранирование в строках:
     \\" и \\\\ (как и любой \\X) не закрывают строку. Возвращает
-    (маска, in_blk_после_строки).
+    (маска, in_blk_после_строки, in_str_после_строки).
+    20.12: незакрытая строка тянется через перевод строки (WE пишет
+    многострочные строки в war3map.j сырыми переводами; эталон
+    _code_part_ex в tool_cjass_check держит то же состояние in_str —
+    без него продолжение строки считалось КОДОМ).
+    20.12: rawcode в одинарных кавычках ('}', '{', 'h910') — тоже
+    литерал (зона 1), а не код: фигурные скобки и скобки внутри
+    rawcode не считаются синтаксисом (CJass/баланс).
     21.11 (v6.7.0): результат тот же, сканирование — по ЗОНАМ через
     str.find со срезами-умножением; раньше — посимвольный цикл с append
     на каждый символ (на монолите 300k+ строк — 30+ млн append)."""
     n = len(line)
+    mask = []
+    i = 0
+    if in_str:
+        k = _str_close(line, 0)
+        if k < 0:
+            return [1] * n, in_blk, True
+        mask.extend([1] * k)
+        i = k
+        in_str = False
     if in_blk:
         end = line.find('*/')
         if end < 0:
-            return [2] * n, True
-        mask = [2] * (end + 2)
+            mask.extend([2] * (n - i))
+            return mask, True, in_str
+        mask.extend([2] * (end + 2 - i))
         i = end + 2
-    else:
-        mask = []
-        i = 0
+        in_blk = False
     while i < n:
         c = line[i]
         if c == '"':
             # строка: пары \X пропускаются целиком (внутри зоны); \ в
             # самом конце строки — обычный символ зоны (как в старом
-            # посимвольном цикле); незакрытая — до конца строки
-            j = i + 1
-            while True:
-                bs = line.find('\\', j)
-                qt = line.find('"', j)
-                if bs != -1 and bs + 1 < n and (qt == -1 or bs < qt):
-                    j = bs + 2
-                    continue
-                if qt != -1:
-                    j = qt + 1
-                else:
-                    j = n
-                break
-            mask.extend([1] * (j - i))
-            i = j
+            # посимвольном цикле); незакрытая тянется до конца строки
+            # и продолжается на следующей (in_str)
+            k = _str_close(line, i + 1)
+            if k < 0:
+                mask.extend([1] * (n - i))
+                return mask, in_blk, True
+            mask.extend([1] * (k - i))
+            i = k
+            continue
+        if c == "'":
+            # rawcode JASS ('h910', '}', '{'): закрывается на той же
+            # строке; незакрытая апострофа — обычный символ кода
+            j = line.find("'", i + 1)
+            if j < 0:
+                mask.append(0)
+                i += 1
+                continue
+            mask.extend([1] * (j + 1 - i))
+            i = j + 1
             continue
         if c == '/' and line.startswith('//', i):
             mask.extend([2] * (n - i))
@@ -191,24 +226,34 @@ def line_mask(line, in_blk=False):
             end = line.find('*/', i + 2)
             if end < 0:
                 mask.extend([2] * (n - i))
-                return mask, True
+                return mask, True, in_str
             mask.extend([2] * (end + 2 - i))
             i = end + 2
             continue
-        # код до ближайшего маркера (" // /*) — срезом
+        # код до ближайшего маркера (" ' // /*) — срезом
         q = line.find('"', i)
+        raw = line.find("'", i)
         sl = line.find('//', i)
         bl = line.find('/*', i)
         k = n
         if q != -1 and q < k:
             k = q
+        if raw != -1 and raw < k:
+            k = raw
         if sl != -1 and sl < k:
             k = sl
         if bl != -1 and bl < k:
             k = bl
         mask.extend([0] * (k - i))
         i = k
-    return mask, False
+    return mask, in_blk, in_str
+
+
+def line_mask(line, in_blk=False):
+    """Совместимость: (маска, in_blk_после). Состояние строки между
+    строками держат потребители через line_mask_ex."""
+    m, blk, _s = line_mask_ex(line, in_blk)
+    return m, blk
 
 
 def _homo_msg(raw, na):
@@ -239,11 +284,13 @@ def scan_text(text, rel, dialect=False, skip_balance=False):
     lines = text.split('\n')
     crlf = text.count('\r\n')
     cr_all = text.count('\r')
-    # маски зон считаем ОДИН раз (блочные комментарии тянутся по строкам)
+    # маски зон считаем ОДИН раз (блочные комментарии и многострочные
+    # строки тянутся по строкам — in_blk/in_str)
     masks = []
     blk = False
+    in_str = False
     for raw in lines:
-        m, blk = line_mask(raw, blk)
+        m, blk, in_str = line_mask_ex(raw, blk, in_str)
         masks.append(m)
     for n, raw in enumerate(lines, 1):
         mask = masks[n - 1]

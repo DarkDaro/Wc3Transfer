@@ -187,11 +187,13 @@ def scan_text(text, rel, dialect=False, skip_balance=False):
     зависит от того, активен ли файл в сборке."""
     out = []
     lines = text.split('\n')
-    # зоны код/строка/комментарий: один проход, блочные /* */ тянутся
+    # зоны код/строка/комментарий: один проход, блочные /* */ и
+    # многострочные строки тянутся по строкам (in_blk/in_str)
     masks = []
     blk = False
+    in_str = False
     for raw in lines:
-        m, blk = _tts.line_mask(raw, blk)
+        m, blk, in_str = _tts.line_mask_ex(raw, blk, in_str)
         masks.append(m)
     in_tm = None    # строка открытия //! textmacro
     in_zinc = None  # строка открытия //! zinc

@@ -74,6 +74,13 @@ def _scan_line(line, in_str):
             in_str = True
             i += 1
             continue
+        if c == "'":
+            # rawcode JASS ('}', 'h910'): содержимое не код; без пары
+            # на строке апострофа — обычный символ
+            j = line.find("'", i + 1)
+            if j >= 0:
+                i = j + 1
+                continue
         if c == '/' and i + 1 < n and line[i + 1] == '/':
             break
         if c == '(':

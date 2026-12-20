@@ -39,6 +39,7 @@ import io
 import os
 import re
 import sys
+from tool_trig_scan import _str_close
 
 # 04.12 (аудит): --help — ранний выход до разбора argv. Гейт
 # tests/test_cli_parity.py сверяет флаги GUI с живым выводом --help
@@ -114,7 +115,9 @@ def _code_part_ex(line, in_blk=False):
     """Как _code_part, но с состоянием блочного комментария /* ... */ между
     строками. Возвращает (код, незакрыта_ли_строка, in_blk_после).
     19.12: /* */ (JassHelper/CJass) — комментарий, а не код; в т.ч.
-    многострочный — без состояния содержимое комментариев считалось кодом."""
+    многострочный — без состояния содержимое комментариев считалось кодом.
+    20.12: rawcode в одинарных кавычках ('}', '{', 'h910') вырезается
+    как литерал — фигурные скобки/скобки внутри не синтаксис."""
     out = []
     i = 0
     n = len(line)
@@ -129,18 +132,20 @@ def _code_part_ex(line, in_blk=False):
         c = line[i]
         if c == '"':
             out.append('"')
-            j = i + 1
-            while True:
-                bs = line.find('\\', j)
-                qt = line.find('"', j)
-                if bs != -1 and bs + 1 < n and (qt == -1 or bs < qt):
-                    j = bs + 2
-                    continue
-                if qt != -1:
-                    out.append('"')
-                    i = qt + 1
-                    break
+            k = _str_close(line, i + 1)
+            if k < 0:
                 return ''.join(out), True, in_blk
+            out.append('"')
+            i = k
+            continue
+        if c == "'":
+            j = line.find("'", i + 1)
+            if j < 0:
+                out.append("'")
+                i += 1
+                continue
+            out.append("''")
+            i = j + 1
             continue
         if c == '/' and line.startswith('//', i):
             break
@@ -153,10 +158,11 @@ def _code_part_ex(line, in_blk=False):
             i = j + 2
             continue
         q = line.find('"', i)
+        sq = line.find("'", i)
         sl = line.find('//', i)
         bl = line.find('/*', i)
         k = n
-        for m in (q, sl, bl):
+        for m in (q, sq, sl, bl):
             if m != -1 and m < k:
                 k = m
         out.append(line[i:k])
@@ -215,19 +221,9 @@ def _string_end(line):
     """Продолжение строкового литерала: индекс сразу за закрывающей
     кавычкой или -1, если строка ещё не закрыта. Учитывает \\" и \\\\.
     19.12: WE пишет многострочные строки в war3map.j сырыми переводами
-    строк — это не незакрытая строка."""
-    i = 0
-    n = len(line)
-    while i < n:
-        bs = line.find('\\', i)
-        qt = line.find('"', i)
-        if bs != -1 and bs + 1 < n and (qt == -1 or bs < qt):
-            i = bs + 2
-            continue
-        if qt == -1:
-            return -1
-        return qt + 1
-    return -1
+    строк — это не незакрытая строка.
+    20.12: единый разбор с tool_trig_scan._str_close (TD-20)."""
+    return _str_close(line, 0)
 
 
 def _read(path):

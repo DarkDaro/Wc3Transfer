@@ -141,21 +141,19 @@ def trig_files(tgt, cat_disk, trig_disk):
     return out
 
 
-def disabled_j_paths(tgt):
-    """Множество rel-путей (с '/') отключённых триггеров .j
-    относительно корня карты tgt. Читает catalog.lml: флаг
-    'Disab' (или синоним из FLAG_DISABLE) → триггер выключен
-    редактором, его .j не компилируется — баланс/склейки в нём
-    НЕ должны валить отчёт. catalog.lml нет → пустое множество."""
+def _catalog_j_paths(tgt, flag_set):
+    """rel-пути (с '/') .j-файлов триггеров каталога с любым из флагов
+    flag_set относительно корня карты tgt."""
     _, _cats, trigs = parse_catalog(tgt)
     out = set()
     for t in trigs:
         if t.get('line') == 0:
             continue
-        if not (t.get('flags') or set()):
-            continue
-        if not any(f in FLAG_DISABLE for f in t['flags']):
-            continue
+        if flag_set is not None:
+            if not (t.get('flags') or set()):
+                continue
+            if not any(f in flag_set for f in t['flags']):
+                continue
         cat_disk = (t['cat']['disk'] if t.get('cat') else '').strip("'")
         disk = (t.get('disk') or '').strip("'")
         if not disk:
@@ -164,6 +162,30 @@ def disabled_j_paths(tgt):
             else ('trigger/%s.j' % disk)
         out.add(rel)
     return out
+
+
+def disabled_j_paths(tgt):
+    """Множество rel-путей (с '/') отключённых триггеров .j
+    относительно корня карты tgt. Читает catalog.lml: флаг
+    'Disab' (или синоним из FLAG_DISABLE) → триггер выключен
+    редактором, его .j не компилируется — баланс/склейки в нём
+    НЕ должны валить отчёт. catalog.lml нет → пустое множество."""
+    return _catalog_j_paths(tgt, FLAG_DISABLE)
+
+
+def comment_j_paths(tgt):
+    """20.12: rel-пути (с '/') .j-файлов триггеров-заметок (флаг
+    Comment/Комментарий). Редактор такой код не исполняет; для
+    tool_char_clean — не чистить русский текст заметки."""
+    return _catalog_j_paths(tgt, FLAG_COMMENT)
+
+
+def catalog_j_paths(tgt):
+    """20.12: все rel-пути (с '/') .j-файлов каталога, включая
+    отключённые. Файлы trigger/, которых нет в каталоге, редактор не
+    собирает (осиротевшая ветка после переноса) — их не проверяют
+    баланс/дубли/мусор. catalog.lml нет -> пустое множество."""
+    return _catalog_j_paths(tgt, None)
 
 
 # ---------- код ----------

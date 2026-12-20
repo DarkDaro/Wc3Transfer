@@ -38,7 +38,7 @@ def w(path, data):
 
 def main():
     ok = 0
-    total = 5
+    total = 8
     tmp = tempfile.mkdtemp(prefix='charclean_gate_')
     try:
         # --- 1. самотест модуля (7 проверок) ---
@@ -127,6 +127,65 @@ def main():
         print(('  OK  ' if c5 else '  FAIL') +
               ' блочный комментарий /* */ не тронут (включая --spaces)')
         ok += c5
+
+        # --- 6. многострочная строка: русский текст продолжения цел ---
+        t6 = ('function A takes nothing returns nothing\n'
+              'call B("первая строка\n'
+              'вторая строка: русский текст «в кавычках» и буквы\n'
+              'конец")\n'
+              'endfunction\n')
+        new6, ev6 = T.clean_text(t6)
+        c6 = ('вторая строка: русский текст «в кавычках» и буквы' in new6
+              and not ev6)
+        print(('  OK  ' if c6 else '  FAIL') +
+              ' многострочная строка: русский текст цел')
+        ok += c6
+
+        # --- 7. заметка без JASS-конструкций не чистится ---
+        m3 = os.path.join(tmp, 'note', 'MAP3')
+        note = ('300 - Архимаг Магическая Ловушка\n'
+                '301 - Архидруид Гнев Природы\n')
+        pn = w(os.path.join(m3, 'trigger', '43-Заметка', '1-IDs.j'), note)
+        rn = subprocess.run(
+            [sys.executable, os.path.join(ROOT, 'tool_char_clean.py'), m3],
+            capture_output=True)
+        c7 = (rn.returncode == 0
+              and io.open(pn, 'rb').read().decode('utf-8') == note
+              and 'ПРОПУЩЕН' in rn.stdout.decode('utf-8', 'replace'))
+        print(('  OK  ' if c7 else '  FAIL') +
+              ' заметка без JASS-конструкций пропущена (текст цел)')
+        ok += c7
+
+        # --- 8. Comment-триггер из catalog.lml пропускается ---
+        m4 = os.path.join(tmp, 'comment', 'MAP4')
+        w(os.path.join(m4, 'trigger', 'catalog.lml'),
+          ("'catalog': 'каталог'\n"
+           "'1-General': 'General'\n"
+           "    '10-Note': 'Note'\n"
+           "        Comment\n"
+           "    '11-Code': 'Code'\n"))
+        note_trg = ('function InitTrig_Note takes nothing returns nothing\n'
+                    '    call DisplayTextToPlayer(Player(0), 0, 0, '
+                    '"заметка\u00A0x")\n'
+                    'endfunction\n')
+        code_trg = ('function InitTrig_Code takes nothing returns nothing\n'
+                    '    call DisplayTextToPlayer(Player(0), 0, 0, '
+                    '"код\u00A0x")\n'
+                    'endfunction\n')
+        pnote = w(os.path.join(m4, 'trigger', '1-General', '10-Note.j'),
+                  note_trg)
+        pcode = w(os.path.join(m4, 'trigger', '1-General', '11-Code.j'),
+                  code_trg)
+        rc4 = subprocess.call(
+            [sys.executable, os.path.join(ROOT, 'tool_char_clean.py'),
+             m4, '--apply'],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        c8 = (rc4 == 0
+              and io.open(pnote, 'rb').read().decode('utf-8') == note_trg
+              and 'код x' in io.open(pcode, 'rb').read().decode('utf-8'))
+        print(('  OK  ' if c8 else '  FAIL') +
+              ' Comment-триггер пропущен, активный почищен')
+        ok += c8
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print('САМОТЕСТ tests/test_char_clean: %s (%d/%d)'

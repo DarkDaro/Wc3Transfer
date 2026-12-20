@@ -121,9 +121,10 @@ CONSIST = [
     # 21.11 (v6.7.0): cjass/trig_scan — зонный find вместо посимвольного
     # цикла (оптимизация, вывод эквивалентен: верификаторы scripts/);
     # code_check импортирует кодовую часть из единого источника
-    ('tool_cjass_check.py', "bs = line.find('\\\\', j)",
-     'экранирование строк \"/\\\\ по pjass token.l (TD-20) — зонный find'),
-    ('tool_trig_scan.py', "bs = line.find('\\\\', j)",
+    ('tool_cjass_check.py', 'from tool_trig_scan import _str_close',
+     'экранирование строк \"/\\\\ по pjass token.l (TD-20) — единый '
+     'источник tool_trig_scan._str_close'),
+    ('tool_trig_scan.py', "bs = line.find('\\\\', i)",
      'экранирование строк \"/\\\\ по pjass token.l (TD-20) — зонный find'),
     ('tool_code_check.py', 'from tool_cjass_check import _code_part',
      'кодовая часть строки — единый источник tool_cjass_check (TD-20)'),

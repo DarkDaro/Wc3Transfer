@@ -191,7 +191,24 @@ def main():
         ok += 1
         print('11) компактный вывод + полный junk_report.txt: OK')
 
-        print('ТЕСТ tests/test_trig_scan: OK (%d/11)' % ok)
+        # 12) многострочная строка (WE пишет сырой перевод строки в
+        #     war3map.j): продолжение — зона СТРОКИ, русский текст там
+        #     не «гомоглиф в КОДЕ» (20.12: in_str в line_mask_ex)
+        errs12, _ = T.scan_text(
+            'function A takes nothing returns nothing\n'
+            '    call DisplayTimedTextToPlayer(p, 0, 0, 5, "первая строка\n'
+            'вторая строка с русским и буквой е\n'
+            'третья")\n'
+            'endfunction\n', 'ml.j')
+        assert not errs12, errs12
+        m1, blk1, ins12 = T.line_mask_ex('call X("начало', False, False)
+        assert ins12 and all(x == 1 for x in m1[7:]), m1
+        m2, blk2, ins12b = T.line_mask_ex('продолжение")', blk1, ins12)
+        assert not ins12b and m2[:12] == [1] * 12 and m2[12] == 0, m2
+        ok += 1
+        print('12) многострочная строка: продолжение — строка, не код: OK')
+
+        print('ТЕСТ tests/test_trig_scan: OK (%d/12)' % ok)
         return 0
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

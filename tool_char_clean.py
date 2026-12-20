@@ -71,11 +71,12 @@
 # 2 — ошибка входа/записи.
 import argparse
 import os
+import re
 import shutil
 import sys
 import time
 
-from tool_trig_scan import line_mask, INVIS_D
+from tool_trig_scan import line_mask_ex, INVIS_D
 
 # 04.12 (аудит): --help — ранний выход до разбора argv. Гейт
 # tests/test_cli_parity.py сверяет флаги GUI с живым выводом --help
@@ -197,6 +198,21 @@ def _ctx(body, i, width=22):
     return ('...' if lo > 0 else '') + ''.join(parts) + ('...' if hi < len(body) else '')
 
 
+def looks_like_jass(text):
+    """20.12: есть ли в тексте JASS-конструкции. Заметка/текст без них
+    (например, «43-Полезная Инфа/1-Used Global Handle IDs.j») — не код:
+    удалять из неё не-ASCII как «мусор в КОДЕ» нельзя."""
+    if '//!' in text:
+        return True
+    return bool(_JASS_RE.search(text))
+
+
+_JASS_RE = re.compile(
+    r'(?<![A-Za-z0-9_])(?:function|endfunction|globals|endglobals|native|'
+    r'struct|endstruct|library|endlibrary|scope|interface|module|method|'
+    r'takes|returns)(?![A-Za-z0-9_])')
+
+
 def clean_text(text, spaces=False):
     """Чистка текста. Возвращает (новый_текст, события).
 
@@ -212,6 +228,7 @@ def clean_text(text, spaces=False):
     events = []
     out_lines = []
     in_blk = False
+    in_str = False
     for ln_no, raw in enumerate(text.split('\n'), 1):
         cr_end = raw.endswith('\r')
         body = raw[:-1] if cr_end else raw
@@ -220,7 +237,7 @@ def clean_text(text, spaces=False):
             # не меняется, чистить нечего
             out_lines.append(raw)
             continue
-        mask, in_blk = line_mask(body, in_blk)
+        mask, in_blk, in_str = line_mask_ex(body, in_blk, in_str)
         chars, zones = [], []
         for i, ch in enumerate(body):
             z = mask[i] if i < len(mask) else 0
@@ -375,7 +392,8 @@ def disabled_files(target):
         if os.path.isfile(os.path.join(m, 'trigger', 'catalog.lml')):
             try:
                 import stage_triggers as st
-                rel = set(st.disabled_j_paths(m) or ())
+                rel = (set(st.disabled_j_paths(m) or ())
+                       | set(st.comment_j_paths(m) or ()))
             except Exception as e:
                 return set(), m, ('не удалось прочитать catalog.lml (%s) — '
                                   'фильтр отключённых триггеров МОГ НЕ '
@@ -398,6 +416,9 @@ def clean_file(path, spaces=False):
         return None, None, ('ПРОПУЩЕН: %d байт не декодируются как UTF-8 — '
                             'похоже, файл в другой кодировке (cp1251?); '
                             'чистка уничтожила бы русский текст' % sur)
+    if not looks_like_jass(text):
+        return None, None, ('ПРОПУЩЕН: в файле нет JASS-конструкций — '
+                            'заметка/текст, а не код; чистка не требуется')
     new_text, events = clean_text(text, spaces=spaces)
     return new_text, events, None
 
