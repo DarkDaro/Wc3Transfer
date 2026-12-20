@@ -6,8 +6,8 @@ A tool for working with WC3 maps in the **lni format** (unpacked by
 [w3x2lni]): transfers objects, trigger code (JASS), assets and geometry
 from a source (donor) map to a target (receiving) map, and also
 maintains a single map without a donor: object and trigger cleanup,
-ini/lml table validation and repair, JASS deobfuscation, rawcode
-converter.
+ini/lml table and JASS code validation and repair, pre-build
+preflight, JASS deobfuscation, rawcode converter.
 
 The utility operates on unpacked lni folders, not raw `.w3x` files.
 Unpack a map with w3x2lni first.
@@ -52,6 +52,30 @@ require confirmation):
   rollback of any cleanup from a backup stamp (tool_unused_models.py);
 - one-run map diagnostics with a summary: CJass detector, JASS code,
   icons/assets, regions (w3r), verification (tool_map_diag.py);
+- code and trigger checks (read-only):
+  - `tool_code_check` — `function`/`if`/`loop` balance, unterminated
+    strings, duplicate functions/globals, undeclared `udg_`/`gg_`
+    (understands vJass scopes and modifiers, skips `Disab` and files
+    outside `catalog.lml`, active catalog triggers count as declared;
+    "Код (JASS): проверить..." button);
+  - `tool_cjass_check` — CJass/Zinc/vJass dialect detector and block
+    balance aware of `/* */` and multi-line strings;
+  - `tool_j_check` — line-by-line search for constructs the pure JASS2
+    editor parser cannot compile;
+  - `tool_trig_scan` — invisible characters, homoglyphs, glued keywords,
+    NUL/non-UTF-8, mixed EOL, block balance;
+  - `tool_trigger_check` — unified trigger build check: balance,
+    duplicates, `InitTrig`, `catalog.lml` cross-check, optional
+    reference pjass;
+  - `tool_then_fix` — search and repair of `if`/`elseif` without `then`
+    and multi-line conditions in `.j`, backup `<name>.bak_thenN`
+    ("Then в if: починить..." button);
+  - `tool_gg_null` — targeted conversion of broken `gg_*` to `null`
+    in code zones only, with backup;
+  - `tool_char_clean` — junk/invisible character cleanup in `.j`
+    (comments and literals untouched, backup);
+  - `tool_dup_check`, `tool_icons_check`, `tool_w3r_check` — map data
+    duplicates, asset paths, `w3r` regions;
 - trigger catalog `catalog.lml`: validation against the reference
   grammar of the w3x2lni lml parser (E/W/S findings) and repair of
   findings — phantom entries, duplicates, orphan flags, BOM, mixed EOL
@@ -65,9 +89,17 @@ require confirmation):
 - import limits of patch 1.26 (texture size, .tif, dot in name —
   tool_import_limits.py) and monolith vs trigger tree
   (tool_mono_diff.py);
+- map preflight before delivery: one run of `tool_preflight.py` —
+  lml grammar, code check, and when a w3x2lni base is found a lni→w3x
+  build into a temporary folder; ГОТОВО/НЕ ГОТОВО verdict,
+  `preflight_report.txt` in the map root (`--skip-build` skips the
+  build; "Префлайт карты..." button);
 - ini table repair: `[=[ ]=]` imbalance, duplicate sections, broken
   `_parent`;
 - map verification without writing;
+- config-free backup and restore: `tool_map_backup.py` (full snapshot,
+  restore plan with an undo point, targeted monolith rollback;
+  "Бэкап карты...", "Восстановить из бэкапа...");
 - JASS deobfuscation: identifier renaming, formatting restoration,
   a VERIFY report with equivalence checking;
 - rawcode converter `0xXXXXXXXX` and decimal literals → `'RAWC'`.
@@ -91,7 +123,8 @@ require confirmation):
 - run state is bound to the map pair; a re-run continues where it
   stopped without redoing work;
 - configurable per-stage time limit (`safety.stage_timeout_min`, 0 for
-  no limit);
+  no limit) and per-tool time limit for service tools
+  (`safety.tool_timeout_min`);
 - logs and backup folders of maintenance operations are set in the
   config (`cleanup.*`, `trigclean.*`, `repair.*`, `rawconv.backup_dir`);
 - application integrity: tool_integrity.py checks rule and register
@@ -183,6 +216,7 @@ python transfer_run.py --verify     # target verification only (+--no-map skips 
 python transfer_run.py --cleanup    # target cleanup scan (deletion — in the GUI, rows picked manually)
 python transfer_run.py --repair     # .j fix scan (--apply to apply: backup + log)
 python transfer_run.py --triggers   # code+verify stages in one run
+python tool_preflight.py C:\path\to\map   # preflight before build (--skip-build to skip the build)
 ```
 
 A dry-run does not change the target but rebuilds the run working
@@ -215,7 +249,7 @@ set of operating rules and field observations:
 ## CI: automatic checks on every change
 
 On every push to main (and on pull requests) GitHub Actions runs all
-32 project tests on four Python versions — 3.10, 3.11, 3.12, 3.13
+37 project tests on four Python versions — 3.10, 3.11, 3.12, 3.13
 (`.github/workflows/run-tests.yml`). The result appears next to the
 commit: a green check (all good) or a red cross (something broke);
 details are on the repository "Actions" tab.
@@ -233,10 +267,11 @@ details are on the repository "Actions" tab.
 
 ## Limitations
 
-- code checking is our own (sections, references, braces) plus an
-  optional reference pjass stage in check_triggers.bat (the original
-  pjass.exe is downloaded by get_pjass.bat; the utility does not embed
-  pjass itself);
+- code checking is our own (sections, references, braces, dialects,
+  duplicates, `InitTrig`, catalog) plus an optional reference pjass
+  stage in check_triggers.bat (the original pjass.exe is downloaded by
+  get_pjass.bat; the utility does not embed pjass itself); the lni→w3x
+  build runs only inside preflight and only into a temporary folder;
 - re-running geometry is safe: insertions with the same (id, x, y) are
   skipped;
 - terrain (w3e): experimental insertion with an offset
@@ -246,7 +281,8 @@ details are on the repository "Actions" tab.
   experimental. The old `stage_tables.py` is the default; fast is
   enabled manually and requires an md5 comparison on copies. Rollback:
   set back to `legacy`;
-- a standalone executable build is not prepared yet.
+- standalone executable build: `python build_exe.py` (PyInstaller,
+  `--onefile --windowed`, the config lives next to the exe; no icon).
 
 ## Documentation
 
