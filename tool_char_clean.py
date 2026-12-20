@@ -71,7 +71,8 @@
 # 2 — ошибка входа/записи.
 import argparse
 import os
-import re
+# 21.12 (аудит): re не используется — looks_like_jass/_JASS_RE в tool_trig_scan
+# import re
 import shutil
 import sys
 import time

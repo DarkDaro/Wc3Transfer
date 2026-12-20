@@ -145,7 +145,8 @@ def check_file(imp_p, root=None, stream=None):
     raw = io.open(imp_p, 'rb').read().decode('utf-8', errors='replace')
     paths = imp_paths(raw)
     print('imp.ini: %d записей' % len(paths), file=out)
-    seen_size = False
+    # 21.12 (аудит): seen_size не использовался
+    # seen_size = False
     for p in paths:
         for code, msg in check_path(p):
             findings.append((code, p, msg))
@@ -158,7 +159,7 @@ def check_file(imp_p, root=None, stream=None):
                 if size and max(size) > 512:
                     findings.append(('W2', p, 'текстура %dx%d px — > 512 px '
                                      'критично для WE 1.26' % size))
-                    seen_size = True
+                    # seen_size = True
     # вывод
     from collections import Counter
     cnt = Counter(f[0] for f in findings)

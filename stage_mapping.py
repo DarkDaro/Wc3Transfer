@@ -52,9 +52,11 @@ def gen_id(prefix, used_lower, counter):
 
 def main():
     cfgp = sys.argv[1]
-    dry = '--dry-run' in sys.argv
+    # 21.12 (аудит): dry не используется ниже
+    # dry = '--dry-run' in sys.argv
     cfg = json.load(io.open(cfgp, 'rb'))
-    here = os.path.dirname(os.path.abspath(cfgp))
+    # 21.12 (аудит): here не используется ниже
+    # here = os.path.dirname(os.path.abspath(cfgp))
     src = cfg['source']
     mode = cfg.get('mapping', {}).get('mode', 'smart')
 

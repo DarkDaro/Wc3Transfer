@@ -44,7 +44,8 @@
 """
 import argparse
 import json
-import os
+# 21.12 (аудит): os не используется
+# import os
 import subprocess
 import sys
 import tempfile

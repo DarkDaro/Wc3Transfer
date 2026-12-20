@@ -555,7 +555,8 @@ def main():
     dry = '--dry-run' in sys.argv
     allow_b = '--allow-b' in sys.argv
     cfg = json.load(io.open(cfgp, 'rb'))
-    here = os.path.dirname(os.path.abspath(cfgp))
+    # 21.12 (аудит): here не используется
+    # here = os.path.dirname(os.path.abspath(cfgp))
     src = cfg['source']
     tgt = cfg['target']
 
@@ -816,7 +817,6 @@ def main():
     # (function X / call X( / executeFunc X( / ExecuteFunc("X") / X(
     # и пробелные варианты). Перебор альтернатив из 10+ тыс. имён тоже
     # оказался медленным на больших файлах, поэтому именно множество.
-    prefix_sub = None
     if prefix and donor_funcs:
         _ctx_re = re.compile(
             r'(?:\bfunction\s+'
@@ -846,7 +846,8 @@ def main():
                     last = start
             out.append(text[last:])
             return ''.join(out)
-
+    else:
+        prefix_sub = None
 
 
     for p in files:
@@ -1101,7 +1102,6 @@ def main():
                 print('конфликтов имён триггеров: %d — уже переката '
                       '(имена стабильны: %s...)' % (len(cnf),
                      ', '.join(sorted(trig_rename.values())[:3])))
-        trig_sub = None
         if trig_ident_map:
             _t_names = sorted(trig_ident_map, key=len, reverse=True)
             _t_re = re.compile(r'\b(?:' + '|'.join(
@@ -1500,7 +1500,8 @@ def main():
                         g_end = i
                         break
                 if g_start is not None and g_end is not None:
-                    don_g = '\n'.join(hlines[g_start + 1:g_end]).rstrip()
+                    # 21.12 (аудит): don_g не используется (globals донора не пишутся)
+                    # don_g = '\n'.join(hlines[g_start + 1:g_end]).rstrip()
                     donor_code = '\n'.join(hlines[:g_start] + hlines[g_end + 1:])
                     # родной globals приёмника: первая globals...endglobals
                     t_start = t_end = None

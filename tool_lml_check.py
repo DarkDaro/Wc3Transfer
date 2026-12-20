@@ -76,16 +76,16 @@
 # Отчёт: консоль + lml_check_report.txt рядом с картой (только при
 # находках); --out FILE — всегда. Коды: 0 чисто, 1 находки, 2 ошибка входа.
 # Самотест: --selftest.
-import argparse
+# 21.12 (аудит): argparse не используется
+# import argparse
 import io
 import os
 import re
 import sys
 import time
 
-from tool_trig_scan import INVIS_D
-from tool_char_clean import (UNI_SPACE, CTRL, EXTRA_INVIS, INVIS_ALL,
-                             char_desc, _ctx)
+# 21.12 (аудит): неиспользуемые импорты убраны (INVIS_D/CTRL/EXTRA_INVIS/_ctx)
+from tool_char_clean import UNI_SPACE, INVIS_ALL, char_desc
 
 # 04.12 (аудит): --help — ранний выход до разбора argv. Гейт
 # tests/test_cli_parity.py сверяет флаги GUI с живым выводом --help
@@ -668,7 +668,8 @@ FMT = {'E1': 'ОШИБКА', 'E2': 'ОШИБКА', 'E3': 'ОШИБКА', 'E4': '
 def collect_files(target):
     """(map_root, [пути]) по цели: карта-lni / trigger/ / один файл."""
     if os.path.isfile(target):
-        root = os.path.dirname(os.path.dirname(os.path.abspath(target)))
+        # 21.12 (аудит): root не используется
+        # root = os.path.dirname(os.path.dirname(os.path.abspath(target)))
         # если файл лежит в trigger/ карты — map_root выше; иначе None
         cand = os.path.dirname(os.path.abspath(target))
         if os.path.basename(cand).lower() == 'trigger':
@@ -880,7 +881,7 @@ def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if '--selftest' in argv:
         return selftest()
-    args, rest = [], []
+    args = []   # 21.12 (аудит): rest не использовался
     outpath = None
     i = 0
     while i < len(argv):

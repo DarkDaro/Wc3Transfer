@@ -12,7 +12,8 @@
 # редактор перезапишет), code.txt.
 # CLI: stage_triggers.py <config.json> --scan <opts.json>
 #      | --delete <delete.json>
-import io, os, re, sys, json, time, shutil, struct
+# 21.12 (аудит): struct не используется
+import io, os, re, sys, json, time, shutil
 
 import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work
 
@@ -520,7 +521,8 @@ def main():
             print('ОШИБКА: --dir без пути')
             sys.exit(2)
         tgt = os.path.abspath(sys.argv[di + 1])
-    here = os.path.dirname(os.path.abspath(sys.argv[1]))
+    # 21.12 (аудит): here не используется
+    # here = os.path.dirname(os.path.abspath(sys.argv[1]))
     if '--scan' in sys.argv:
         opts = json.load(io.open(sys.argv[sys.argv.index('--scan') + 1], 'rb'))
         # 19.09 (вечер): исключения — имена папок из конфига/opts
@@ -667,7 +669,8 @@ def main():
                 s = rp(p)
                 lines = s.split('\n')
                 out = []
-                skip_next_attr = False
+                # 21.12 (аудит): skip_next_attr не использовался
+                # skip_next_attr = False
                 removed_names = set(d['globals'])
                 i = 0
                 while i < len(lines):

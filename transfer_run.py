@@ -380,7 +380,8 @@ def run_stage(cfg, stage, dry):
     except (TypeError, ValueError):
         tmo = 900.0
     t0 = time.time()
-    import subprocess, threading
+    # 21.12 (аудит): subprocess уже импортирован выше строкой 363
+    import threading
     try:
         # 03.11 (аудит): дочерний python на Windows пишет в пайп в
         # locale-кодировке (cp1251) — кириллица этапов превращалась в мусор,
