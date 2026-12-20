@@ -256,6 +256,47 @@ def line_mask(line, in_blk=False):
     return m, blk
 
 
+# 21.12: есть ли в тексте JASS-конструкции — общий источник с
+# tool_char_clean (было там; заметка без кода не сканируется как код).
+_JASS_RE = re.compile(
+    r'(?<![A-Za-z0-9_])(?:function|endfunction|globals|endglobals|native|'
+    r'struct|endstruct|library|endlibrary|scope|interface|module|method|'
+    r'takes|returns)(?![A-Za-z0-9_])')
+
+
+def looks_like_jass(text):
+    """20.12: есть ли в тексте JASS-конструкции. Заметка/текст без них
+    (например, «43-Полезная Инфа/1-Used Global Handle IDs.j») — не код:
+    удалять из неё не-ASCII как «мусор в КОДЕ» нельзя."""
+    if '//!' in text:
+        return True
+    return bool(_JASS_RE.search(text))
+
+
+def _lead_kw(code):
+    """21.12: первое ключевое слово строки кода. Понимает 'if(...)then'
+    без пробела после if, 'debug if', 'constant function' и VJass-
+    модификаторы (static if / private function) — раньше code.split()[0]
+    склеивал 'if(...)then' в один токен и блок if не открывался."""
+    s = code.lstrip()
+    for _ in range(4):
+        m = re.match(r'([A-Za-z_]\w*)\s*(.*)$', s, re.S)
+        if not m:
+            return ''
+        w, rest = m.group(1), m.group(2)
+        if w == 'debug' and rest:
+            s = rest
+            continue
+        if w == 'constant' and re.match(r'function\b', rest):
+            return 'function'
+        if w in ('private', 'public', 'static', 'readonly', 'override',
+                 'stub') and rest:
+            s = rest
+            continue
+        return w
+    return ''
+
+
 def _homo_msg(raw, na):
     """Сообщение о не-ASCII буквах в КОДЕ строки (гомоглифах): одна
     строка лога на строку кода, сколько бы символов там ни было."""
@@ -281,6 +322,8 @@ def scan_text(text, rel, dialect=False, skip_balance=False):
     компилируются — их баланс не влияет на сборку). Невидимки и
     гомоглифы ищутся всегда — они сигнал кода, а не сборки."""
     errs, warns = [], []
+    if not looks_like_jass(text):
+        return errs, warns
     lines = text.split('\n')
     crlf = text.count('\r\n')
     cr_all = text.count('\r')
@@ -382,13 +425,7 @@ def _balance(lines, masks, inline_opens):
                        for ch, z in zip(raw, mask + [2] * len(raw))).strip()
         if not code or code.startswith('//!'):
             continue
-        toks = code.split()
-        k = 0
-        if toks[0] == 'debug' and len(toks) > 1:
-            k = 1  # 'debug if x then' = обычный if
-        w0 = toks[k]
-        if w0 == 'constant' and len(toks) > k + 1:
-            w0 = toks[k + 1]
+        w0 = _lead_kw(code)
         if w0 == 'function':
             stack.append(('function', n))
         elif w0 == 'endfunction':
@@ -446,21 +483,41 @@ def _balance(lines, masks, inline_opens):
 
 def collect(root):
     """[(rel, путь)] всех .j: map/war3map.j + trigger/**/*.j (или сам
-    файл, если root — файл .j; 09.11 v6.4.5: селектор «файл» в GUI)."""
+    файл, если root — файл .j; 09.11 v6.4.5: селектор «файл» в GUI).
+    21.12 (аудит): при наличии catalog.lml файлы trigger/, которых в
+    каталоге нет (осиротевшие ветки), пропускаются — редактор их не
+    собирает, как и Disab."""
     if os.path.isfile(root):
         return [(os.path.basename(root), root)]
     files = []
     mj = os.path.join(root, 'map', 'war3map.j')
     if os.path.exists(mj):
-        files.append((os.path.join('map', 'war3map.j'), mj))
+        files.append(('map/war3map.j', mj))
     trig = os.path.join(root, 'trigger')
+    catalog = None
+    if os.path.isdir(trig) and os.path.isfile(
+            os.path.join(trig, 'catalog.lml')):
+        try:
+            import stage_triggers as _st
+            catalog = {os.path.normcase(r)
+                       for r in (_st.catalog_j_paths(root) or ())}
+        except Exception:
+            catalog = None
+    n_orph = 0
     if os.path.isdir(trig):
         for rp, _d, fs in os.walk(trig):
             for f in sorted(fs):
                 if f.lower().endswith('.j'):
                     p = os.path.join(rp, f)
-                    files.append((os.path.relpath(p, root).replace(
-                        os.sep, '/'), p))
+                    rel = os.path.relpath(p, root).replace(os.sep, '/')
+                    if (catalog is not None
+                            and os.path.normcase(rel) not in catalog):
+                        n_orph += 1
+                        continue
+                    files.append((rel, p))
+    if n_orph:
+        print('вне каталога (нет в catalog.lml): %d файлов .j пропущено — '
+              'их редактор не собирает' % n_orph)
     return files
 
 
@@ -731,6 +788,26 @@ def selftest():
             print('selftest: else if/debug/однострочный if дали каскад: %s'
                   % e3)
             ok = False
+        # 21.12: if(...)then без пробела и static if — блок открывается,
+        # каскада «endif без if» нет; заметка без JASS-кода — не код
+        e4, _ = scan_text(
+            'function W takes nothing returns nothing\n'
+            '    if(IsUnitType(GetDyingUnit(),UNIT_TYPE_HERO)==true)then\n'
+            '        call DoNothing()\n'
+            '    endif\n'
+            '    static if DEBUG_MODE then\n'
+            '        call DoNothing()\n'
+            '    endif\n'
+            'endfunction\n', 'glued.j')
+        if e4:
+            print('selftest: if(...)then/static if дали каскад: %s' % e4)
+            ok = False
+        e5, _ = scan_text(
+            '300 - Архимаг Магическая Ловушка\n'
+            '301 - Архидруид Гнев Природы\n', 'note.j')
+        if e5:
+            print('selftest: заметка без JASS-кода дала находки: %s' % e5)
+            ok = False
         # чистая карта — код 0 (проверка через problems)
         m2 = os.path.join(tmp, 'MAPB')
         os.makedirs(os.path.join(m2, 'map'))
@@ -754,8 +831,10 @@ def selftest():
         m3 = os.path.join(tmp, 'MAPC')
         os.makedirs(os.path.join(m3, 'trigger'))
         io.open(os.path.join(m3, 'trigger', 'flood.j'), 'wb').write(
-            ''.join('set udg_x%d = %s\n' % (i, '\u0433' * (i % 3 + 1))
-                    for i in range(40)).encode('utf-8'))
+            ('function F takes nothing returns nothing\n'
+             + ''.join('set udg_x%d = %s\n' % (i, '\u0433' * (i % 3 + 1))
+                       for i in range(40))
+             + 'endfunction\n').encode('utf-8'))
         text4, problems4 = run_root(m3)
         if not problems4:
             print('selftest: поток находок не поднял проблемы')

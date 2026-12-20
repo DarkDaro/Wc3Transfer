@@ -76,7 +76,7 @@ import shutil
 import sys
 import time
 
-from tool_trig_scan import line_mask_ex, INVIS_D
+from tool_trig_scan import line_mask_ex, INVIS_D, looks_like_jass
 
 # 04.12 (аудит): --help — ранний выход до разбора argv. Гейт
 # tests/test_cli_parity.py сверяет флаги GUI с живым выводом --help
@@ -198,19 +198,22 @@ def _ctx(body, i, width=22):
     return ('...' if lo > 0 else '') + ''.join(parts) + ('...' if hi < len(body) else '')
 
 
-def looks_like_jass(text):
-    """20.12: есть ли в тексте JASS-конструкции. Заметка/текст без них
-    (например, «43-Полезная Инфа/1-Used Global Handle IDs.j») — не код:
-    удалять из неё не-ASCII как «мусор в КОДЕ» нельзя."""
-    if '//!' in text:
-        return True
-    return bool(_JASS_RE.search(text))
-
-
-_JASS_RE = re.compile(
-    r'(?<![A-Za-z0-9_])(?:function|endfunction|globals|endglobals|native|'
-    r'struct|endstruct|library|endlibrary|scope|interface|module|method|'
-    r'takes|returns)(?![A-Za-z0-9_])')
+# 21.12 (аудит): looks_like_jass и _JASS_RE перенесены в tool_trig_scan
+# как общий источник (его scan_text тоже не должен считать заметку с
+# русским текстом кодом); здесь реэкспорт через import выше.
+# def looks_like_jass(text):
+#     """20.12: есть ли в тексте JASS-конструкции. Заметка/текст без них
+#     (например, «43-Полезная Инфа/1-Used Global Handle IDs.j») — не код:
+#     удалять из неё не-ASCII как «мусор в КОДЕ» нельзя."""
+#     if '//!' in text:
+#         return True
+#     return bool(_JASS_RE.search(text))
+#
+#
+# _JASS_RE = re.compile(
+#     r'(?<![A-Za-z0-9_])(?:function|endfunction|globals|endglobals|native|'
+#     r'struct|endstruct|library|endlibrary|scope|interface|module|method|'
+#     r'takes|returns)(?![A-Za-z0-9_])')
 
 
 def clean_text(text, spaces=False):
