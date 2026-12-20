@@ -3,6 +3,44 @@ description: "Глобальный план утилиты переноса: э�
 ---
 # Transfer: глобальный план
 
+## Состояние (21.12): v6.13.0 — ремонт then, боевые прогоны 20.12, аудит чекеров
+
+- **GUI v6.13.0**: кнопка «Then в if: починить...» (поз. 25, окно
+  Скан/Применить, бэкап `<имя>.bak_thenN`, лог
+  `<конфиг>_work/thenfix_<штамп>.log`); `tool_then_fix.py` — ремонт
+  `if`/`elseif` без `then` и многострочных условий. Самотест 10/10,
+  `test_then_fix`, `test_then_fix_gui` (14 проверок), `e2e_gui_thenfix`.
+- **Боевые прогоны 20.12** через GUI: FW → LOWWWWNEW (коды 0, verify
+  0 ошибок / 34 предупреждения) и LG → LOWWWW222 (0 / 32); then-ремонт
+  прогнан на приёмниках («Then в if» — 13 и 4 правки, повторный скан
+  чист). Каталоги обоих приёмников отремонтированы с бэкапами
+  `catalog.lml.bak-*` (подробности — CHANGELOG 20.12).
+- **Аудит согласованности скриптов (20.12)**: единая маска зон
+  `line_mask_ex` для j_check/char_clean/cjass_check/paren_repair;
+  `trigger_check` пропускает сирот, vJass `library/scope/struct` без
+  `InitTrig` — норма; `preflight` E7 в GUI-`.lml` — предупреждение
+  `PF-W2`, блокирует только E7 в `catalog.lml`/`variable.lml`;
+  `--skip-build`; новые тесты `test_zones_parity`, `e2e_gui_preflight`.
+- **Доводка чекеров (21.12)**: `paren_track` в cjass_check/code_check;
+  `code_check` понимает vJass-области и модификаторы, пропускает `Disab`
+  и сирот вне `catalog.lml`, монолит не даёт дублей/использований, но
+  его `set gg_*` учитывается, строки `globals` — объявления, активные
+  триггеры каталога объявлены `gg_trg_*`; `trig_scan` — `_lead_kw`,
+  общий `looks_like_jass`, пропуск заметок без JASS и сирот; `gg_null`
+  правит только кодовую зону. Обе карты: code_check — 0 ошибок и 4
+  реальных предупреждения (`gg_trg_BD`, `gg_trg_GPMCalcul`,
+  `gg_trg_SwapHeroGroup1/2`: `set` только в `Disab`-файлах); trig_scan —
+  0 находок; gg_null — 0 битых. `tool_preflight --skip-build` по обеим
+  картам — ГОТОВО (0 ошибок; 27 и 71 `PF-W2` — E7 в GUI-`.lml`).
+- **Тесты/целостность**: 37 файлов `tests/test_*.py`; самотесты:
+  cjass_check 30/30, trigger_check 15/15, gg_null, lml_check 20 фикстур,
+  char_clean 9/9, integrity 6/6. Полный набор — `scripts/run_tests.sh`;
+  сборка `w2l`/`w3x2lni` из терминала не запускается (автор проверяет
+  сборку вручную).
+- **Итоги аудита**: `docs/audit-2026-12-20-scripts-consistency-plan.md`.
+  Долги: TD-09 в работе (осталось открытие карт в редакторе), TD-10 и
+  TD-26 — контроль.
+
 ## Состояние (18.12): v6.12.5 — боевой прогон FW -> LOWWWWNEW, KEEP-фикс, гейт автоклика, ревизия долгов
 
 - **Боевой прогон FW -> LOWWWWNEW (18.12)**: триггеры + объекты без

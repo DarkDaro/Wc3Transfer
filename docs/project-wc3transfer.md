@@ -21,9 +21,11 @@
   `<имя>.log` для остальных, в logs/ рядом с конфигом; state и рабочие
   файлы тоже рядом с конфигом (мультиконфиг). GUI пишет ошибки старта
   в logs/gui_crash.log.
-- Этапы пайплайна: mapping → registry → deps → tables → import → code →
+- Этапы пайплайна: registry → deps → import → mapping → tables → code →
   code_cut → globals → geometry → testspawn → verify; режим раскладки
   кода: `code.folders` = "flat" | "folders".
+- Состояние (21.12): GUI v6.13.0; 37 тестов; чекеры кода/триггеров/gg_null
+  доведены на боевых картах (подробности — docs/roadmap.md, CHANGELOG.md).
 - Редактор триггеров WC3 НЕ поддерживает вложенные папки, но поддерживает
   несколько папок верхнего уровня.
 - Диагностические скрипты (`_diag_*`, `_t_*`, `_patch_*`) — под gitignore,

@@ -20,11 +20,26 @@ description: "МАСТЕР-заметка по Утилите Трансфер (
   читать доку репо: `README.md`, `PROJECT_MAP.md`, `DEVELOPMENT.md`,
   `CHANGELOG.md`, `GUI_GUIDE.md` — репо приоритетнее этой памяти.
 - Репо git: branch main, автор коммитов DarkDaro. Пуш — со стороны рабочей машины.
-- Интерпретатор: `py -3.14` (есть пустой 3.15). GUI-лаунчер
-  `Утилита переноса.bat` — **отключён, не запускать и не предлагать**,
-  работа через CLI (`transfer_run.py`).
+- Интерпретатор: `py -3.14` (есть пустой 3.15). Вход в GUI —
+  `python transfer_gui_ctk.py` или лаунчер `Утилита переноса.bat`
+  (сверяется с GitHub и обновляет копию); CLI — `transfer_run.py`.
 
-## Состояние (по CHANGELOG репо, 25.10)
+## Состояние (21.12, v6.13.0)
+
+- 37 файлов `tests/test_*.py` (CI — матрица 3.10–3.13), полный прогон —
+  `bash scripts/run_tests.sh`.
+- GUI v6.13.0: кнопка «Then в if: починить...» (tool_then_fix);
+  префлайт `tool_preflight.py` (E7 в GUI-`.lml` — `PF-W2`, `--skip-build`).
+- 21.12: чекеры code_check/cjass_check/trig_scan/gg_null/trigger_check
+  доведены на боевых картах: code_check 0 ошибок (4 реальных
+  предупреждения GG_*: BD, GPMCalcul, SwapHeroGroup1/2), trig_scan
+  0 находок, gg_null 0 битых, preflight --skip-build ГОТОВО (0 ошибок).
+- 20.12: боевые прогоны FW -> LOWWWWNEW и LG -> LOWWWW222 (verify
+  0 ошибок), then-ремонт и ремонт каталогов с бэкапами.
+- Детали и история — `CHANGELOG.md`, `docs/roadmap.md`,
+  `docs/audit-2026-12-20-scripts-consistency-plan.md`.
+
+## Состояние (по CHANGELOG репо, 25.10 — история)
 
 - Полный перенос BVO3.2 → BVOLKEK завершён 23–24.10: 1566 секций донора в
   таблицах, ~630 ассетов sound, 65 .j + 195 GUI-триггеров, hex-литералы

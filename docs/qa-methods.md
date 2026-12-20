@@ -105,3 +105,28 @@ winfo_ismapped() каждой); выбранная секция восстана
 `scripts/pipeline.sh`, `scripts/run_tests.sh`, `tests/audit_*`,
 `tests/test_cli_parity.py`, `tests/test_settings_apply_gui.py`,
 `tests/test_nav_tabs_gui.py`, `docs/gui_buttons_map.md`.
+
+## Метод «единая маска зон и точные чекеры кода» (20–21.12)
+
+- Зоны кода/строк/комментариев считает один движок
+  `tool_trig_scan.line_mask_ex`; `tool_j_check`, `tool_char_clean`,
+  `tool_cjass_check`, `tool_paren_repair`, `tool_gg_null` используют
+  его, а не собственные regex. Невидимка или `gg_*` в комментарии или
+  строке — не находка.
+- Баланс круглых скобок — стек строк открытия/лишних `)` через
+  `tool_cjass_check.paren_track` с учётом `/* */` и многострочных
+  строк; тот же счётчик в `tool_code_check`.
+- Дубли функций/глобалов — в пределах vJass-областей (`library/scope`);
+  модификаторы (`private/public/static/constant`) входят в
+  распознавание заголовков.
+- Каталог — источник активности: `Disab`-записи и файлы вне
+  `catalog.lml` (сироты) не компилируются и не дают находок; активные
+  же триггеры каталога редактор сам объявляет как `gg_trg_<имя>`, без
+  явного `globals` — «Undeclared variable» на них ложное.
+- Монолит `map/war3map.j` пересобирается из `trigger/`: в дублях и
+  использованиях он не участвует, но его `set gg_*` учитывается;
+  `globals`-строки — объявления.
+- Ремонт с «планом до записи» и бэкапом: `tool_then_fix` (`if/elseif`
+  без `then`, многострочные условия), `tool_paren_repair`,
+  `tool_gg_null`, `tool_char_clean`.
+
