@@ -16,8 +16,9 @@
   2. Дубли функций и глобалов между ВКЛЮЧЁННЫМИ файлами trigger/
      («уже существует» / «multiply defined» — молчаливый падёж
      компилятора). Монолит map/war3map.j пересобирается из trigger/ и
-     в подсчёт не входит; отключённые (Disab) редактор не компилирует —
-     их дубли не считаются. Области vJass учтены: члены library/scope
+     в подсчёт не входит; отключённые (Disab) и файлы вне catalog.lml
+     (осиротевшие ветки после переноса) редактор не компилирует — их
+     дубли не считаются. Области vJass учтены: члены library/scope
      изолированы (по умолчанию private, jasshelper переименовывает) —
      одинаковые имена в РАЗНЫХ библиотеках НЕ дубль, внутри одной и вне
      библиотек — дубль; модификаторы private/public/constant перед
@@ -25,8 +26,10 @@
   3. Сверка trigger/catalog.lml с файлами: у каждой записи каталога
      должен быть .j-файл на диске и функция InitTrig_<имя> где-то в
      коде (Comment-заглушки без .j пропускаются; отключённые Disab не
-     компилируются — InitTrig у них не требуется). Сорванный импорт
-     («триггеры побились») ловится именно здесь: запись есть — файла нет.
+     компилируются — InitTrig у них не требуется; vJass library/scope/
+     struct — InitTrig им не нужен; остальным без InitTrig — предупреждение,
+     не ошибка: сборка lni->w3x проходит). Сорванный импорт («триггеры
+     побились») ловится именно здесь: запись есть — файла нет.
 
 Запуск:
     python tool_trigger_check.py <карта lni>            # папка с trigger/
@@ -108,6 +111,33 @@ def _load_disabled(root):
         return set()
 
 
+def _load_catalog_j(root):
+    """20.12: rel-пути .j-файлов, перечисленных в catalog.lml.
+    Пусто, если каталога нет (тогда все файлы на диске считаются
+    активными, как раньше)."""
+    if os.path.isfile(root):
+        return set()
+    try:
+        import stage_triggers as st
+        return {p.replace(os.sep, '/') for p in st.catalog_j_paths(root)}
+    except Exception:
+        return set()
+
+
+def _is_vjass_lib(path):
+    """20.12: .j с library/scope/struct — код vJass, InitTrig_<имя>
+    ему не нужен (инициализация через initializer/library)."""
+    try:
+        text, _bom, _bad = tjc._read(path)
+    except OSError:
+        return False
+    for raw in text.split('\n'):
+        code, _ = tjc._code_part(raw)
+        if re.match(r'\s*(?:library|scope|struct)\s+[A-Za-z_]', code):
+            return True
+    return False
+
+
 def cap(items, n=12):
     if len(items) <= n:
         return items, ''
@@ -139,7 +169,7 @@ def check_catalog(root, trig_dir, bare_names, out):
                    ' выполнена, результат проверки НЕДОСТОВЕРЕН (раньше'
                    ' пропуск маскировал поломку)' % e)
         return 1
-    n_no_file = n_no_init = n_bad_name = n_gui = 0
+    n_no_file = n_no_init = n_bad_name = n_gui = n_lib_no_init = 0
     san2disp = {}   # TD-22: санированное имя -> [display-имена]
     for t in trigs:
         # 04.11: строка 0 каталога — ЗАГОЛОВОК файла (не запись),
@@ -189,7 +219,11 @@ def check_catalog(root, trig_dir, bare_names, out):
         # предупреждение (не блокирует); но два РАЗНЫХ имени могут
         # санироваться в ОДНО -> дубль InitTrig_ -> падение парсера —
         # коллизия это ОШИБКА.
-        if disp and not is_comment and not IDENT.match(disp):
+        # 20.12: Disab-запись редактор не компилирует — её имя не
+        # участвует ни в предупреждении, ни в коллизиях InitTrig_
+        # (иначе отключённые копии «Копировать» давали ложный дубль).
+        if disp and not is_comment and not is_disab \
+                and not IDENT.match(disp):
             n_bad_name += 1
             san = re.sub(r'[^A-Za-z0-9_]', '', disp).lstrip('0123456789')
             san2disp.setdefault(san or '_', []).append(disp)
@@ -203,9 +237,15 @@ def check_catalog(root, trig_dir, bare_names, out):
         if (IDENT.match(disp) and not is_disab and not is_gui
                 and disp != 'war3map'
                 and ('InitTrig_' + disp) not in bare_names):
+            # 20.12: vJass library/scope/struct без InitTrig — норма
+            # (сборка lni->w3x проходит); остальным — предупреждение,
+            # а не ошибка: файл .j на месте, компилятор собирает.
+            if _is_vjass_lib(base + '.j'):
+                n_lib_no_init += 1
+                continue
             n_no_init += 1
             out.append('  %s/%s: InitTrig_%s НЕ найдена ни в одном .j'
-                       ' (запись каталога без кода — редактор не соберёт)'
+                       ' (файл есть; триггер не зарегистрируется)'
                        % (cat_disk or '.', disk, disp))
     n_coll = 0
     n_coll_w = 0
@@ -234,15 +274,18 @@ def check_catalog(root, trig_dir, bare_names, out):
         out.append('catalog.lml: записей без .j-файла — %d (сорванный'
                    ' импорт/перенос файлов)' % n_no_file)
     if n_no_init:
-        out.append('catalog.lml: записей без InitTrig_<имя> — %d'
-                   % n_no_init)
+        out.append('catalog.lml: ПРЕДУПРЕЖДЕНИЕ: записей без'
+                   ' InitTrig_<имя> — %d (файл .j есть; vJass-библиотек'
+                   ' %d — им InitTrig не нужен, не считаются)'
+                   % (n_no_init, n_lib_no_init))
     if n_gui:
         out.append('catalog.lml: GUI-записей без .j-файла — %d (.lml;'
                    ' код генерирует редактор/сборщик — не ошибка)' % n_gui)
-    if not n_no_file and not n_no_init and not n_coll and not n_gui:
+    if not n_no_file and not n_no_init and not n_coll and not n_gui \
+            and not n_lib_no_init:
         out.append('catalog.lml: %d записей — файлы и InitTrig_ на месте'
                    % len(trigs))
-    return n_no_file + n_no_init + n_coll
+    return n_no_file + n_coll
 
 
 def run(root, report_path=None):
@@ -257,15 +300,23 @@ def run(root, report_path=None):
         return 1
 
     disabled = _load_disabled(root)
+    cat_j = _load_catalog_j(root)
+    # 20.12: в lni после переноса остаются осиротевшие ветки trigger/
+    # (старые копии вне catalog.lml) — редактор их не собирает, их дубли
+    # и баланс не должны валить проверку.
+    known = {os.path.normcase(r.replace(os.sep, '/')) for r in cat_j}
+    orphan = {rel for rel, _p in files
+              if rel != 'map/war3map.j' and known
+              and os.path.normcase(rel.replace(os.sep, '/')) not in known}
     # монолит map/war3map.j пересобирается редактором при каждом
     # сохранении — его баланс по определению корректен, ИСТОЧНИКОМ
     # правды служит trigger/**/*.j. Баланс по монолиту НЕ считаем
     # (только BOM/не-UTF8 как код-сигнал).
     MONO = 'map/war3map.j'
     out.append('=== СБОРКА ТРИГГЕРОВ: %s' % root)
-    out.append('файлов .j: %d; отключённых (Disab): %d; монолит'
-               ' баланс-проверке не подлежит (пересобирается)'
-               % (len(files), len(disabled)))
+    out.append('файлов .j: %d; отключённых (Disab): %d; вне каталога: %d;'
+               ' монолит баланс-проверке не подлежит (пересобирается)'
+               % (len(files), len(disabled), len(orphan)))
 
     # --- 1. баланс блоков (диалект-осознанный)
     # 05.11 (ночь 2): монолит И отключённые (Disab) триггеры из
@@ -275,7 +326,7 @@ def run(root, report_path=None):
     # одной строкой, а не N строк «(каскад)» подряд.
     res = []
     n_lines = 0
-    n_skip_mono = n_skip_dis = 0
+    n_skip_mono = n_skip_dis = n_skip_orphan = 0
     for rel, p in files:
         text, bom, bad = tjc._read(p)
         n_lines += len(text.split('\n'))
@@ -291,6 +342,12 @@ def run(root, report_path=None):
                        'blocks': [], 'parens': [],
                        'dialect': False, 'skipped': 'disabled'})
             continue
+        if rel in orphan:
+            n_skip_orphan += 1
+            res.append({'rel': rel, 'bom': bom, 'bad': bad,
+                       'blocks': [], 'parens': [],
+                       'dialect': False, 'skipped': 'orphan'})
+            continue
         r = tjc.analyze_text(text, rel)
         r['bom'], r['bad'] = bom, bad
         r['dialect'] = tjc.is_dialect(r['marks'])
@@ -300,9 +357,10 @@ def run(root, report_path=None):
     n_dialect = sum(1 for r in res
                     if not r.get('skipped') and r['dialect'])
     out.append('строк: %d; проверяется: %d (диалект %d, чистый JASS %d);'
-               ' пропущено: монолит %d, отключённых %d'
+               ' пропущено: монолит %d, отключённых %d, вне каталога %d'
                % (n_lines, n_checked, n_dialect,
-                  n_checked - n_dialect, n_skip_mono, n_skip_dis))
+                  n_checked - n_dialect, n_skip_mono, n_skip_dis,
+                  n_skip_orphan))
 
     bad_files = []
     for r in res:
@@ -351,7 +409,7 @@ def run(root, report_path=None):
     fd, gd = {}, {}
     bare = set()      # все имена функций (для сверки InitTrig_<имя>)
     for rel, p in files:
-        if rel == MONO:
+        if rel == MONO or rel in orphan:
             continue
         is_dis = rel in disabled
         text, _bom, _bad = tjc._read(p)
@@ -445,7 +503,7 @@ def run(root, report_path=None):
     # None/True/False внутри строк и // не ловятся.
     n_garbage = 0
     for rel, p in files:
-        if rel == MONO or rel in disabled:
+        if rel == MONO or rel in disabled or rel in orphan:
             continue
         try:
             text, _bom, _bad = tjc._read(p)
