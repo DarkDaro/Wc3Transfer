@@ -175,9 +175,13 @@ def main():
         #     в junk_report.txt (файл карты не засорён при чистом прогоне —
         #     см. selftest инструмента)
         m3 = os.path.join(tmp, 'MAPC')
+        # 21.12 (аудит): заметка без JASS-конструкций пропускается, поэтому
+        # синтетика — реальный .j (function ... endfunction).
         w(m3, 'trigger/flood.j',
-          ''.join('set udg_x%d = %s\n' % (i, '\u0433' * (i % 3 + 1))
-                  for i in range(40)))
+          'function F takes nothing returns nothing\n'
+          + ''.join('set udg_x%d = %s\n' % (i, '\u0433' * (i % 3 + 1))
+                    for i in range(40))
+          + 'endfunction\n')
         text11, problems11 = T.run_root(m3)
         assert problems11, 'поток находок не поднял проблемы'
         n_lines = len(text11.rstrip('\n').split('\n'))

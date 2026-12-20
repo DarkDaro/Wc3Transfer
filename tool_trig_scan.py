@@ -322,7 +322,10 @@ def scan_text(text, rel, dialect=False, skip_balance=False):
     компилируются — их баланс не влияет на сборку). Невидимки и
     гомоглифы ищутся всегда — они сигнал кода, а не сборки."""
     errs, warns = [], []
-    if not looks_like_jass(text):
+    # 21.12 (аудит): заметка без JASS-конструкций — не код (пустой отчёт);
+    # диалектный файл (CJass/Zinc) сканируем всегда — невидимки и U+FFFD
+    # в нём тоже ошибки, даже если ключевых слов JASS нет.
+    if not looks_like_jass(text) and not dialect:
         return errs, warns
     lines = text.split('\n')
     crlf = text.count('\r\n')
