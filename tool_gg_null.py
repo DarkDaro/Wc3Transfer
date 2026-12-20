@@ -152,6 +152,50 @@ def catalog_trg_names(root):
     return out
 
 
+def _code_only(text):
+    """Список (номер строки, кодовая часть) без комментариев и строковых
+    литералов — маска зон tool_trig_scan.line_mask_ex. Для поиска gg_*
+    только в коде (в комментарии/строке gg_trg_* — не ссылка)."""
+    from tool_trig_scan import line_mask_ex
+    out = []
+    blk = in_str = False
+    for n, raw in enumerate(text.split('\n'), 1):
+        m, blk, in_str = line_mask_ex(raw, blk, in_str)
+        code = ''.join(ch if z == 0 else ' '
+                       for ch, z in zip(raw, m + [2] * len(raw)))
+        out.append((n, code))
+    return out
+
+
+def _replace_code_gg(text, broken):
+    """Замена gg_* -> null только в кодовой зоне; комментарии/строки
+    байт в байт. Возвращает (новый_текст, число_замен)."""
+    from tool_trig_scan import line_mask_ex
+    out_lines = []
+    blk = in_str = False
+    n_rep = 0
+    for raw in text.split('\n'):
+        m, blk, in_str = line_mask_ex(raw, blk, in_str)
+        buf = []
+        last = 0
+        for mt in GG_TOKEN.finditer(raw):
+            if mt.group(0) not in broken:
+                continue
+            s, e = mt.span()
+            if any(m[k] != 0 for k in range(s, min(e, len(m)))):
+                continue
+            buf.append(raw[last:s])
+            buf.append('null')
+            last = e
+            n_rep += 1
+        if buf:
+            buf.append(raw[last:])
+            out_lines.append(''.join(buf))
+        else:
+            out_lines.append(raw)
+    return '\n'.join(out_lines), n_rep
+
+
 def declared_gg(root):
     """Множество объявленных gg_*: монолит + дерево + каталог.
     Возвращает (set, dict источник->счётчик)."""
@@ -191,38 +235,52 @@ def scan_broken(root, declared):
     total = {}
     trig = os.path.join(root, 'trigger')
     disabled = set()
+    catalog = None
     try:
         import stage_triggers as st
-        disabled = set(st.disabled_j_paths(root) or ())
+        disabled = {os.path.normcase(r)
+                    for r in (st.disabled_j_paths(root) or ())}
+        if os.path.isfile(os.path.join(trig, 'catalog.lml')):
+            catalog = {os.path.normcase(r)
+                       for r in (st.catalog_j_paths(root) or ())}
     except Exception as _e:
         # 09.11 (v6.4.6, класс «молчаливые ошибки»): сбой чтения каталога
         # не глушится — фильтр Disab мог не примениться, отчёт об этом
         print('ВНИМАНИЕ: не удалось прочитать catalog.lml (%s) — фильтр '
               'отключённых триггеров мог не примениться' % _e)
         disabled = set()
-    n_dis = 0
+        catalog = None
+    n_dis = n_orph = 0
     for rp, _d, fs in os.walk(trig):
         for f in sorted(fs):
             if not f.lower().endswith('.j'):
                 continue
             p = os.path.join(rp, f)
             rel = os.path.relpath(p, root).replace(os.sep, '/')
-            if rel in disabled:
+            nr = os.path.normcase(rel)
+            if nr in disabled:
                 n_dis += 1
+                continue
+            if catalog is not None and nr not in catalog:
+                n_orph += 1
                 continue
             text = open(p, 'rb').read().decode('utf-8', errors='surrogateescape')
             per = {}
-            for m in GG_TOKEN.finditer(text):
-                name = m.group(0)
-                if name in declared:
-                    continue
-                per[name] = per.get(name, 0) + 1
-                total[name] = total.get(name, 0) + 1
+            for _n, code in _code_only(text):
+                for m in GG_TOKEN.finditer(code):
+                    name = m.group(0)
+                    if name in declared:
+                        continue
+                    per[name] = per.get(name, 0) + 1
+                    total[name] = total.get(name, 0) + 1
             if per:
                 hits.append((rel, per))
     if n_dis:
         print('отключено (Disab в catalog.lml): %d файлов .j пропущено — '
               'их код редактор НЕ компилирует' % n_dis)
+    if n_orph:
+        print('вне каталога (нет в catalog.lml): %d файлов .j пропущено — '
+              'их редактор не собирает' % n_orph)
     return hits, total
 
 
@@ -242,11 +300,9 @@ def apply_fix(root, hits):
     nf = nz = 0
     for rel, per in hits:
         broken = set(per)
-        n = sum(per.values())   # точное число подмен (битые вхождения)
         p = os.path.join(root, rel.replace('/', os.sep))
         raw = open(p, 'rb').read().decode('utf-8', errors='surrogateescape')
-        new = GG_TOKEN.subn(
-            lambda m: 'null' if m.group(0) in broken else m.group(0), raw)[0]
+        new, n_rep = _replace_code_gg(raw, broken)
         if new == raw:
             continue
         bp = os.path.join(bdir, rel.replace('/', os.sep))
@@ -256,7 +312,7 @@ def apply_fix(root, hits):
         with open(p, 'wb') as f:
             f.write(new.encode('utf-8', errors='surrogateescape'))
         nf += 1
-        nz += n
+        nz += n_rep
     if nf:
         with open(os.path.join(bdir, 'manifest.txt'), 'w',
                   encoding='utf-8') as f:
@@ -416,8 +472,8 @@ def run_file(path, apply=False):
     # построчно: для одиночного файла место ошибки — строка
     per = {}
     rows = []
-    for n, ln in enumerate(text.split('\n'), 1):
-        bad = [m.group(0) for m in GG_TOKEN.finditer(ln)
+    for n, code in _code_only(text):
+        bad = [m.group(0) for m in GG_TOKEN.finditer(code)
                if m.group(0) not in declared]
         if bad:
             for b in bad:
@@ -453,8 +509,7 @@ def run_file(path, apply=False):
     os.makedirs(os.path.dirname(bp), exist_ok=True)
     with open(bp, 'wb') as f:
         f.write(text.encode('utf-8', errors='surrogateescape'))
-    new = GG_TOKEN.sub(lambda m: 'null' if m.group(0) in per else m.group(0),
-                       text)
+    new, n_rep = _replace_code_gg(text, set(per))
     try:
         with open(path, 'wb') as f:
             f.write(new.encode('utf-8', errors='surrogateescape'))
@@ -463,12 +518,15 @@ def run_file(path, apply=False):
         return 2
     with open(os.path.join(bdir, 'manifest.txt'), 'w', encoding='utf-8') as f:
         f.write('tool_gg_null (файл) %s\nфайл: %s\nзамен: %d\n'
-                % (stamp, path, sum(per.values())))
-    print('\nисправлено: замен на null %d' % sum(per.values()))
+                % (stamp, path, n_rep))
+    print('\nисправлено: замен на null %d' % n_rep)
     print('бэкап: %s' % bdir)
-    print('повторный скан файла: %d битых'
-          % sum(1 for m in GG_TOKEN.finditer(new)
-                if m.group(0) not in declared))
+    _new_per = {}
+    for _n, _code in _code_only(new):
+        for _m in GG_TOKEN.finditer(_code):
+            if _m.group(0) not in declared:
+                _new_per[_m.group(0)] = _new_per.get(_m.group(0), 0) + 1
+    print('повторный скан файла: %d битых' % sum(_new_per.values()))
     return 0
 
 
@@ -477,7 +535,7 @@ def selftest():
     tmp = tempfile.mkdtemp(prefix='gg_null_')
     try:
         os.makedirs(os.path.join(tmp, 'map'))
-        os.makedirs(os.path.join(tmp, 'trigger'))
+        os.makedirs(os.path.join(tmp, 'trigger', 'UFS'))
         with open(os.path.join(tmp, 'map', 'war3map.j'), 'w',
                   encoding='utf-8') as f:
             f.write('globals\n'
@@ -489,9 +547,13 @@ def selftest():
                     'endglobals\nfunction A takes nothing returns nothing\n'
                     'endfunction\n')
         # t1: живые (n001/rct_Start/snd_Click/trg_Live) + битые
-        with open(os.path.join(tmp, 'trigger', '34-UFS InitializationLib.j'),
+        # (комментарий/строка с gg_* — НЕ ссылки; сирота вне каталога — не скан)
+        with open(os.path.join(tmp, 'trigger', 'UFS',
+                               '34-UFS InitializationLib.j'),
                   'w', encoding='utf-8') as f:
             f.write('function B takes nothing returns nothing\n'
+                    '    // ссылка в комментарии: gg_trg_CommentGhost\n'
+                    '    call BJDebugMsg("строка: gg_trg_StringGhost")\n'
                     '    call SetUnitPosition(gg_unit_n001_0001, 0, 0)\n'
                     '    call SetUnitPosition(gg_unit_H000_0007, 0, 0)\n'
                     '    call SetRect(gg_rct_Start, 0, 0, 1, 1)\n'
@@ -502,7 +564,8 @@ def selftest():
                     '    call TriggerEvaluate(gg_trg_Dead)\n'
                     'endfunction\n')
         # t2: объявление в дереве (глобалы дерева тоже живые)
-        with open(os.path.join(tmp, 'trigger', '43-UFS StartGameLib.j'),
+        with open(os.path.join(tmp, 'trigger', 'UFS',
+                               '43-UFS StartGameLib.j'),
                   'w', encoding='utf-8') as f:
             f.write('globals\n    rect gg_rct_FromTree = null\nendglobals\n'
                     'function C takes nothing returns nothing\n'
@@ -512,12 +575,21 @@ def selftest():
         # каталог: триггер есть в дереве, монолит ещё не сохраняли
         with open(os.path.join(tmp, 'trigger', 'catalog.lml'), 'w',
                   encoding='utf-8') as f:
-            f.write("'my folder': 'my folder'\n"
-                    "    'new trig': 'NewTrig'\n")
-        with open(os.path.join(tmp, 'trigger', 'new.j'), 'w',
+            f.write("'header': 'header'\n"
+                    "'UFS': 'UFS'\n"
+                    "    '34-UFS InitializationLib': 'InitLib'\n"
+                    "    '43-UFS StartGameLib': 'StartGameLib'\n"
+                    "    'new': 'NewTrig'\n")
+        with open(os.path.join(tmp, 'trigger', 'UFS', 'new.j'), 'w',
                   encoding='utf-8') as f:
             f.write('function D takes nothing returns nothing\n'
                     '    call TriggerEvaluate(gg_trg_NewTrig)\n'
+                    'endfunction\n')
+        # сирота: файла нет в catalog.lml — не проверяется и не правится
+        orphan_p = os.path.join(tmp, 'trigger', 'UFS', '99-Orphan.j')
+        with open(orphan_p, 'w', encoding='utf-8') as f:
+            f.write('function O takes nothing returns nothing\n'
+                    '    call TriggerEvaluate(gg_trg_OrphanBroken)\n'
                     'endfunction\n')
 
         # 1) dry-run: 4 битых (H000, Finish, Back, OnlyMono), NewTrig жив
@@ -535,24 +607,32 @@ def selftest():
         assert 'unit 1' in out and 'rct 2' in out and 'snd 1' in out, out
         assert 'gg_trg_NewTrig' not in out, 'каталог не учтён:\n' + out
         assert 'gg_trg_Dead' in out, out
+        assert 'CommentGhost' not in out and 'StringGhost' not in out, out
+        assert 'OrphanBroken' not in out, 'сирота проверена:\n' + out
 
         # 2) apply: замена + бэкап
         rc = run(tmp, apply=True)
         assert rc == 0, 'apply rc=%s' % rc
-        t1 = open(os.path.join(tmp, 'trigger', '34-UFS InitializationLib.j'),
-                  encoding='utf-8').read()
+        t1p = os.path.join(tmp, 'trigger', 'UFS',
+                           '34-UFS InitializationLib.j')
+        t1 = open(t1p, encoding='utf-8').read()
         assert 'gg_unit_H000_0007' not in t1 and 'null, 0, 0)' in t1, t1
         assert 'gg_unit_n001_0001' in t1 and 'gg_rct_Start' in t1, t1
         assert 'gg_snd_Click' in t1 and 'gg_snd_Back' not in t1, t1
         assert 'gg_trg_Live' in t1 and 'gg_trg_Dead' not in t1, t1
-        t2 = open(os.path.join(tmp, 'trigger', '43-UFS StartGameLib.j'),
+        assert 'gg_trg_CommentGhost' in t1 and 'gg_trg_StringGhost' in t1, t1
+        assert 'gg_trg_OrphanBroken' in open(
+            orphan_p, encoding='utf-8').read(), 'сироту изменили'
+        t2 = open(os.path.join(tmp, 'trigger', 'UFS',
+                               '43-UFS StartGameLib.j'),
                   encoding='utf-8').read()
         assert 'gg_rct_FromTree' in t2 and 'gg_rct_Broken2' not in t2, t2
         bdir = os.path.join(os.path.dirname(tmp),
                             os.path.basename(tmp) + '_gg_null_backup')
         assert os.path.isdir(bdir) and os.listdir(bdir), 'нет бэкапа'
         bak = open(os.path.join(bdir, sorted(os.listdir(bdir))[0],
-                                'trigger', '34-UFS InitializationLib.j'),
+                                'trigger', 'UFS',
+                                '34-UFS InitializationLib.j'),
                    encoding='utf-8').read()
         assert 'gg_unit_H000_0007' in bak, 'бэкап не оригинал'
         assert 'manifest.txt' in str(os.listdir(
@@ -600,11 +680,16 @@ def selftest():
 
         # 5) файл ВНУТРИ карты: подхватывается контекст (монолит/дерево/
         #    каталог), бэкап — рядом с картой, а не внутри карты
-        mf2 = os.path.join(tmp, 'trigger', 'ctx.j')
+        ctx_dir = os.path.join(tmp, 'trigger', 'UFS')
+        with open(os.path.join(ctx_dir, 'catalog.lml'), 'a',
+                  encoding='utf-8') as f:
+            f.write("    'ctx': 'Ctx'\n")
+        mf2 = os.path.join(ctx_dir, 'ctx.j')
         with open(mf2, 'w', encoding='utf-8') as f:
             f.write('function CTX takes nothing returns nothing\n'
                     '    call TriggerEvaluate(gg_trg_Live)\n'
                     '    call TriggerEvaluate(gg_trg_CtxBroken)\n'
+                    '    // gg_trg_CtxComment\n'
                     'endfunction\n')
         old = sys.stdout
         buf = _io.StringIO()
@@ -618,6 +703,7 @@ def selftest():
         assert 'монолит' in out and 'каталог' in out, \
             'контекст карты не подхвачен:\n' + out
         assert 'gg_trg_Live' not in out, out   # живой из монолита
+        assert 'gg_trg_CtxComment' not in out, out  # комментарий — не ссылка
 
         shutil.rmtree(tmp2, ignore_errors=True)
 
