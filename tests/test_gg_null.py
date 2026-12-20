@@ -21,7 +21,7 @@ import tool_gg_null as T  # noqa: E402
 
 
 def make_lni(root):
-    for sub in ('map', 'trigger'):
+    for sub in ('map', 'trigger', os.path.join('trigger', 'UFS')):
         os.makedirs(os.path.join(root, sub), exist_ok=True)
 
 
@@ -54,15 +54,18 @@ def main():
               '    call SetUnitPosition(gg_unit_n001_0001, 0, 0)\r\n'
               '    call KillUnit(gg_unit_O000_0042)\r\n'
               'endfunction\r\n')
-        w(m, os.path.join('trigger', '34-UFS InitializationLib.j'), t1)
-        # каталог: значение с пробелом -> gg_trg_New_Trig (нормализация)
+        # 21.12 (аудит): реальный формат каталога — категория + отступ;
+        # файлы лежат в trigger/UFS/, поэтому должны быть в каталоге.
         w(m, os.path.join('trigger', 'catalog.lml'),
-          "'2-My folder': 'My folder'\n"
-          "    '2-new': 'New Trig'\n")
-        w(m, os.path.join('trigger', 'new.j'),
+          "'header': 'header'\n"
+          "'UFS': 'UFS'\n"
+          "    '34-UFS InitializationLib': 'InitLib'\n"
+          "    'new': 'New Trig'\n")
+        w(m, os.path.join('trigger', 'UFS', 'new.j'),
           'function B takes nothing returns nothing\n'
           '    call TriggerEvaluate(gg_trg_New_Trig)\n'
           'endfunction\n')
+        w(m, os.path.join('trigger', 'UFS', '34-UFS InitializationLib.j'), t1)
 
         declared, src = T.declared_gg(m)
         assert 'gg_unit_n001_0001' in declared
@@ -74,12 +77,12 @@ def main():
         print('1) объявления (монолит+дерево+каталог): OK')
 
         # dry-run: байты файлов НЕ меняются
-        before = open(os.path.join(m, 'trigger',
+        before = open(os.path.join(m, 'trigger', 'UFS',
                                    '34-UFS InitializationLib.j'),
                       'rb').read()
         rc = T.run(m)
         assert rc == 1, 'dry-run rc=%s' % rc
-        after = open(os.path.join(m, 'trigger',
+        after = open(os.path.join(m, 'trigger', 'UFS',
                                   '34-UFS InitializationLib.j'),
                      'rb').read()
         assert before == after, 'dry-run испортил файл'
@@ -89,7 +92,7 @@ def main():
         # apply: точечная замена, CRLF сохранён, живое не тронуто
         rc = T.run(m, apply=True)
         assert rc == 0, 'apply rc=%s' % rc
-        t1b = open(os.path.join(m, 'trigger',
+        t1b = open(os.path.join(m, 'trigger', 'UFS',
                                 '34-UFS InitializationLib.j'),
                    'rb').read().decode('utf-8')
         assert 'gg_rct_Ghost' not in t1b and 'null, 0, 0, 1, 1) // битое' in t1b, t1b
@@ -97,7 +100,7 @@ def main():
         assert 'gg_unit_O000_0042' not in t1b, t1b
         assert '\r\n' in t1b, 'CRLF потерян'
         # каталог-триггер не заменён
-        nb = open(os.path.join(m, 'trigger', 'new.j'),
+        nb = open(os.path.join(m, 'trigger', 'UFS', 'new.j'),
                   encoding='utf-8').read()
         assert 'gg_trg_New_Trig' in nb, 'gg_trg по каталогу заменён зря'
         # бэкап с оригиналом и манифестом
@@ -107,7 +110,7 @@ def main():
         man = open(os.path.join(broot, stamps[0], 'manifest.txt'),
                    encoding='utf-8').read()
         assert '34-UFS InitializationLib.j' in man and 'замен: 2' in man, man
-        bak = open(os.path.join(broot, stamps[0], 'trigger',
+        bak = open(os.path.join(broot, stamps[0], 'trigger', 'UFS',
                                 '34-UFS InitializationLib.j'),
                    'rb').read()
         assert bak == before, 'бэкап != оригинал'
