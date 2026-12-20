@@ -57,7 +57,9 @@ if __name__ == '__main__' and '--help' in sys.argv:
     sys.exit(0)
 
 
-FUNC_DEF = re.compile(r'^\s*(?:constant\s+)?function\s+([A-Za-z_]\w*)\s+takes\b')
+FUNC_DEF = re.compile(
+    r'^\s*(?:(?:private|public|static|constant)\s+)*function\s+'
+    r'([A-Za-z_]\w*)\s+takes\b')
 GLOB_DEF = re.compile(
     r'^\s*(?:constant\s+)?(\w+)\s+(?:array\s+)?([A-Za-z_]\w*)\s*(?:=[^=].*)?$')
 CALL_RE = re.compile(r'\b([A-Za-z_]\w*)\s*\(')
@@ -82,7 +84,7 @@ _SURROG_RE = re.compile(r'[\uDC80-\uDCFF]')
 # pjass token.l (TD-20) внутри — зонный find.
 from tool_cjass_check import _code_part
 from tool_cjass_check import _kw, _string_end, _code_part_ex, _after_then
-from tool_cjass_check import STMT_START, paren_track
+from tool_cjass_check import STMT_START, paren_track, _strip_mods
 
 
 def _read(path):
@@ -110,9 +112,11 @@ def scan_file(path, rel):
         'gg_used': set(), 'udg_used': set(), 'gg_set': set(),
         'imports': [],         # (строка, файл из //! import)
         'cj_braces': 0,        # 03.11: строк с {} вне литералов (CJass/Zinc)
+        'func_scope': {},      # (имя, строка) -> library/scope или ''
     }
     stack = []      # баланс блоков
     def_stack = []  # открытые function для пары к endfunction
+    vj_stack = []   # 21.12: открытые vJass library/scope (область имён)
     in_g = False
     in_str = False   # 19.12: многострочный строковый литерал (WE)
     in_blk = False   # 19.12: блочный комментарий /* ... */ между строк
@@ -169,16 +173,25 @@ def scan_file(path, rel):
                 continue
         if '{' in code or '}' in code:  # 03.11: маркер CJass/Zinc-диалекта
             r['cj_braces'] += 1
-        w0 = _kw(st)
-        first = 'function' if (w0 == 'constant'
-                               and re.match(r'constant\s+function\b', st)) else w0
+        st_mod = _strip_mods(st)
+        w0 = _kw(st_mod)
+        first = ('function' if (w0 == 'constant'
+                                and re.match(r'constant\s+function\b', st_mod))
+                 else w0)
+        msc = re.match(r'^(?:library|scope)\s+([A-Za-z_]\w*)', st_mod)
+        if msc:
+            vj_stack.append(msc.group(1))
+        elif first in ('endlibrary', 'endscope'):
+            if vj_stack:
+                vj_stack.pop()
         is_def = None
         if first == 'function':
             stack.append(('function', n))
-            m = FUNC_DEF.match(st)
+            m = FUNC_DEF.match(st_mod)
             if m:
                 is_def = m.group(1)
                 r['funcs'].setdefault(is_def, []).append((n, None))
+                r['func_scope'][(is_def, n)] = vj_stack[-1] if vj_stack else ''
                 def_stack.append((is_def, n))
             else:
                 def_stack.append((None, n))
@@ -194,7 +207,7 @@ def scan_file(path, rel):
                         x.strip() for x in lines[d0:n - 1] if x.strip())
                     r['funcs'][name][-1] = (d0, body)
         elif first == 'if':
-            post = _after_then(st)
+            post = _after_then(st_mod)
             if post is not None:
                 if post:
                     r['blocks'].append((n, 'код после then на строке if'
@@ -212,7 +225,7 @@ def scan_file(path, rel):
                                        ' условие без then на строке if)'))
                 stack.append(('if', n))
         elif first == 'elseif':
-            post = _after_then(st)
+            post = _after_then(st_mod)
             if post is not None:
                 if post:
                     r['blocks'].append((n, 'код после then на строке elseif'
@@ -227,7 +240,7 @@ def scan_file(path, rel):
                                        ' (редактор не поддерживает'
                                        ' условие без then на строке elseif)'))
         elif first == 'else':
-            _else_tail = st[4:].strip()
+            _else_tail = st_mod[4:].strip()
             if _else_tail and not _else_tail.startswith('if') \
                     and not _else_tail.startswith('{'):
                 r['blocks'].append((n, 'код после else на одной строке'
@@ -247,8 +260,9 @@ def scan_file(path, rel):
         elif CSIG_DEF.match(st):
             # 03.11: CJass-сигнатура void Foo() — регистрируем имя функции
             # (тело в {}, endfunction не будет — хэш остаётся '?')
-            r['funcs'].setdefault(
-                CSIG_DEF.match(st).group(1), []).append((n, None))
+            _cs = CSIG_DEF.match(st).group(1)
+            r['funcs'].setdefault(_cs, []).append((n, None))
+            r['func_scope'][(_cs, n)] = vj_stack[-1] if vj_stack else ''
         # globals-блок
         if first == 'globals':
             in_g = True
@@ -260,6 +274,9 @@ def scan_file(path, rel):
             m = GLOB_DEF.match(st)
             if m:
                 r['globals'].setdefault(m.group(2), []).append((n, m.group(1)))
+            # 21.12: строка globals — объявление, а не использование
+            # (раньше gg_trg_X=null в globals считался «использованием»)
+            continue
         # использования
         if is_def is None:
             for m in FUNCREF_RE.finditer(st):
@@ -315,29 +332,47 @@ def collect(root):
         files.append(mj)
     trig = os.path.join(root, 'trigger')
     disabled = set()
+    catalog = None
     try:
         import stage_triggers as _st
-        disabled = set(_st.disabled_j_paths(root) or ())
+        disabled = {os.path.normcase(r)
+                    for r in (_st.disabled_j_paths(root) or ())}
+        if os.path.isfile(os.path.join(trig, 'catalog.lml')):
+            catalog = {os.path.normcase(r)
+                       for r in (_st.catalog_j_paths(root) or ())}
     except Exception:
         disabled = set()
-    n_dis = 0
+        catalog = None
+    n_dis = n_orph = 0
     if os.path.isdir(trig):
         for rp, _d, fs in os.walk(trig):
             for f in fs:
                 if f.lower().endswith('.j'):
                     p = os.path.join(rp, f)
-                    if (os.path.relpath(p, root).replace(os.sep, '/')
-                            in disabled):
+                    rel = os.path.relpath(p, root).replace(os.sep, '/')
+                    nr = os.path.normcase(rel)
+                    if nr in disabled:
                         n_dis += 1
+                        continue
+                    if catalog is not None and nr not in catalog:
+                        n_orph += 1
                         continue
                     files.append(p)
     if n_dis:
         print('отключено (Disab в catalog.lml): %d файлов .j пропущено — '
               'их код редактор НЕ компилирует' % n_dis)
+    if n_orph:
+        print('вне каталога (нет в catalog.lml): %d файлов .j пропущено — '
+              'их редактор не собирает' % n_orph)
     out = []
     for p in sorted(files):
         rel = os.path.relpath(p, root).replace(os.sep, '/')
         out.append(scan_file(p, rel))
+    has_tree = os.path.isdir(trig)
+    if has_tree:
+        for s in out:
+            if s['rel'] == 'map/war3map.j':
+                s['mono'] = True
     # .lml (GUI-триггеры) — только как источник ссылок на имена
     lml_uses = {}
     if os.path.isdir(trig):
@@ -427,13 +462,20 @@ def report(root, scans, lml_uses, donor_scans, entry_prefix):
         print('баланс чистых файлов: чисто (function/if/loop, строки)'
               if cascade else 'баланс: чисто (function/if/loop, строки)')
 
-    # 2: дубли функций
+    # 2: дубли функций (монолит при дереве пересобирается из него же)
     fd = {}
+    fd_scoped = {}
     for s in scans:
+        if s.get('mono'):
+            continue
+        fsc = s.get('func_scope') or {}
         for name, lst in s['funcs'].items():
             for ln, h in lst:
                 fd.setdefault(name, []).append((s['rel'], ln, h))
-    dups = {k: v for k, v in fd.items() if len(v) > 1}
+                scope = fsc.get((name, ln), '')
+                key = (scope + '.' + name) if scope else name
+                fd_scoped.setdefault(key, []).append((s['rel'], ln, h))
+    dups = {k: v for k, v in fd_scoped.items() if len(v) > 1}
     if dups:
         errs += len(dups)
         print('ДУБЛИ ФУНКЦИЙ: %d (компилятор: «уже существует»):' % len(dups))
@@ -477,6 +519,8 @@ def report(root, scans, lml_uses, donor_scans, entry_prefix):
     declared = set(gd)
     used_gg, used_udg = set(), set()
     for s in scans:
+        if s.get('mono'):
+            continue
         used_gg |= s['gg_used']
         used_udg |= s['udg_used']
     undecl = sorted((used_gg | used_udg) - declared)
@@ -490,6 +534,7 @@ def report(root, scans, lml_uses, donor_scans, entry_prefix):
         print('необъявленные udg_/gg_: нет')
 
     # 5: gg_ объявлены/используются, но не инициализируются
+    # (set из монолита — InitGlobals/редакторские объекты — учитываем)
     gg_set = set()
     for s in scans:
         gg_set |= s['gg_set']
@@ -506,6 +551,8 @@ def report(root, scans, lml_uses, donor_scans, entry_prefix):
     if donor_scans is not None:
         d_funcs = {}
         for s in donor_scans:
+            if s.get('mono'):
+                continue
             for name, lst in s['funcs'].items():
                 for ln, h in lst:
                     d_funcs.setdefault(name, (s['rel'], ln, h))
@@ -517,6 +564,8 @@ def report(root, scans, lml_uses, donor_scans, entry_prefix):
         # вызовы отсутствующих
         sites = {}
         for s in scans:
+            if s.get('mono'):
+                continue
             for name, lst in s['uses'].items():
                 sites.setdefault(name, []).extend(
                     (s['rel'], ln) for ln in lst)
@@ -565,6 +614,8 @@ def report(root, scans, lml_uses, donor_scans, entry_prefix):
     # 7: входы, которые никто не вызывает
     uses_all = Counter()
     for s in scans:
+        if s.get('mono'):
+            continue
         for k, lst in s['uses'].items():
             uses_all[k] += len(lst)
     for k, v in lml_uses.items():
