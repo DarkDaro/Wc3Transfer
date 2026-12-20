@@ -82,7 +82,7 @@ _SURROG_RE = re.compile(r'[\uDC80-\uDCFF]')
 # pjass token.l (TD-20) внутри — зонный find.
 from tool_cjass_check import _code_part
 from tool_cjass_check import _kw, _string_end, _code_part_ex, _after_then
-from tool_cjass_check import STMT_START
+from tool_cjass_check import STMT_START, paren_track
 
 
 def _read(path):
@@ -118,8 +118,10 @@ def scan_file(path, rel):
     in_blk = False   # 19.12: блочный комментарий /* ... */ между строк
     pending_if = None   # 19.12: (строка) if/elseif, условие ещё без then
     str_line = 0
+    paren_stack = []   # 21.12: стек строк открытия '('
+    paren_stray = []   # 21.12: строки лишних ')'
+    str_paren_mark = (0, 0)
     for n, raw in enumerate(lines, 1):
-        was_cont = in_str
         if in_str:
             k = _string_end(raw)
             if k < 0:
@@ -130,7 +132,9 @@ def scan_file(path, rel):
         if unclosed:
             if not in_str:
                 str_line = n
+                str_paren_mark = (len(paren_stack), len(paren_stray))
             in_str = True
+        paren_track(code, n, paren_stack, paren_stray)
         st = code.strip()
         if not st:
             continue
@@ -139,7 +143,6 @@ def scan_file(path, rel):
             r['imports'].append((n, mimp.group(1).strip()))
         if st.startswith('//!'):
             continue  # препроцессор jasshelper — в баланс не мешаем
-        was_cond = pending_if is not None
         if pending_if is not None:
             pk, pl = pending_if
             kw0 = _kw(st)
@@ -166,9 +169,6 @@ def scan_file(path, rel):
                 continue
         if '{' in code or '}' in code:  # 03.11: маркер CJass/Zinc-диалекта
             r['cj_braces'] += 1
-        if not was_cont and not unclosed and not was_cond \
-                and code.count('(') != code.count(')'):
-            r['parens'].append(n)
         w0 = _kw(st)
         first = 'function' if (w0 == 'constant'
                                and re.match(r'constant\s+function\b', st)) else w0
@@ -278,6 +278,8 @@ def scan_file(path, rel):
              else r['udg_used']).add(m.group(0))
     if in_str:
         r['blocks'].append((str_line, 'незакрытая строка "'))
+        del paren_stack[str_paren_mark[0]:]
+        del paren_stray[str_paren_mark[1]:]
     if pending_if is not None:
         _pk, _pl = pending_if
         r['blocks'].append((_pl, '%s без then (условие оборвалось без then)'
@@ -285,6 +287,7 @@ def scan_file(path, rel):
     for kind, n in reversed(stack):
         r['blocks'].append((len(lines), 'не закрыт %s (открыт на строке %d)'
                             % (kind, n)))
+    r['parens'] = sorted(set(paren_stack) | set(paren_stray))
     for name, lst in r['funcs'].items():
         r['funcs'][name] = [
             (d0, hashlib_stub(body) if body is not None else '?')

@@ -226,6 +226,22 @@ def _string_end(line):
     return _str_close(line, 0)
 
 
+def paren_track(code, n, stack, stray):
+    """21.12: стек номеров строк для '(' / ')' в кодовой части строки.
+    Вместо построчного count('(') != count(')') — многострочный вызов
+    (в т.ч. разорванный блочным комментарием /* ... */) балансируется
+    между строками. Незакрытые '(' остаются в stack (строка открытия),
+    лишний ')' пишется в stray (строка)."""
+    for ch in code:
+        if ch == '(':
+            stack.append(n)
+        elif ch == ')':
+            if stack:
+                stack.pop()
+            else:
+                stray.append(n)
+
+
 def _read(path):
     """(текст, bom, не_utf8_байт) — как в tool_code_check: surrogateescape."""
     raw = io.open(path, 'rb').read()
@@ -243,12 +259,15 @@ def analyze_text(text, rel):
              'for()': 0, 'while(){': 0, 'C-операторы': 0, 'VJass': 0}
     blocks = []   # (строка, сообщение)
     parens = []   # строки с непарными круглыми скобками
+    paren_stack = []   # 21.12: стек строк открытия '('
+    paren_stray = []   # 21.12: строки лишних ')'
     stack = []    # [kind, строка, сигнатура_без_тела]; kind: function/if/
                   # loop/brace/method/library/scope/struct/module/interface/
                   # textmacro/zinc
     in_str = False   # внутри многострочного строкового литерала
     in_blk = False   # 19.12: внутри блочного комментария /* ... */
     str_line = 0
+    str_paren_mark = (0, 0)
     pending_if = None   # (строка, 'if'|'elseif', было_двоеточие_открыто)
     for n, raw in enumerate(lines, 1):
         # 04.11 (вечер): //! zinc ... //! endzinc — зона Zinc (СИНТАКСИС
@@ -260,8 +279,6 @@ def analyze_text(text, rel):
                 stack.pop()
                 marks['VJass'] += 1
             continue
-        was_cont = in_str
-        was_blk = in_blk
         if in_str:
             k = _string_end(raw)
             if k < 0:
@@ -279,11 +296,9 @@ def analyze_text(text, rel):
         if unclosed:
             if not in_str:
                 str_line = n
+                str_paren_mark = (len(paren_stack), len(paren_stray))
             in_str = True
-        cont_cond = pending_if is not None
-        if not was_cont and not unclosed and not cont_cond \
-                and code.count('(') != code.count(')'):
-            parens.append(n)
+        paren_track(code, n, paren_stack, paren_stray)
         # 04.11: //! textmacro — БЛОЧНАЯ директива, проверяется ПО СЫРОЙ
         # строке ДО _code_part-комментариев (иначе "//!" срезается как
         # комментарий и пустая строка уходит в continue). //! runtextmacro
@@ -478,6 +493,10 @@ def analyze_text(text, rel):
             pushed = True
     if in_str:
         blocks.append((str_line, 'незакрытая строка "'))
+        # 21.12: скобки строки, оборванной незакрытой кавычкой, — каскад
+        # от той же ошибки, не отдельная «непарная скобка»
+        del paren_stack[str_paren_mark[0]:]
+        del paren_stray[str_paren_mark[1]:]
     if pending_if is not None:
         _pk, _pl, _pb = pending_if
         blocks.append((_pl, '%s без then (условие оборвалось без then)'
@@ -489,6 +508,7 @@ def analyze_text(text, rel):
         else:
             blocks.append((len(lines), 'не закрыт %s (открыт на строке %d)'
                            % (kind, n0)))
+    parens = sorted(set(paren_stack) | set(paren_stray))
     return {'rel': rel, 'marks': marks, 'blocks': blocks, 'parens': parens}
 
 
@@ -810,21 +830,47 @@ FIXTURES = [
      '        call DoNothing()\n'
      '    endif\n'
      'endfunction\n', False, 0),
+    # 21.12 (аудит): многострочный вызов с блочными комментариями между
+    # аргументами — скобки сбалансированы между строками, не ложная пара.
+    ('JASS: многострочный вызов через /* */ — скобки сбалансированы',
+     'function F takes nothing returns nothing\n'
+     '    call CastFrostnovaToTarget(/*\n'
+     '        */ DS_Target, /* caster\n'
+     '        */ DS_Source, /* dmg\n'
+     '        */ 0.0 /* ignore\n'
+     '        */)\n'
+     'endfunction\n', False, 0),
+    ('JASS: открытая ( не закрыта до конца файла — ловится',
+     'function F takes nothing returns nothing\n'
+     '    call Foo(\n'
+     '        call Bar()\n'
+     'endfunction\n', False, 0, 1),
+    ('JASS: лишний закрывающий ) — ловится на своей строке',
+     'function F takes nothing returns nothing\n'
+     '    call Foo())\n'
+     'endfunction\n', False, 0, 1),
 ]
 
 
 def selftest():
     print('=== CJass: САМОТЕСТ детектора (карта не нужна)')
     ok = 0
-    for i, (name, code, want_dial, want_errs) in enumerate(FIXTURES, 1):
+    for i, fx in enumerate(FIXTURES, 1):
+        name, code, want_dial, want_errs = fx[:4]
+        want_parens = fx[4] if len(fx) > 4 else 0
         r = analyze_text(code, 'fixture%d.j' % i)
         got_dial = is_dialect(r['marks'])
         got_errs = len(r['blocks'])
-        good = (got_dial == want_dial) and (got_errs == want_errs)
+        got_parens = len(r['parens'])
+        good = ((got_dial == want_dial) and (got_errs == want_errs)
+                and (got_parens == want_parens))
         ok += 1 if good else 0
         print('  [%s] %s' % ('OK' if good else 'ПРОВАЛ', name))
         print('      диалект: %s (ожидалось %s), блок-ошибок: %d'
               ' (ожидалось %d)' % (got_dial, want_dial, got_errs, want_errs))
+        if got_parens != want_parens:
+            print('      непарных скобок: %d (ожидалось %d): строки %s'
+                  % (got_parens, want_parens, r['parens']))
         for ln, msg in r['blocks']:
             print('      %d — %s' % (ln, msg))
     print('=== САМОТЕСТ: %d/%d прошло' % (ok, len(FIXTURES)))
