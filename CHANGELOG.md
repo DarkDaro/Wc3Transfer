@@ -1,5 +1,28 @@
 # Список изменений Wc3Transfer
 
+## 21.12 — три прогона UFS -> SG -> FW в чистый приёмник LOWWWW
+
+- Пары карт нацелены на `C:/AgentLetta/LOWWWW`: `ufs_config.json` (правки
+  автора: геометрия вкл, `code` выкл, `ui.mode=service`), `transfer_config2.json`
+  (SG) и `transfer_config.json` (FW). Для SG/FW после смены пары выполнен
+  `--reset` -> `deps` -> `--remap` под уже обновлённый приёмник.
+- `stage_import.py`: `mdl_autocopy` больше не копирует `.mdx -> .mdl` в
+  dry-run (на SG dry-run создавалось 12 файлов в приёмнике). Проверено на
+  FW dry-run: 0 изменённых файлов приёмника.
+- Результаты: UFS (mapping 531, tables 531, geometry 4225 клеток, doo +3583,
+  units +31, `--allow-naked-donor`), SG (mapping 1611, tables 1611,
+  geometry 12513 клеток, doo +6969, code 1185 функций), FW (mapping 561,
+  tables 561, code 664 функции). Приёмник: каталог 4209 -> 4940 строк,
+  папок триггеров 177 -> 248.
+- Импорт `CODE-UFS` (53 файла) в `trigger/210-UFS` через `stage_import_trig`
+  с `--disabled`: фантомная секция `210-UFS: UFS` в каталоге заменена на
+  53 записи с `Disab` (равкоды проекта вне таблиц `LOWWWW` — 0 из 249 в
+  маппинге, 3 в таблицах).
+- Итог verify: 2 ошибки (JASS-дисбаланс 398 `endfunction`, if/endif
+  6571/6572) — дефект базового монолита `LOWWWW/map/war3map.j` (сырой vJass,
+  33 `library`, сохранён JNGP до прогонов); `tool_preflight --skip-build`:
+  10 ошибок базовых триггеров/каталога. Свод — `docs/runs-2026-12-21-lowwww-3runs.md`.
+
 ## 21.12 — чекеры без ложных срабатываний на боевых картах
 
 - `tool_cjass_check` и `tool_code_check`: баланс круглых скобок стеком
