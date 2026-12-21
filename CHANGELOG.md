@@ -22,6 +22,12 @@
 - `tool_trigger_check`: фикстуры сироты, vJass `library` без `InitTrig`
   и предупреждения без `InitTrig` (самотест 15/15); тесты
   `test_trig_scan`/`test_gg_null` приведены к реальным форматам.
+- `stage_code`: предупреждение о невалидных JASS-именах в конфликте
+  имён больше не заявляет «редактор не соберёт» — сборка донора
+  ForestWarriors2 содержит `InitTrig_Camera_Periodic`,
+  `InitTrig_Hero_Limit`, `InitTrig_Init_2` (пробелы -> `_`). Текст
+  сообщает реальный риск — дубль значения с родной записью, чинится
+  `tool_lml_catalog_fix` (S6: `« 2»`).
 - Чистки pyflakes в `stage_code`, `stage_mapping`, `stage_triggers`,
   `tool_import_limits`, `tool_lml_check`, `tool_integrity`,
   `transfer_run`, `tool_code_check`, `tool_char_clean`.
