@@ -40,13 +40,14 @@
       "UI/Console",
       "UI/"
     ],
-    "allow_override": true
+    "allow_override": true,
+    "mdl_autocopy": true
   },
   "ui": {
-    "mode": "transfer"
+    "mode": "service"
   },
   "code": {
-    "enabled": true,
+    "enabled": false,
     "folders": "flat",
     "shift_coords": {
       "enabled": false,
@@ -71,21 +72,15 @@
     "recount_z": false,
     "w3e": {
       "enabled": true,
-      "water": true,
-      "cliffs": true,
       "cliff_perimeter": false,
       "tile_map": {
-        "Adrt": "Ydrt",
         "Adrd": "Idrt",
+        "Adrt": "Ydrt",
         "Agrs": "Ygsb",
         "Bdrh": "Ysqd"
       }
     },
-    "types": {
-      "decor": true,
-      "decor_oncliffs": true,
-      "units": true
-    }
+    "auto_offset": false
   },
   "testspawn": {
     "enabled": true,
@@ -115,7 +110,8 @@
     "backup_keep_old": 20,
     "stage_log_keep": 30,
     "stop_on_error": true,
-    "stage_timeout_min": 60.0
+    "stage_timeout_min": 60.0,
+    "tool_timeout_min": 30.0
   },
   "deps": {
     "roots": [],
@@ -136,7 +132,7 @@
     "code": false,
     "code_cut": false,
     "geometry": true,
-    "testspawn": false,
+    "testspawn": true,
     "verify": true,
     "globals": false
   },
@@ -163,7 +159,8 @@
       ]
     },
     "sounds": true,
-    "toast": true
+    "toast": true,
+    "integrity_on_start": false
   },
   "cleanup": {
     "last_dir": "C:/AgentLetta/LOWSLOWSG1",
@@ -195,5 +192,7 @@
     "last_path": ""
   },
   "tables_update_existing": false,
-  "repair": {}
+  "repair": {},
+  "tables_skip_std": false,
+  "tables_fix_quotes": true
 }
