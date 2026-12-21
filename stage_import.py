@@ -232,15 +232,19 @@ def main():
                     io.open(imp_p, 'wb').write(cur.encode('utf-8', errors='surrogateescape'))
                     print('imp.ini: добавлено %d записей' % added)
 
-    mdl_autocopy(cfg, tgt)
+    mdl_autocopy(cfg, tgt, dry)
 
 
-def mdl_autocopy(cfg, tgt):
+def mdl_autocopy(cfg, tgt, dry=False):
     """27.10: авто-копия .mdx -> .mdl если file-путь декора/разрушаемого
     требует .mdl, а на диске есть только .mdx (WC3 1.26 ищет модель ТОЧНО
-    по пути, sibling-перебор не делает). Опция: import.mdl_autocopy (деф. True)."""
+    по пути, sibling-перебор не делает). Опция: import.mdl_autocopy (деф. True).
+    21.12 (аудит): dry-run копировал .mdl в приёмник — 12 файлов на SG dry-run."""
     imc = cfg.get('import') or {}
     if not imc.get('mdl_autocopy', True):
+        return
+    if dry:
+        print('mdl_autocopy: dry-run — .mdl не копируются')
         return
     import shutil
     all_f = set()
