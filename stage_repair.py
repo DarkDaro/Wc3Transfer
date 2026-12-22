@@ -1,9 +1,15 @@
 # 17.09: repair_tables — починка table/*.ini карты
-# Скан: --repair-scan -> отчёт в stdout (список проблем)
+# Скан: без --repair -> отчёт в stdout (список проблем)
 # Починка: --repair -> бэкап + правка + лог
 # Проблемы: разбаланс [=[ ]=], дубли секций, оборванные
 # секции (EOF внутри тела), битый _parent (нет в таблице
 # и в prebuilt) -> замена на дефолтного родителя типа.
+# 22.12: добавлены битые BuffID способностей (по типизированному
+# transfer_mapping.json) и пути ассетов (deps_result.assets_renames) —
+# только в наших секциях (новые ID маппинга). Не-ASCII секции
+# вида ["<не-ASCII>A1D"] — артефакт распаковки: переименовываются
+# в свободный ASCII-равкод (FA1D), если он есть; иначе только заметка.
+# Раньше строка с '[' экранировалась и поля уезжали в предыдущую секцию.
 import io, os, re, sys, json, time, shutil
 
 import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work
@@ -289,6 +295,7 @@ def repair(tgt, log_dir, backup_dir, do=True, cfgp=None, progress=None):
         lines = s.splitlines()
         out = []
         fixed = []
+        notes = []
         seen = set()
         in_block = False
         cur = None
@@ -329,6 +336,58 @@ def repair(tgt, log_dir, backup_dir, do=True, cfgp=None, progress=None):
                 # Иначе — одиночная строка текста: экранирую
                 # '[' -> '(' в начале строки.
                 if l.startswith('[') and not l.startswith('[=['):
+                    # 22.12: битый заголовок секции вида ["<не-ASCII>A1D"]
+                    # (артефакт распаковки): кавычки в ID или следующая
+                    # значимая строка — _parent. Экранировать '[' нельзя —
+                    # поля уедут в предыдущую секцию; только заметка.
+                    _malformed = bool(re.match(r'^\[".*"\]\s*$', l))
+                    if not _malformed:
+                        _mj = i + 1
+                        while _mj < len(lines) and _mj <= i + 4:
+                            _ms = lines[_mj].strip()
+                            if not _ms or _ms.startswith('--'):
+                                _mj += 1
+                                continue
+                            _malformed = bool(
+                                re.match(r'^_parent\s*=', _ms))
+                            break
+                    if _malformed:
+                        # 22.12: кавычки/не-ASCII в ID — артефакт распаковки.
+                        # Если можно подобрать свободный ASCII-равкод
+                        # (FA1D для "\ufffdA1D") — переименовываем секцию,
+                        # поля остаются при ней; иначе только заметка.
+                        _newid = ''
+                        _qm = re.match(r'^\[\s*["\']([^"\']*)["\']\s*\]\s*$',
+                                       l)
+                        if _qm:
+                            _core = re.sub(r'[^A-Za-z0-9]', '',
+                                           _qm.group(1))
+                            if len(_core) >= 3:
+                                _cand = 'F' + _core[-3:]
+                                if (re.match(r'^[A-Za-z][A-Za-z0-9]{3}$',
+                                             _cand)
+                                        and _cand not in seen
+                                        and _cand not in all_ids
+                                        and _cand not in std):
+                                    _newid = _cand
+                        if _newid:
+                            fixed.append(
+                                'битая секция %s (строка %d) -> [%s]'
+                                % (l[:60], i + 1, _newid))
+                            l = '[%s]' % _newid
+                            seen.add(_newid)
+                            cur = _newid
+                            cur_dropped = False
+                            out.append(l)
+                        else:
+                            notes.append(
+                                'не-ASCII/битая секция %r (строка %d) — '
+                                'оставлена (артефакт распаковки)'
+                                % (l[:60], i + 1))
+                            cur = None
+                            out.append(l)
+                        i += 1
+                        continue
                     j = i + 1
                     found = False
                     while j < len(lines) and j <= i + 15:
@@ -383,6 +442,9 @@ def repair(tgt, log_dir, backup_dir, do=True, cfgp=None, progress=None):
         if asset_ren:
             out, _ch = _fix_asset_paths(out, asset_ren, own_ids, t)
             fixed.extend(_ch)
+        if notes:
+            report.append('## %s — заметки' % t)
+            report.extend('- ' + n for n in notes)
         if fixed:
             total += len(fixed)
             report.append('## %s' % t)

@@ -298,7 +298,10 @@ wr(os.path.join(tgtr, 'table', 'ability.ini'),
    '[A002]\nBuffID = {\n  "Bc61",\n  "Bn91",\n}\n'
    '[A003]\nBuffID = "нет"\n'
    '[A137]\nBuffID = "Bn91"\n'
-   'Art = "ReplaceableTextures\\\\CommandButtons\\\\BTNBlackArrows.blp"\n')
+   'Art = "ReplaceableTextures\\\\CommandButtons\\\\BTNBlackArrows.blp"\n'
+   '["\ufffdA1D"]\n_parent = "AItk"\nName = "Бонусная атака 10000"\n'
+   '[S006]\n[текст описания]\nName = "Y"\n'
+   '[AItk]\nName = "Родитель"\n')
 cfgr = os.path.join(tmpr, 'c.json')
 wr(cfgr, json.dumps({
     'source': srcr.replace('\\', '/'),
@@ -339,6 +342,12 @@ check('stage_repair: бэкап записан', os.path.exists(
 check('stage_repair: родная секция [A137] не тронута',
       nat_r.count('Bn91') == 1 and 'BTNBlackArrows.blp' in nat_r
       and 'BTNBlackArrows_v2' not in nat_r, nat_r)
+check('stage_repair: не-ASCII секция -> [FA1D], поля целы',
+      '[FA1D]\n_parent = "AItk"\nName = "Бонусная атака 10000"' in after_r
+      and '("A1D"]' not in after_r
+      and any('битая секция' in l for l in lines_r), '\n'.join(lines_r))
+check('stage_repair: строка описания с [ экранирована',
+      '(текст описания]' in after_r, after_r)
 
 
 # ---------- E. tool_preflight: смешанные EOL ----------
