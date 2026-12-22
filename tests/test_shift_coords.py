@@ -232,7 +232,18 @@ cases13 = [
      "call CreateItem('I01E', -18944.0, 7424.0)"),
     ('call SetUnitFacing(u, 100.)', 'call SetUnitFacing(u, 100.)'),
     ('call SetTextTagLifespan(t, 100.)', 'call SetTextTagLifespan(t, 100.)'),
+    # 23.12: SG 3-Start_Beorn_Den.j:798 — координата-выражение в скобках,
+    # раньше весь вызов пропускался и SetUnitPosition оставался без сдвига
+    ('call SetUnitPosition(Picked,2090.,(-8300.+dist))',
+     'call SetUnitPosition(Picked, -16854., (-876.+dist))'),
+    ("call CreateUnit(p, 'H000', 1900.+dist, (-8000.)+d2, 270.)",
+     "call CreateUnit(p, 'H000', -17044.+dist, (-576.)+d2, 270.)"),
 ]
+st14 = {'rect': 0, 'loc': 0, 'unit': 0, 'other': 0, 'vars': 0}
+src = 'call SetUnitPosition(u, 100., yc)'
+out = stage_code.shift_coords_in_code(src, DX, DY, st14)
+check('14: нечисловой аргумент — вызов не сдвинут целиком',
+      out == src, out)
 st13 = {'rect': 0, 'loc': 0, 'unit': 0, 'other': 0, 'vars': 0}
 for src, expect in cases13:
     out = stage_code.shift_coords_in_code(src, DX, DY, st13)

@@ -169,6 +169,9 @@ WORLD_COORD_ARGS = {
 _WORLD_ORDER = sorted(WORLD_COORD_ARGS, key=len, reverse=True)
 _PART_LIT = re.compile(
     r'^([-+]?(?:\d+(?:\.\d*)?|\.\d+))(\s*(?:[+\-*/].*)?)$', re.S)
+# 23.12: ведущий литерал координатного аргумента, в т.ч. в скобках:
+# '(-8300.+dist)' -> группа 1 '(', группа 2 '-8300.'
+_LEAD_LIT = re.compile(r'^(\(*\s*)([-+]?(?:\d+(?:\.\d*)?|\.\d+))')
 _SET_COORD = re.compile(
     r'^(\s*set\s+)([A-Za-z_]\w*?)_([XxYy])'
     r'(\s*(?:\[[^\]]*\])?\s*=\s*)'
@@ -293,6 +296,23 @@ def _match_close(text, open_pos):
     return -1
 
 
+def _shift_coord_arg(core, delta):
+    """23.12: сдвиг ведущего литерала в координатном аргументе вызова.
+    Литерал может стоять в скобках и продолжать выражение:
+    '(-8300.+dist)' -> '(-876.+dist)'. Если аргумент не начинается с
+    числа (yc, GetLocationX(l)), возвращает None — тогда вызов не
+    трогаем целиком, чтобы не сдвинуть половину координат."""
+    text = core.strip()
+    m = _LEAD_LIT.match(text)
+    if not m:
+        return None
+    rest = text[m.end():]
+    if rest and (rest[0].isalnum() or rest[0] in '_'):
+        return None
+    num = m.group(2)
+    return text[:m.start(2)] + _shift_num(num, delta) + rest
+
+
 def _shift_line(line, dx, dy, stats, varmode=None):
     """Сдвиг числовых литералов в одной строке.
     22.12: не только Rect/SetRect/Location/CreateUnit, а все
@@ -317,22 +337,24 @@ def _shift_line(line, dx, dy, stats, varmode=None):
             arg_texts = [body[s:e] for s, e in spans]
             changed = 0
             ok = True
+            shifted = []
             for idx, axis in WORLD_COORD_ARGS[name]:
                 if idx >= len(spans):
                     ok = False
                     break
                 core = arg_texts[idx].strip()
-                lm = _PART_LIT.match(core)
-                if not lm:
+                new_arg = _shift_coord_arg(
+                    core, dx if axis == 'x' else dy)
+                if new_arg is None:
                     ok = False
                     break
-                num = lm.group(1)
-                new = _shift_num(num, dx if axis == 'x' else dy)
-                if new != num:
-                    arg_texts[idx] = new + core[len(num):]
+                if new_arg != core:
                     changed += 1
+                shifted.append((idx, new_arg))
             if not ok or not changed:
                 continue
+            for idx, new_arg in shifted:
+                arg_texts[idx] = new_arg
             new_body = ', '.join(a.strip() for a in arg_texts)
             reps.append((op + 1, cl, new_body,
                          _STAT_KEYS.get(name, 'other'), 1))
