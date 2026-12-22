@@ -45,7 +45,7 @@ import app_update  # 23.12 (v6.19.0): список файлов пользова
 # 07.11: версия приложения — в заголовке окна, шапке и на вкладке
 # «Настройки». Правило: любое изменение transfer_gui_ctk.py повышает
 # версию (фича — второй разряд, фикс/правка — третий) в том же коммите.
-APP_VERSION = '6.19.1'
+APP_VERSION = '6.19.2'
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(HERE, 'transfer_config.json')
@@ -5227,6 +5227,16 @@ class App(ctk.CTk):
             # не читает (с 26.10 режим текстур — tile_mode), а GUI при
             # каждом сохранении переписывал force в False
             _w3e = {'enabled': True}
+            # 23.12: ключи w3e без галочек в GUI (corridors, allow_clip и
+            # прочие ручные) сохраняем — раньше пересборка словаря их
+            # молча стирала при сохранении настроек
+            _old_w3e = self.cfg.get('geometry', {}).get('w3e') or {}
+            if isinstance(_old_w3e, dict):
+                for _k, _v in _old_w3e.items():
+                    if _k not in ('enabled', 'water', 'cliffs', 'tile_mode',
+                                  'cliff_perimeter', 'tile_map',
+                                  'extend_tiles'):
+                        _w3e[_k] = _v
             _wm, _wc = self.v_w3e_water.get(), self.v_w3e_cliffs.get()
             _wt, _tm = self.v_w3e_tex.get(), self.v_w3e_tmode.get()
             if _tm != 'keep':

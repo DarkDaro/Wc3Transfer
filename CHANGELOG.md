@@ -1,5 +1,15 @@
 # Список изменений Wc3Transfer
 
+## 23.12 — GUI: сохранение ручных ключей w3e — v6.19.2
+
+- `transfer_gui_ctk.py` (v6.19.2): при сохранении настроек словарь
+  `geometry.w3e` пересобирается из галочек, и ключи без галочек
+  (`w3e.corridors`, `w3e.allow_clip` и любые ручные) молча терялись.
+  Теперь неизвестные ключи копируются из старого конфига; остальные
+  поля (`water`, `cliffs`, `tile_mode`, `cliff_perimeter`, `tile_map`,
+  `extend_tiles`) по-прежнему пишутся из GUI.
+- `docs/gui_buttons_map.md`, `PROJECT_MAP.md`: v6.19.2.
+
 ## 23.12 — стык region_refs и geometry
 
 - `stage_code.py`: если geometry включена и переносит области
