@@ -1,4 +1,8 @@
-# CI Wc3Transfer (22.11): автопрогон тестов при каждом изменении.
+# CI Wc3Transfer (22.11, уточнено 22.12): автопрогон тестов при изменении
+# кода, тестов, зависимостей и воркфлоу. Коммиты только с метафайлами
+# (документация *.md, docs/**, knowledge/**, archive/**, .gitignore,
+# .gitattributes) тесты не запускают: paths-ignore срабатывает, когда ВСЕ
+# изменённые файлы подходят под шаблоны. Ручной запуск — workflow_dispatch.
 #
 # Тесты проекта — самостоятельные скрипты tests/test_*.py с кодами выхода;
 # pytest несовместим (sys.exit на уровне модуля tests/test_shift_coords.py
@@ -18,8 +22,22 @@ name: CI Tests
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - 'knowledge/**'
+      - 'archive/**'
+      - '.gitignore'
+      - '.gitattributes'
   pull_request:
     branches: [main]
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - 'knowledge/**'
+      - 'archive/**'
+      - '.gitignore'
+      - '.gitattributes'
   workflow_dispatch:
 
 permissions:

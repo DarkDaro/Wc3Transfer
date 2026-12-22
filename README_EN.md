@@ -246,11 +246,14 @@ JSON is not overwritten by the default without confirmation. The full
 set of operating rules and field observations:
 [`DEVELOPMENT.md`](DEVELOPMENT.md) (Russian).
 
-## CI: automatic checks on every change
+## CI: automatic checks on code and test changes
 
-On every push to main (and on pull requests) GitHub Actions runs all
-37 project tests on four Python versions — 3.10, 3.11, 3.12, 3.13
-(`.github/workflows/run-tests.yml`). The result appears next to the
+On a push to main (and on pull requests) that changes code, tests,
+dependencies or the workflow, GitHub Actions runs all 37 project tests on
+four Python versions — 3.10, 3.11, 3.12, 3.13
+(`.github/workflows/run-tests.yml`). Commits touching only documentation
+metadata (`*.md`, `docs/**`, `knowledge/**`, `archive/**`, `.gitignore`,
+`.gitattributes`) do not trigger a run. The result appears next to the
 commit: a green check (all good) or a red cross (something broke);
 details are on the repository "Actions" tab.
 

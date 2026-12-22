@@ -344,6 +344,12 @@ Fast-движок меняет внутреннюю обработку, но н�
 
 - Когда: push в `main`, pull-request в `main`, ручной запуск
   (workflow_dispatch, кнопка «Run workflow» на вкладке Actions).
+  22.12: коммиты только с метафайлами (`**/*.md`, `docs/**`,
+  `knowledge/**`, `archive/**`, `.gitignore`, `.gitattributes`) прогон
+  не запускают (`paths-ignore` у push и pull_request); если в коммите
+  есть хоть один файл кода/тестов/конфига/скриптов — тесты идут.
+  Изменения самого воркфлоу `.github/workflows/run-tests.yml` тоже
+  запускают прогон.
 - Что: `bash scripts/run_tests.sh` — тот же единый раннер, что локально
   и в `pipeline.sh --tests` (TD-04). Менять в воркфлоу раннер на pytest
   НЕЛЬЗЯ: тесты проекта — самостоятельные скрипты с кодами выхода,
