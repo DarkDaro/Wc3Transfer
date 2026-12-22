@@ -32,17 +32,25 @@
   `*config*.json` (раньше терял `fw_config.json`).
 - `tool_integrity.py`: списки догнали дерево — CORE (14 базовых модулей,
   добавлены `appdicts`, `app_update`, `lni_escape`, `tileset_ref`),
-  `TOOLS_MIN` = все 28 `tool_*.py`, `AUX_STAGES` (6 вспомогательных
+  `TOOLS_MIN` = все 29 `tool_*.py`, `AUX_STAGES` (6 вспомогательных
   stage-модулей), `BATS` (18 ASCII+CRLF), `BATS_ANSI` (4 cp1251+CRLF:
   установщик, обновлятор, лаунчер, ярлык), `BATS_OWNER`; новый корневой
   `.py`/`stage_*.py`/`tool_*.py`/`.bat` вне списков = ПРОВАЛ. Гейты GUI:
   `AUDITS` из `tests/test_gui_audits.py` сверяются с `GATES` (6) +
   `GATES_AUX` (4), лишний `audit_`/`e2e_`/`smoke_gui` = ПРОВАЛ. В
   согласованность добавлены контракты обновления (app_update, wildcard
-  конфигов, проверка целостности после pull); самотест 10/10.
+  конфигов, проверка целостности после pull); самотест 13/13. Карта:
+  все корневые скрипты (.py/.bat/.sh) и `tool_*.py` обязаны быть в
+  `PROJECT_MAP.md`, битая ссылка на скрипт в карте и расхождение версии
+  карты с `APP_VERSION` = ПРОВАЛ; подсказка/докстринг исправлены
+  (`--count`/`--porcelain` выдуманы, кнопка — «Настройки» → «Программа»).
 - `PROJECT_MAP.md`: внесены `build_exe.py`, `table_quotes.py`,
   `tileset_ref.py`, `Отправить_прогон.bat`, `Создать_ярлык.bat`,
-  `1WC3mapRunner.bat`.
+  `1WC3mapRunner.bat`; актуализирована карта — v6.19.0, 7 вкладок
+  (Ctrl+1…7, «Аудит»), 6 гейтов + 4 вспомогательных + обёртка, 81 кнопка
+  / 25 подокон, `tables_upd_key.json`, `AGENTS.md`, research-документы,
+  `docs/` в гите (а не «вне гита»), архивные утилиты выбывшие 24.10
+  показаны только по пути `archive/tools_once_24.10/`.
 - `tests/audit_gui_buttons_map.py` переписан на AST-разбор:
   `docs/gui_buttons_map.md` (228 строк, 63 кнопки, 14 подокон) догнал код —
   **81 кнопка `self.b_*`** (37 в grid-группах + 44 в pack-рядах, включая

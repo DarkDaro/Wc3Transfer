@@ -12,9 +12,11 @@
     AUX_STAGES, лишний stage_*.py = ПРОВАЛ;
   - инструменты tool_*.py — полный обязательный набор TOOLS_MIN + сколько
     всего; новый tool_*.py без TOOLS_MIN = ПРОВАЛ;
-  - регистр (правило 21.11): КАЖДЫЙ tool_*.py корня упомянут в
-    PROJECT_MAP.md — добавил инструмент/батник — пропиши в карте файлов,
-    иначе целостность не сходится (ПРОВАЛ);
+  - регистр (правило 21.11): КАЖДЫЙ корневой скрипт (.py/.bat/.sh) и
+    tool_*.py упомянут в PROJECT_MAP.md — добавил инструмент/батник/
+    модуль — пропиши в карте файлов, иначе целостность не сходится
+    (ПРОВАЛ); мёртвые ссылки на скрипты в карте и расхождение версии
+    карты с APP_VERSION — ПРОВАЛ;
   - согласованность (21.11): общие правила (счётчик скобок, флаги lml,
     эскейпы lni) в едином источнике, потребители импортируют, а не
     копируют; плюс контракты обновления (app_update, wildcard-бэкап
@@ -47,12 +49,13 @@
 запускает (кроме git-запросов статуса).
 
 Запуск: python3 tool_integrity.py [--selftest] [--repair]
-Кнопка GUI: «Обслуживание» → «Проверка и чистка» → «Целостность...».
+Кнопка GUI: «Настройки» → «Программа» → «Целостность приложения...».
 """
 import argparse
 import json
 # 21.12 (аудит): os не используется
 # import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -67,9 +70,9 @@ tool_integrity.py — справка (--help).
 
 
 
-Флаги: --count, --porcelain, --repair, --selftest
+Флаги: --repair, --selftest
 
-Полное описание — шапка файла и docs/PROJECT_MAP.md.
+Полное описание — шапка файла и PROJECT_MAP.md.
 """
 if __name__ == '__main__' and '--help' in sys.argv:
     print(_USAGE)
@@ -240,6 +243,36 @@ def _load_gui_audits(root):
     return None
 
 
+def _load_app_version(root):
+    """APP_VERSION из transfer_gui_ctk.py корня root (или None)."""
+    import ast
+    p = Path(root) / 'transfer_gui_ctk.py'
+    try:
+        tree = ast.parse(p.read_text(encoding='utf-8'))
+    except Exception:
+        return None
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(
+                getattr(t, 'id', '') == 'APP_VERSION' for t in node.targets):
+            try:
+                return str(ast.literal_eval(node.value))
+            except Exception:
+                return None
+    return None
+
+
+def _stale_map_refs(root, ptext):
+    """Ссылки на скрипты в PROJECT_MAP.md, которых нет на диске."""
+    stale = []
+    for tok in sorted(set(re.findall(r'`([^`\n]+)`', ptext))):
+        t = tok.strip().replace('\\', '/')
+        if not re.fullmatch(r'[A-Za-z0-9_!.+/-]+\.(?:py|bat|sh)', t):
+            continue
+        if not (Path(root) / t).is_file():
+            stale.append(t)
+    return stale
+
+
 def _bat_encoding_ok(path):
     """Правило батников: строго ASCII + CRLF."""
     data = Path(path).read_bytes()
@@ -332,19 +365,41 @@ def check(root, out=print):
         out2(FAIL, 'ядро: неучтённые .py в корне (добавь в CORE): '
              + ', '.join(extra_py))
 
-    # 3б. регистр: каждый tool_*.py корня упомянут в PROJECT_MAP.md
-    # (правило 21.11: добавил инструмент — пропиши в карте файлов)
+    # 3б. регистр: каждый tool_*.py и корневой скрипт (.py/.bat/.sh)
+    # упомянут в PROJECT_MAP.md (правило 21.11: добавил инструмент/
+    # батник/модуль — пропиши в карте файлов); мёртвые ссылки на скрипты
+    # и расхождение версии карты с APP_VERSION — ПРОВАЛ
     pmap = root / 'PROJECT_MAP.md'
     if not pmap.is_file():
-        out2(FAIL, 'регистр: нет PROJECT_MAP.md — некуда сверять tool_*')
+        out2(FAIL, 'регистр: нет PROJECT_MAP.md — некуда сверять скрипты')
     else:
         ptext = pmap.read_text(encoding='utf-8', errors='ignore')
-        unreg = sorted(n for n in all_tools if n not in ptext)
-        if unreg:
+        unreg_tools = sorted(n for n in all_tools if n not in ptext)
+        root_scripts = sorted(
+            p.name for p in root.iterdir()
+            if p.is_file() and p.suffix in ('.py', '.bat', '.sh'))
+        unreg_other = [n for n in root_scripts
+                       if n not in ptext and n not in unreg_tools]
+        if unreg_tools:
             out2(FAIL, 'регистр: tool_*.py без строки в PROJECT_MAP.md: '
-                 + ', '.join(unreg))
-        else:
-            out2(OK, f'регистр: все tool_*.py ({total}) в PROJECT_MAP.md')
+                 + ', '.join(unreg_tools))
+        if unreg_other:
+            out2(FAIL, 'регистр: корневые скрипты без строки в '
+                       'PROJECT_MAP.md: ' + ', '.join(unreg_other))
+        if not unreg_tools and not unreg_other:
+            out2(OK, f'регистр: все корневые скрипты ({len(root_scripts)}) '
+                     f'и tool_*.py ({total}) в PROJECT_MAP.md')
+        stale = _stale_map_refs(root, ptext)
+        if stale:
+            out2(FAIL, 'карта: ссылки на несуществующие скрипты в '
+                       'PROJECT_MAP.md: ' + ', '.join(stale))
+        ver = _load_app_version(root)
+        if ver and f'v{ver}' not in ptext:
+            out2(FAIL, f'карта: в PROJECT_MAP.md нет версии v{ver} '
+                       f'(APP_VERSION)')
+        elif ver:
+            out2(OK, f'карта: версия v{ver} совпадает с APP_VERSION, '
+                     f'мёртвых ссылок нет')
 
     # 3в. согласованность: общие правила в едином источнике (21.11)
     bad = []
@@ -571,7 +626,7 @@ def check(root, out=print):
 
 
 def selftest():
-    """Синтетическое дерево: чистое = 0 провалов; 9 порч ловятся."""
+    """Синтетическое дерево: чистое = 0 провалов; 12 порч ловятся."""
     with tempfile.TemporaryDirectory() as td:
         root = Path(td)
         stages = ['registry', 'deps']
@@ -606,13 +661,18 @@ def selftest():
             'source': 'C:/donor', 'target': 'C:/receiver',
             'stage_enabled': {'registry': True}}),
             encoding='utf-8')
-        # PROJECT_MAP.md должен содержать имена инструментов (гейт регистра)
-        pmap_text = ('\n'.join(sorted(set(TOOLS_MIN)
-                                      | {p.name for p in root.glob('tool_*.py')}))
-                     + '\n')
+        # PROJECT_MAP.md должен упоминать все корневые скрипты и версию
+        # APP_VERSION (гейт регистра и версии карты)
+        (root / 'transfer_gui_ctk.py').write_text(
+            "APP_VERSION = '6.19.0'\n", encoding='utf-8')
+        pmap_names = sorted(
+            p.name for p in root.iterdir()
+            if p.is_file() and p.suffix in ('.py', '.bat', '.sh'))
+        pmap_text = 'v6.19.0\n' + '\n'.join(pmap_names) + '\n'
         (root / 'PROJECT_MAP.md').write_text(pmap_text, encoding='utf-8')
         # гейт согласованности: маркеры в синтетические источники CONSIST;
-        # для батников маркеры дописываются с CRLF (ASCII-совместимо)
+        # в .py — комментарием (иначе ast-разбор ломается), в батниках — с
+        # CRLF (ASCII-совместимо)
         for _f, _m, _why in CONSIST:
             _p = root / _f
             if not _p.is_file():
@@ -620,17 +680,20 @@ def selftest():
             if _m in _p.read_text(encoding='utf-8', errors='ignore'):
                 continue
             with _p.open('ab') as _fh:
-                _fh.write((_m + '\r\n').encode('ascii', 'replace'))
+                if _p.suffix == '.py':
+                    _fh.write(('\n# ' + _m + '\n').encode('utf-8'))
+                else:
+                    _fh.write((_m + '\r\n').encode('ascii', 'replace'))
         lines = []
         fails, _w = check(root, out=lines.append)
         assert fails == 0, '\n'.join(lines)
-        print('selftest 1/10: чистое дерево — 0 провалов')
+        print('selftest 1/13: чистое дерево — 0 провалов')
 
         (root / 'Parser' / 'pjass.exe').unlink()
         fails, _w = check(root, out=lines.append)
         assert fails == 1, '\n'.join(lines)
         (root / 'Parser' / 'pjass.exe').write_bytes(b'x')
-        print('selftest 2/10: пропавший pjass.exe ловится')
+        print('selftest 2/13: пропавший pjass.exe ловится')
 
         bad = root / 'check_pjass.bat'
         bad.write_bytes('@echo off\nрем по-русски\n'.encode('cp1251')
@@ -638,7 +701,7 @@ def selftest():
         fails, _w = check(root, out=lines.append)
         assert fails == 1, '\n'.join(lines)  # один ПРОВАЛ на файл
         bad.write_bytes(b'@echo off\r\nrem test\r\n')
-        print('selftest 3/10: не-ASCII/LF в батнике ловится')
+        print('selftest 3/13: не-ASCII/LF в батнике ловится')
 
         cfg = json.loads((root / 'transfer_config.json').read_text(
             encoding='utf-8'))
@@ -650,7 +713,7 @@ def selftest():
         cfg['stage_enabled'].pop('nosuchstage', None)
         (root / 'transfer_config.json').write_text(
             json.dumps(cfg), encoding='utf-8')
-        print('selftest 4/10: неизвестный этап в stage_enabled ловится')
+        print('selftest 4/13: неизвестный этап в stage_enabled ловится')
 
         unreg = root / 'tool_fake_unreg.py'
         unreg.write_text('# unregistered\n', encoding='utf-8')
@@ -666,30 +729,30 @@ def selftest():
         (root / 'PROJECT_MAP.md').write_text(pmap_text, encoding='utf-8')
         fails, _w = check(root, out=lines.append)
         assert fails == 0, '\n'.join(lines)
-        print('selftest 5/10: новый tool_*.py вне TOOLS_MIN/регистра '
+        print('selftest 5/13: новый tool_*.py вне TOOLS_MIN/регистра '
               'ловится')
 
         helper = root / 'helper_fake.py'
         helper.write_text('# unregistered module\n', encoding='utf-8')
         fails, _w = check(root, out=lines.append)
-        assert fails == 1, '\n'.join(lines)
+        assert fails == 2, '\n'.join(lines)  # вне CORE + не в карте
         helper.unlink()
-        print('selftest 6/10: новый .py вне CORE ловится')
+        print('selftest 6/13: новый .py вне CORE ловится')
 
         stg = root / 'stage_fake.py'
         stg.write_text('# unknown stage\n', encoding='utf-8')
         fails, _w = check(root, out=lines.append)
-        assert fails == 1, '\n'.join(lines)
+        assert fails == 2, '\n'.join(lines)  # вне списка + не в карте
         stg.unlink()
-        print('selftest 7/10: новый stage_*.py вне STAGES/AUX_STAGES '
+        print('selftest 7/13: новый stage_*.py вне STAGES/AUX_STAGES '
               'ловится')
 
         bat = root / 'mystery_fake.bat'
         bat.write_bytes(b'@echo off\r\nrem test\r\n')
         fails, _w = check(root, out=lines.append)
-        assert fails == 1, '\n'.join(lines)
+        assert fails == 2, '\n'.join(lines)  # вне списка + не в карте
         bat.unlink()
-        print('selftest 8/10: новый .bat вне BATS/BATS_ANSI/BATS_OWNER '
+        print('selftest 8/13: новый .bat вне BATS/BATS_ANSI/BATS_OWNER '
               'ловится')
 
         # 30.11 (v6.9.0): битый словарь ловится, докачка (fetch-заглушка
@@ -707,15 +770,43 @@ def selftest():
         assert (_fixed, _broken) == (1, 0), '\n'.join(lines)
         fails, _w = check(root, out=lines.append)
         assert fails == 0, '\n'.join(lines)
-        print('selftest 9/10: битый словарь ловится и докачивается')
+        print('selftest 9/13: битый словарь ловится и докачивается')
 
         # 23.12: обёртка GUI-аудитов разошлась с GATES — ловится
         (root / 'tests' / 'test_gui_audits.py').write_text(
             'AUDITS = []\n', encoding='utf-8')
         fails, _w = check(root, out=lines.append)
         assert fails == 1, '\n'.join(lines)
-        print('selftest 10/10: AUDITS обёртки != GATES ловится')
-    print('САМОТЕСТ ПРОЙДЕН (10/10)')
+        print('selftest 10/13: AUDITS обёртки != GATES ловится')
+        (root / 'tests' / 'test_gui_audits.py').write_text(
+            'AUDITS = ' + repr([Path(g).name for g in GATES]) + '\n',
+            encoding='utf-8')
+
+        # 23.12: мёртвая ссылка на скрипт в карте — ловится
+        (root / 'PROJECT_MAP.md').write_text(
+            pmap_text + '`ghost_stale.py`\n', encoding='utf-8')
+        fails, _w = check(root, out=lines.append)
+        assert fails == 1, '\n'.join(lines)
+        (root / 'PROJECT_MAP.md').write_text(pmap_text, encoding='utf-8')
+        print('selftest 11/13: мёртвая ссылка на скрипт в PROJECT_MAP.md '
+              'ловится')
+
+        # корневой скрипт не упомянут в карте — ловится
+        (root / 'PROJECT_MAP.md').write_text(
+            pmap_text.replace('split_mono.py\n', ''), encoding='utf-8')
+        fails, _w = check(root, out=lines.append)
+        assert fails == 1, '\n'.join(lines)
+        (root / 'PROJECT_MAP.md').write_text(pmap_text, encoding='utf-8')
+        print('selftest 12/13: забытый в PROJECT_MAP.md скрипт ловится')
+
+        # версия карты разошлась с APP_VERSION — ловится
+        (root / 'PROJECT_MAP.md').write_text(
+            pmap_text.replace('v6.19.0', 'v0.0.0'), encoding='utf-8')
+        fails, _w = check(root, out=lines.append)
+        assert fails == 1, '\n'.join(lines)
+        (root / 'PROJECT_MAP.md').write_text(pmap_text, encoding='utf-8')
+        print('selftest 13/13: версия карты vs APP_VERSION ловится')
+    print('САМОТЕСТ ПРОЙДЕН (13/13)')
     return 0
 
 

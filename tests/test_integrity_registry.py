@@ -2,8 +2,8 @@
 # tests/test_integrity_registry.py — 23.12 (v6.19.0): реестры целостности
 # больше не отстают от кода. Проверяет, что списки tool_integrity.py
 # (CORE/TOOLS_MIN/AUX_STAGES/BATS/BATS_ANSI/BATS_OWNER/GATES/GATES_AUX)
-# покрывают все корневые .py/.bat и скрипты tests/, а само дерево и
-# самотест (10/10) зелёные.
+# покрывают все корневые .py/.bat и скрипты tests/, а само дерево,
+# карта PROJECT_MAP.md и самотест (13/13) зелёные.
 import os
 import sys
 from pathlib import Path
@@ -26,7 +26,7 @@ def _check(name, cond, detail=''):
 
 
 def main():
-    _check('A1 selftest 10/10', T.selftest() == 0)
+    _check('A1 selftest 13/13', T.selftest() == 0)
 
     lines = []
     fails, warns = T.check(Path(HERE), out=lines.append)
@@ -86,6 +86,18 @@ def main():
     _check('E2 сводка знает 6 гейтов GUI',
            any('гейты GUI: AUDITS обёртки == GATES (6)' in l
                for l in lines))
+    root_scripts = sorted(f for f in os.listdir(HERE)
+                          if f.endswith(('.py', '.bat', '.sh'))
+                          and os.path.isfile(os.path.join(HERE, f)))
+    _check('E3 PROJECT_MAP упоминает все корневые скрипты',
+           all(f in pmap for f in root_scripts),
+           str([f for f in root_scripts if f not in pmap]))
+    _check('E4 в PROJECT_MAP нет мёртвых ссылок на скрипты',
+           not T._stale_map_refs(HERE, pmap),
+           str(T._stale_map_refs(HERE, pmap)))
+    _ver = T._load_app_version(HERE)
+    _check('E5 версия PROJECT_MAP совпадает с APP_VERSION',
+           bool(_ver) and ('v' + _ver) in pmap, str(_ver))
 
     print('---')
     if FAILED:
