@@ -29,8 +29,17 @@
 - `PROJECT_MAP.md`: внесены `build_exe.py`, `table_quotes.py`,
   `tileset_ref.py`, `Отправить_прогон.bat`, `Создать_ярлык.bat`,
   `1WC3mapRunner.bat`.
-- Тесты: новые `tests/test_app_update.py` и `tests/test_integrity_registry.py`;
-  `tests/test_update_gui.py` проверяет шаг 7/7 и `app_update`.
+- `tests/audit_gui_buttons_map.py` переписан на AST-разбор:
+  `docs/gui_buttons_map.md` (228 строк, 63 кнопки, 14 подокон) догнал код —
+  **81 кнопка `self.b_*`** (37 в grid-группах + 44 в pack-рядах, включая
+  пресеты, сравнение, снапшоты, набор выбора, карты, код, верификацию,
+  статусбар и 7 аудитов) и **25 подокон**. Забытая в схеме/доке кнопка
+  теперь ПРОВАЛ, а не предупреждение; сверяются группа, pos, селектор
+  (включая lambda `_diag_window` и `configure(command=...)`), список окон
+  и числа в заголовках разделов дока.
+- Тесты: новые `tests/test_app_update.py`, `tests/test_integrity_registry.py`,
+  `tests/test_gui_buttons_map.py`; `tests/test_update_gui.py` проверяет
+  шаг 7/7 и `app_update`.
 
 ## 23.12 — разбор глобалов с модификаторами vJass и областями library/scope
 
