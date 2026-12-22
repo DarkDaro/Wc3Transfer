@@ -53,7 +53,7 @@
 | Файл | Роль |
 | --- | --- |
 | `transfer_config.json` | Основной конфиг (пары карт, этапы, таблицы, префиксы, раскладка кода). НЕ заменять на example |
-| `fw_config.json` | 04.11: FW-прогон — тот же донор/приёмник, что у SG, но «только начинка»: tables БЕЗ doodad/destructable, geometry.enabled=false (без рельефа/декора/дудадов), stage_enabled без geometry/testspawn, deploy_to=FW, префикс FW_. Выбирается в GUI (селектор конфига), лог fw_config.log |
+| `fw_config.json` | 04.11: FW-прогон — тот же донор/приёмник, что у SG, но «только начинка»: tables БЕЗ doodad/destructable, deploy_to=FW, префикс FW_. 23.12: включён перенос ландшафта FW (`geometry.enabled=true`, offset `[-18432, 6656]`, поле 129x129 влезает без обрезки); `geometry.types` decor/units/regions пока false, stage_enabled.geometry=true. Выбирается в GUI (селектор конфига), лог fw_config.log |
 | `transfer_config2.json`, `ufs_config.json` | Прочие конфиги в корне: LOWSG — LG_v_0.9112dev → LOWWWWDEMO (07.11, повторный перенос LG, оффсет [-18944, 7424]) и старый UFS10→LOWWWW; селектор GUI берёт любой \*config\*.json с ключами source/target |
 | `transfer_config_set.json` | Личный набор выборочного переноса (include/exclude) рядом с конфигом |
 | `transfer_set.json` / `transfer_set.example.json` | Формат набора выбора: исключения объектов/триггеров |
@@ -107,7 +107,7 @@
 | `stage_code_cut.py` | Вырезание куска героя из монолит-скрипта донора (BFS по вызовам от точек входа) |
 | `split_mono.py` | Распил любого монолита `.j` на функции по файлам (`split`/`collect`), дубли не теряются, обратная сборка байт в байт; выход вне `trigger/` |
 | `stage_globals.py` | Перенос globals/переменных донора (`variable.lml`, `udg_`), отчёт конфликтов имён/типов |
-| `stage_geometry.py` | Декор/юниты в `war3map.doo` + высоты/текстуры `w3e` (экспериментально); 03.11: мердж областей донора `war3map.w3r` со сдвигом и префиксом имён (`geometry.regions.prefix`, дедуп по итоговому имени — повторный прогон и смена offset без задвоения) |
+| `stage_geometry.py` | Декор/юниты в `war3map.doo` + высоты/текстуры `w3e` (экспериментально); 03.11: мердж областей донора `war3map.w3r` со сдвигом и префиксом имён (`geometry.regions.prefix`, дедуп по итоговому имени — повторный прогон и смена offset без задвоения); 23.12: проверка влезания поля донора (`geometry.w3e.allow_clip`), предупреждение о перезаписи неводных клеток и коридоры `geometry.w3e.corridors` (`rect` или `from/to + width`, `tile/height/water/cliffs`) |
 | `stage_testspawn.py` | Генерация `TestSpawn.j` для перенесённых героев; 04.11: сетка спавна и радиус предметов из конфига (`testspawn.grid_start_x/grid_start_y/grid_step/grid_per_row/item_radius`, дефолты -1500/300/150/20/500, мусор = дефолт с предупреждением) |
 | `stage_verify.py` | Сверка результата по манифесту/таблицам: ошибок нет = 0; предупреждения не фейлят прогон. 04.11: фильтр «родных» предупреждений (verify_check.native_warn) — предупреждения через wprint/wmore в WARN_LIST, база native_warns.json снимается `--save-native` на чистом приёмнике, печатаются только НОВЫЕ + сводка дельты |
 

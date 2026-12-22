@@ -403,13 +403,164 @@ def w3e_applied_log(cfgp, action='read', params=None, sha=None):
         json.dumps(data, ensure_ascii=False, indent=1))
     return data
 
+def _w3e_corridor_rect(item, t):
+    """23.12: прямоугольник коридора в клетках приёмника.
+    rect = [x0, y0, x1, y1] — мировые координаты приёмника (включительно);
+    from/to + width — осевой отрезок (ширина в юнитах, по умолчанию 256).
+    Возвращает (i0, j0, i1, j1) включительно или None."""
+    r = item.get('rect')
+    if r is not None:
+        if (not isinstance(r, (list, tuple)) or len(r) != 4
+                or not all(isinstance(v, (int, float))
+                           and not isinstance(v, bool) for v in r)):
+            print('landscape: коридор %r: rect должен быть [x0,y0,x1,y1] '
+                  'числами — пропуск' % (item,))
+            return None
+        x0, y0, x1, y1 = map(float, r)
+        x0, x1 = min(x0, x1), max(x0, x1)
+        y0, y1 = min(y0, y1), max(y0, y1)
+    else:
+        a, b = item.get('from'), item.get('to')
+        if (not isinstance(a, (list, tuple)) or len(a) != 2
+                or not isinstance(b, (list, tuple)) or len(b) != 2):
+            print('landscape: коридор %r: нужен rect или from/to — пропуск' % (item,))
+            return None
+        try:
+            ax, ay = float(a[0]), float(a[1])
+            bx, by = float(b[0]), float(b[1])
+            width = float(item.get('width', 256.0))
+        except (TypeError, ValueError):
+            print('landscape: коридор %r: координаты/ширина не числа — пропуск' % (item,))
+            return None
+        if width <= 0:
+            print('landscape: коридор %r: width <= 0 — пропуск' % (item,))
+            return None
+        if abs(bx - ax) >= abs(by - ay):
+            x0, x1 = min(ax, bx), max(ax, bx)
+            y0, y1 = min(ay, by) - width / 2.0, max(ay, by) + width / 2.0
+        else:
+            x0, x1 = min(ax, bx) - width / 2.0, max(ax, bx) + width / 2.0
+            y0, y1 = min(ay, by), max(ay, by)
+    tx0 = int(math.floor((x0 - t['cx']) / 128.0))
+    ty0 = int(math.floor((y0 - t['cy']) / 128.0))
+    tx1 = int(math.floor((x1 - t['cx']) / 128.0))
+    ty1 = int(math.floor((y1 - t['cy']) / 128.0))
+    tx0 = max(0, min(t['Mx'] - 1, tx0))
+    ty0 = max(0, min(t['My'] - 1, ty0))
+    tx1 = max(0, min(t['Mx'] - 1, tx1))
+    ty1 = max(0, min(t['My'] - 1, ty1))
+    return tx0, ty0, tx1, ty1
+
+
+def _w3e_donor_land_template(s):
+    """23.12: самый частый сухопутный (не вода/клиф) тайл донора —
+    основа для коридоров: сохраняет флаги и вариацию клетки."""
+    from collections import Counter
+    c = Counter()
+    for o in range(0, len(s['tiles']) - 6, 7):
+        t = s['tiles'][o:o + 7]
+        if (t[6] & 0x02) or (t[6] & 0x40):
+            continue
+        c[bytes(t)] += 1
+    if not c:
+        # донор без суши: собираем простую клетку суши
+        c[bytes((0x00, 0x20, 0x00, 0x20, 0x00, 0x00, 0x01))] = 1
+    return bytearray(c.most_common(1)[0][0])
+
+
+def apply_corridors(s, t, merged, cfg_w3e, tx, ty):
+    """23.12: коридоры поверх merged-сетки. Каждый элемент cfg_w3e['corridors']
+    — dict: rect [x0,y0,x1,y1] (мир приёмника) или from/to + width;
+    tile — имя/индекс текстуры (по умолч. текстура донора после tile_map);
+    height — высота в юнитах (по умолч. высота шаблона донора);
+    water/cliffs — bool (по умолч. False). Возвращает (сетка, число клеток)."""
+    corridors = cfg_w3e.get('corridors') or []
+    if not corridors:
+        return merged, 0
+    if not isinstance(corridors, list):
+        print('landscape ВНИМАНИЕ: geometry.w3e.corridors не список — пропуск')
+        return merged, 0
+    tmpl = _w3e_donor_land_template(s)
+    t_gt = t['gt']
+    t_names = [t_gt[i:i + 4].decode('ascii', errors='replace')
+               for i in range(0, len(t_gt), 4)]
+    # текстура донора по умолчанию: индекс шаблона через tile_map, иначе 0
+    _tmap = cfg_w3e.get('_tmap')
+    _d_idx = tmpl[4] & 0x0F
+    _def_idx = 0
+    if _tmap and 0 <= _d_idx < len(_tmap) and _tmap[_d_idx] >= 0:
+        _def_idx = _tmap[_d_idx]
+    elif _d_idx < len(t_names):
+        _def_idx = _d_idx
+    def_h = (struct.unpack('<H', bytes(tmpl[0:2]))[0] - 8192) / 4.0
+    buf = bytearray(merged)
+    total = 0
+    for k, item in enumerate(corridors):
+        if not isinstance(item, dict):
+            print('landscape: коридор %d не объект — пропуск' % k)
+            continue
+        rect = _w3e_corridor_rect(item, t)
+        if not rect:
+            continue
+        i0, j0, i1, j1 = rect
+        tile = item.get('tile')
+        idx = _def_idx
+        if isinstance(tile, str):
+            if tile in t_names:
+                idx = t_names.index(tile)
+            else:
+                print('landscape: коридор %d: текстуры %r нет в приёмнике — '
+                      'беру %s' % (k, tile, t_names[idx] if t_names else '?'))
+        elif isinstance(tile, int) and not isinstance(tile, bool):
+            if 0 <= tile < len(t_names):
+                idx = tile
+            else:
+                print('landscape: коридор %d: индекс текстуры %r вне списка — '
+                      'беру %d' % (k, tile, idx))
+        try:
+            h = float(item.get('height', def_h))
+        except (TypeError, ValueError):
+            print('landscape: коридор %d: height не число — беру %.2f' % (k, def_h))
+            h = def_h
+        is_water = bool(item.get('water', False))
+        is_cliff = bool(item.get('cliffs', False))
+        gh = max(0, min(65535, int(round(h * 4.0 + 8192.0))))
+        cell = bytearray(tmpl)
+        struct.pack_into('<H', cell, 0, gh)
+        cell[2] = 0
+        cell[4] = (cell[4] & 0xF0) | (idx & 0x0F)
+        cell[5] = 0
+        cell[6] &= ~0x42
+        if is_water:
+            cell[6] |= 0x02
+        if is_cliff:
+            cell[6] |= 0x40
+        n = 0
+        for j in range(j0, j1 + 1):
+            for i in range(i0, i1 + 1):
+                o = (j * t['Mx'] + i) * 7
+                if buf[o:o + 7] != cell:
+                    buf[o:o + 7] = cell
+                    n += 1
+        total += n
+        print('landscape: коридор %d: клеток %d (%d..%d, %d..%d), '
+              'высота %.2f, текстура %s%s' % (
+                  k, n, i0, i1, j0, j1, h,
+                  t_names[idx] if t_names else idx,
+                  ', вода' if is_water else ''))
+    return bytes(buf), total
+
+
 def place_w3e(src_map, tgt_map, dx, dy, dry, cfg_w3e, cfgp=None):
     """Вставка ландшафтной сетки со смещением. Возвращает словарь высот
     merged-рельефа (донор поверх приёмника в зоне перекрытия) или None,
     если ландшафт не менялся или его нельзя перенести.
     26.10: защита от наслоения — журнал geometry_applied.json рядом с
     конфигом: при повторе с теми же параметрами = skip (идемпотентность),
-    при смене offset/донора = предупреждение (варианты тестируются на живой машине)."""
+    при смене offset/донора = предупреждение (варианты тестируются на живой машине).
+    23.12: проверка влезания донора в поле приёмника (allow_clip=true
+    разрешает старое обрезание), предупреждение о перезаписи неводных клеток,
+    коридоры geometry.w3e.corridors поверх результата."""
     sw = os.path.join(src_map, 'war3map.w3e')
     tw = os.path.join(tgt_map, 'war3map.w3e')
     if not (os.path.exists(sw) and os.path.exists(tw)):
@@ -460,6 +611,33 @@ def place_w3e(src_map, tgt_map, dx, dy, dry, cfg_w3e, cfgp=None):
     ty = round((dy + (s['cy'] - t['cy'])) / 128.0)
     if abs(dx - tx * 128) > 1 or abs(dy - ty * 128) > 1:
         print('geometry: offset не кратен 128 (тайлу) — сдвиг выровнен на сетку')
+    # 23.12: влезание поля донора в поле приёмника. Выход за край = потеря
+    # клеток ландшафта; по умолчанию не переносим (allow_clip=true вернёт обрезку).
+    clip_x = max(0, -tx) + max(0, tx + s['Mx'] - t['Mx'])
+    clip_y = max(0, -ty) + max(0, ty + s['My'] - t['My'])
+    if clip_x or clip_y:
+        msg = ('landscape: поле донора %dx%d не помещается в поле приёмника '
+               '%dx%d при offset %s (не хватает %d тайлов по X, %d по Y)'
+               % (s['Mx'], s['My'], t['Mx'], t['My'], [dx, dy],
+                  clip_x, clip_y))
+        if not cfg_w3e.get('allow_clip'):
+            print(msg + ' — ландшафт пропущен (сдвиньте offset или включите '
+                        'geometry.w3e.allow_clip = true)')
+            return None
+        print(msg + ' ВНИМАНИЕ: allow_clip=true — край донора будет обрезан')
+    # 23.12: предупреждение о перезаписи неводных клеток приёмника (суша,
+    # клифы) клетками донора — полезно до переноса, чтобы видеть масштаб.
+    solid_hit = 0
+    j0 = max(0, ty); j1 = min(t['My'], ty + s['My'])
+    i0 = max(0, tx); i1 = min(t['Mx'], tx + s['Mx'])
+    for j in range(j0, j1):
+        for i in range(i0, i1):
+            o = (j * t['Mx'] + i) * 7
+            if not (t['tiles'][o + 6] & 0x02):
+                solid_hit += 1
+    if solid_hit:
+        print('landscape ВНИМАНИЕ: донор заменит неводных клеток приёмника: %d'
+              % solid_hit)
     # 26.10: tile_mode — три режима по ситуации: keep|force|off.
     # tmap = переадресация текстур по ИМЕНАМ тайлсетов (индексы списков различаются).
     if s['gt'] != t['gt'] or s['ct'] != t['ct']:
@@ -479,13 +657,6 @@ def place_w3e(src_map, tgt_map, dx, dy, dry, cfg_w3e, cfgp=None):
         print('landscape: тайлсеты различаются — переадресация по именам '
               '(tile_mode = %s)' % cfg_w3e.get('tile_mode', 'keep'))
     merged = shifted_tiles(s, t, tx, ty, cfg_w3e)
-    if merged == t['tiles']:
-        print('landscape: перекрытие совпадает или пусто — w3e без изменений')
-        return None
-    repl = sum(1 for k in range(0, len(merged), 7)
-               if merged[k:k+7] != t['tiles'][k:k+7])
-    print('landscape: заменено клеток %d из %d (сдвиг клеток tx=%d ty=%d)'
-          % (repl, t['Mx'] * t['My'], tx, ty))
     # 26.10: клиф-периметр (конфиг-ключ geometry.w3e.cliff_perimeter, default False):
     # сглаживание стыка «уклон обрывается»: соседние родные клетки границ донор-зоны
     # получают донорские клиф-байты (b2/b3/b6), если родная клетка НЕ клифная.
@@ -516,6 +687,16 @@ def place_w3e(src_map, tgt_map, dx, dy, dry, cfg_w3e, cfgp=None):
                     fixed += 1
         merged = bytes(merged_b)
         print('landscape: клиф-периметр назначил %d соседних клеток' % fixed)
+    # 23.12: коридоры поверх merged-сетки (geometry.w3e.corridors)
+    merged, corr_n = apply_corridors(s, t, merged, cfg_w3e, tx, ty)
+    if merged == t['tiles']:
+        print('landscape: перекрытие совпадает или пусто — w3e без изменений')
+        return None
+    repl = sum(1 for k in range(0, len(merged), 7)
+               if merged[k:k+7] != t['tiles'][k:k+7])
+    print('landscape: заменено клеток %d из %d (сдвиг клеток tx=%d ty=%d%s)'
+          % (repl, t['Mx'] * t['My'], tx, ty,
+             ', коридоров %d' % corr_n if corr_n else ''))
     merged_h = w3e_heights_dict({'Mx': t['Mx'], 'My': t['My'], 'tiles': merged})
     if dry:
         print('(dry-run: w3e не записан)')

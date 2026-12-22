@@ -1,5 +1,22 @@
 # Список изменений Wc3Transfer
 
+## 23.12 — перенос ландшафта: влезание поля, коридоры, FW-конфиги
+
+- `stage_geometry.py`: `place_w3e` проверяет влезание поля донора в поле
+  приёмника (при выходе за край перенос отклоняется; `geometry.w3e.allow_clip = true`
+  возвращает обрезку), предупреждает о числе неводных клеток приёмника,
+  которые заменит донор; после merged-сетки и клиф-периметра применяет
+  `geometry.w3e.corridors` (`rect [x0,y0,x1,y1]` или `from/to + width`,
+  `tile`, `height`, `water`, `cliffs`). Коридоры входят в общий отчёт
+  «заменено клеток» и пишутся в w3e вместе с ландшафтом.
+- `fw_config.json`, `transfer_config.json`: для FW включены `geometry.enabled`
+  и этап `geometry`, offset пересчитан на `[-18432, 6656]` (поле FW
+  129x129 влезает в поле приёмника 353x225 без обрезки); `decor`, `units`,
+  `regions` пока выключены (`geometry.types`), `w3e.allow_clip = false`.
+- `tests/test_geometry_landscape.py`: проверки коридоров (rect и from/to),
+  отклонения старого offset, `allow_clip`, записи w3e на временной копии.
+- `DEVELOPMENT.md`, `PROJECT_MAP.md`: новые ключи и поведение.
+
 ## 23.12 — карта приложения и руководства: актуализация
 
 - `PROJECT_MAP.md` и `tool_integrity.py` (коммит `2a121ca`): карта

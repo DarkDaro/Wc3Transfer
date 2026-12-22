@@ -64,15 +64,22 @@
     "func_prefix_enabled": true
   },
   "geometry": {
-    "enabled": false,
-    "_comment_0411": "геометрия отключена: переносим триггеры и объекты без ландшафта",
+    "enabled": true,
+    "_comment_0411": "геометрия FW: ландшафт с offset [-18432, 6656] (поле 129x129 влезает в 353x225); decor/units/regions пока выключены до проверки стыков",
     "offset": [
-      -18944.0,
-      7424.0
+      -18432.0,
+      6656.0
     ],
     "recount_z": true,
+    "types": {
+      "decor": false,
+      "units": false,
+      "regions": false
+    },
     "w3e": {
       "enabled": true,
+      "allow_clip": false,
+      "corridors": [],
       "cliff_perimeter": false,
       "tile_map": {
         "Cdrd": "Ydrt",
@@ -136,7 +143,7 @@
     "import": true,
     "code": true,
     "code_cut": false,
-    "geometry": false,
+    "geometry": true,
     "testspawn": true,
     "verify": true,
     "globals": true

@@ -61,14 +61,22 @@
     "func_prefix_enabled": true
   },
   "geometry": {
-    "enabled": false,
+    "enabled": true,
+    "_comment_2312": "ландшафт FW первым этапом: field 129x129 влезает только при offset [-18432, 6656]; decor/units/regions пока выключены (types=false), включать после проверки стыков и игровой зоны",
     "offset": [
-      -18944.0,
-      7424.0
+      -18432.0,
+      6656.0
     ],
     "recount_z": true,
+    "types": {
+      "decor": false,
+      "units": false,
+      "regions": false
+    },
     "w3e": {
       "enabled": true,
+      "allow_clip": false,
+      "corridors": [],
       "cliff_perimeter": false,
       "tile_map": {
         "Cdrd": "Ydrt",
@@ -132,7 +140,7 @@
     "import": true,
     "code": true,
     "code_cut": false,
-    "geometry": false,
+    "geometry": true,
     "testspawn": false,
     "verify": true,
     "globals": true
