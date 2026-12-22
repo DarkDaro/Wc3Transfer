@@ -18,6 +18,28 @@
   `smoke_gui`, `audit_gui_selectors`, `test_cli_parity`,
   `test_settings_apply_gui`, `test_gui_audits` — зелёные.
 
+## 22.12 — LOWWWW: ремонт `then`, текст `AUH0`, дубль `Mark_of_Fire`
+
+- `tool_then_fix.py --fix` по `C:\AgentLetta\LOWWWW`: 9 файлов (7
+  многострочных `if`/`then`, 2 `if`/`elseif` без `then`), по 1 правке;
+  оригиналы — `.bak_then1` рядом и в
+  `LOWWWW/_then_fix_backup_20261222/`.
+- `table/ability.ini`, `AUH0`: в `Ubertip` ссылки `<A09S,DataA1,%>` /
+  `<A09S,DataB1,%>` заменены на `<AUH0,DataA1,%>` / `<AUH0,DataB1,%>`
+  (у `A09S` нет `DataB` — отсюда предупреждение сборки `Compute text
+  failed`). Секция `A09S` не тронута; бэкап
+  `LOWWWW/_then_fix_backup_20261222/ability.ini.bak`.
+- `trigger/catalog.lml`: запись `095-Чародей/2-Mark of Fire` помечена
+  `Disab` — дубль `InitTrig_Mark_of_Fire` с `06-Wave Mobs
+  Abilities/68-Mark_of_Fire.j` (как в боевых каталогах, см. 20-21.12);
+  бэкап `LOWWWW/_then_fix_backup_20261222/catalog.lml.bak`.
+- `tool_trigger_check`: 0 ошибок, 2 предупреждения (непарные скобки в
+  строках комментариев `4-FrostnovaCastSystem.j:22` и
+  `3-ChainLightningSystem.j:25,45`). `tool_preflight --skip-build`:
+  `ВЕРДИКТ: ГОТОВО`, остались `PF-W2` (371 S6/S7 по сорванным
+  `----`-записям) и `PF-I1` (сборка пропущена).
+- Подробности — `docs/map-audit-2026-12-22.md`.
+
 ## 22.12 — `tool_map_audit regions` учитывает Rect из `map/war3map.j`
 
 - `regions` при сканировании `.j` дополнительно берёт определения
