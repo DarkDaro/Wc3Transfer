@@ -60,7 +60,7 @@
       "dy": 0.0
     },
     "deploy_to": "SG",
-    "include_monolith": true,
+    "include_monolith": false,
     "allow_b": true,
     "header_mode": "append",
     "func_prefix": "SG",

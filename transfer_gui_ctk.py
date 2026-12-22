@@ -44,7 +44,7 @@ import appdicts  # 30.11 (v6.9.0): словари приложения в dictio
 # 07.11: версия приложения — в заголовке окна, шапке и на вкладке
 # «Настройки». Правило: любое изменение transfer_gui_ctk.py повышает
 # версию (фича — второй разряд, фикс/правка — третий) в том же коммите.
-APP_VERSION = '6.18.0'
+APP_VERSION = '6.18.1'
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(HERE, 'transfer_config.json')
@@ -2735,7 +2735,7 @@ class App(ctk.CTk):
         c11 = ctk.CTkCheckBox(colL, text="Переносить монолит (code-split)", variable=self.v_monolith,
                               font=FONT_SMALL, checkbox_width=18, checkbox_height=18)
         c11.pack(anchor="w")
-        Tooltip(c11, "Переносить code-split монолит донора (крупный код).\nОбычно выключено — монолит переносится отдельно.")
+        Tooltip(c11, "Переносить монолит map/war3map.j донора как триггер (редко).\nПо умолчанию выключено: весь код дублирует папки триггеров.\nОставляй выключенным, если переносишь папки триггеров.")
         # 25.10 (T8): галочка этапа «Вырезка из монолита» раньше не включала
         # code_cut (stage_code_cut без enabled/entries уходил в no-op).
         # Теперь точки входа видны и пишутся в code_cut.entries.

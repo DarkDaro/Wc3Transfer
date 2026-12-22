@@ -66,7 +66,7 @@ FALLBACK_DEFAULTS = {
     'ui': {'mode': 'transfer'},
     'code': {
         'enabled': True, 'folders': 'flat',
-        'deploy_to': '', 'include_monolith': True, 'allow_b': True, 'only_dirs': [],
+        'deploy_to': '', 'include_monolith': False, 'allow_b': True, 'only_dirs': [],
         'header_mode': 'append', 'func_prefix': '', 'func_prefix_enabled': False,
         'update_catalog': True,
         'null_broken_gguits': True,

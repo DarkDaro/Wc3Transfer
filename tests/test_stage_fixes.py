@@ -232,6 +232,55 @@ check('stage_code: war3map не даёт ложного «совпадают п�
       'совпадают по значению' not in buf.getvalue(), buf.getvalue()[-400:])
 
 
+# ---------- C2. stage_code: монолит дедупится до префикса ----------
+tmpm = tempfile.mkdtemp(prefix='stfix_mono_')
+srcm = os.path.join(tmpm, 'donor')
+tgtm = os.path.join(tmpm, 'target')
+wr(os.path.join(srcm, 'trigger', 'Cat', '1-Dup.j'),
+   'function DupFunc takes nothing returns nothing\r\n'
+   '    call BJDebugMsg("dup")\r\n'
+   'endfunction\r\n')
+wr(os.path.join(srcm, 'map', 'war3map.j'),
+   'function DupFunc takes nothing returns nothing\r\n'
+   '    call BJDebugMsg("dup")\r\n'
+   'endfunction\r\n'
+   'function MonoOnly takes nothing returns nothing\r\n'
+   '    call BJDebugMsg("mono")\r\n'
+   'endfunction\r\n')
+wr(os.path.join(tgtm, 'trigger', 'catalog.lml'),
+   "'FW': 'FW'\n")
+cfgm = os.path.join(tmpm, 'c.json')
+wr(cfgm, json.dumps({
+    'source': srcm.replace('\\', '/'),
+    'target': tgtm.replace('\\', '/'),
+    'mapping': {'pkl': 'transfer_mapping.pkl'},
+    'code': {
+        'enabled': True,
+        'folders': 'folders_rename',
+        'deploy_to': 'FW',
+        'include_monolith': True,
+        'shift_coords': {'enabled': False, 'dx': 0.0, 'dy': 0.0},
+        'func_prefix': 'FW',
+        'func_prefix_enabled': True,
+        'update_catalog': True,
+        'null_broken_gguits': False,
+        'allow_b': True,
+        'header_mode': 'append',
+    },
+}, ensure_ascii=False))
+wr(cfgwork.file(cfgm, 'transfer_mapping.json'), '{}')
+sys.argv = ['stage_code.py', cfgm]
+bufm = io.StringIO()
+with contextlib.redirect_stdout(bufm):
+    stage_code.main()
+mono_t = rd(os.path.join(tgtm, 'trigger', 'FW', 'war3map.j'))
+check('stage_code: монолит не дублирует функции папок (дедуп до префикса)',
+      'DupFunc' not in mono_t and 'FW_DupFunc' not in mono_t
+      and 'MonoOnly' in mono_t, mono_t)
+check('stage_code: предупреждение о include_monolith при папках',
+      'include_monolith=true' in bufm.getvalue(), bufm.getvalue()[-500:])
+
+
 # ---------- D. stage_verify: свои секции по новым ID ----------
 own = stage_verify.mapping_own_ids(
     {'ability:A00K': 'A280', 'buff:B000': 'BaZ0'})

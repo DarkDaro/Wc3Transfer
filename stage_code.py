@@ -1215,6 +1215,15 @@ def main():
     # нет, сохранение карты падает («JASS syntax error, line 1»).
     # Ловим ДО записи в приёмник.
     if cfg['code'].get('include_monolith') and not dry:
+        if folders_layout and os.path.isdir(trig_src):
+            _trig_j = sum(1 for _rp, _ds, _fs in os.walk(trig_src)
+                          for _f in _fs if _f.endswith('.j'))
+            if _trig_j:
+                print('ВНИМАНИЕ: include_monolith=true при раскладке папок '
+                      'триггеров (%d .j донора) — монолит map/war3map.j '
+                      'в <entry>/war3map.j дублирует код триггеров; '
+                      'выключи include_monolith или включай осознанно'
+                      % _trig_j)
         _dmj = os.path.join(src, 'map', 'war3map.j')
         if os.path.exists(_dmj):
             try:
@@ -1247,14 +1256,32 @@ def main():
             mono_others += [os.path.join(cs2, f) for f in sorted(os.listdir(cs2))
                             if f.endswith('.j')]
         for rp, ds, fs in os.walk(trig_src):
+            rel_root = os.path.relpath(rp, trig_src)
+            if only and rel_root != '.' and not any(rel_root == od or rel_root.startswith(od + os.sep) for od in only):
+                ds[:] = []
+                continue
             for f in fs:
                 if f.endswith('.j'):
-                    mono_others.append(os.path.join(rp, f))
+                    q = os.path.join(rp, f)
+                    if trig_skipped(q):
+                        continue
+                    mono_others.append(q)
     _mono_src = os.path.join('map', 'war3map.j')
     for p in files:
         if skip_header and os.path.abspath(p) == os.path.abspath(header_src):
             continue
         s = io.open(p, 'rb').read().decode('utf-8', errors='replace')
+        # 22.12: дедуп монолита ДО замен (литералы/префикс): mono_others —
+        # сырые файлы донора, имена функций у монолита ещё донорские.
+        # После prefix_sub имена расходились, и дубли не вырезались.
+        if (os.path.relpath(p, src).replace(os.sep, '/') == _mono_src
+                and mono_others):
+            tmp = os.path.join(os.environ.get('TEMP', ''), 'opencode',
+                               'mono_dedup_inplace.j')
+            os.makedirs(os.path.dirname(tmp), exist_ok=True)
+            io.open(tmp, 'wb').write(s.encode('utf-8'))
+            dedup_monolith_file(tmp, mono_others)
+            s = io.open(tmp, 'rb').read().decode('utf-8', errors='replace')
         s2 = lit_sub[0].sub(lit_sub[1], s) if lit_sub else s
         # 23.10: hex-равкоды донора (0x6E303042 -> 'n00B' -> маппинг)
         if hex_sub is not None:
@@ -1304,16 +1331,6 @@ def main():
             # папка верхнего уровня trigger\). Монолит/code-split — в <entry>.
             dst = os.path.join(tgt, _dst(p))
             os.makedirs(os.path.dirname(dst), exist_ok=True)
-            # 02.11: монолит (map/war3map.j донора) — дедуп по донорским
-            # файлам ДО записи, дубли в приёмник не заводятся.
-            if os.path.relpath(p, src).replace(os.sep, '/') == _mono_src and mono_others:
-                tmp = os.path.join(os.environ.get('TEMP', ''), 'opencode',
-                                   'mono_dedup_inplace.j')
-                os.makedirs(os.path.dirname(tmp), exist_ok=True)
-                io.open(tmp, 'wb').write(s2.encode('utf-8'))
-                dedup_monolith_file(tmp, mono_others)
-                s2 = io.open(tmp, 'rb').read().decode('utf-8', errors='surrogateescape')
-                s2 = s2.replace('\r\n', '\n')
             io.open(dst, 'wb').write(jass_crlf(s2).encode('utf-8'))
             written.append(os.path.relpath(dst, tgt).replace(os.sep, '/'))
             n += 1
