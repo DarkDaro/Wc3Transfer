@@ -24,12 +24,21 @@ description: "МАСТЕР-заметка по Утилите Трансфер (
   `python transfer_gui_ctk.py` или лаунчер `Утилита переноса.bat`
   (сверяется с GitHub и обновляет копию); CLI — `transfer_run.py`.
 
-## Состояние (21.12, v6.13.0)
+## Состояние (23.12, v6.19.0)
 
-- 37 файлов `tests/test_*.py` (CI — матрица 3.10–3.13), полный прогон —
-  `bash scripts/run_tests.sh`.
-- GUI v6.13.0: кнопка «Then в if: починить...» (tool_then_fix);
-  префлайт `tool_preflight.py` (E7 в GUI-`.lml` — `PF-W2`, `--skip-build`).
+- 46 файлов `tests/test_*.py` (CI — матрица 3.10–3.13), полный прогон —
+  `bash scripts/run_tests.sh` или `python scripts/run_tests.py`.
+- GUI v6.19.0: 7 вкладок (Ctrl+1…7, включая «Аудит»), 81 кнопка
+  `self.b_*` / 25 подокон (гейт `tests/audit_gui_buttons_map.py` на AST),
+  окно «Обновить с GitHub...» сохраняет все файлы пользователя через
+  `app_update` и шагом 7/7 проверяет `tool_integrity.py`.
+- `tool_integrity.py`: полные регистры CORE/TOOLS_MIN/AUX_STAGES/
+  BATS/BATS_ANSI/BATS_OWNER/GATES/GATES_AUX; карта `PROJECT_MAP.md`
+  обязана упоминать все корневые скрипты и `tool_*.py`, битая ссылка
+  на скрипт и расхождение версии карты с `APP_VERSION` = ПРОВАЛ;
+  самотест 13/13, `tests/test_integrity_registry.py`.
+- `tool_region_refs.py` (обслуживание, CLI): сверка `gg_rct_*`/`gg_unit_*`
+  с картой, недостающие области у донора со сдвигом, `--apply` с бэкапом.
 - 21.12: чекеры code_check/cjass_check/trig_scan/gg_null/trigger_check
   доведены на боевых картах: code_check 0 ошибок (4 реальных
   предупреждения GG_*: BD, GPMCalcul, SwapHeroGroup1/2), trig_scan
@@ -37,6 +46,7 @@ description: "МАСТЕР-заметка по Утилите Трансфер (
 - 20.12: боевые прогоны FW -> LOWWWWNEW и LG -> LOWWWW222 (verify
   0 ошибок), then-ремонт и ремонт каталогов с бэкапами.
 - Детали и история — `CHANGELOG.md`, `docs/roadmap.md`,
+  `docs/audit-2026-12-23-project-map.md`,
   `docs/audit-2026-12-20-scripts-consistency-plan.md`.
 
 ## Состояние (по CHANGELOG репо, 25.10 — история)
