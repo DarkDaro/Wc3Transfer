@@ -1,5 +1,26 @@
 # Список изменений Wc3Transfer
 
+## 23.12 — дедуп глобалов не считает map/war3map.j владельцем
+
+- Причина: `map/war3map.j` — скомпилированный файл после сохранения
+  редактором, куда слит весь код `trigger/`. Дедуп брал его владельцем
+  ранга -1 и вырезал дубли из триггеров; в `LOWWWWEX3` из
+  `012-DamageSystem/3-DamageSystem.j` пропали `constant integer PHYSICAL`,
+  `MAGICAL`, `MODE_*`, `*_PRIORITY`, pjass дал каскад ошибок.
+- `stage_code.dedup_globals_tree`: `map/war3map.j` исключён из списка
+  владельцев; дедуп идёт только по `trigger/**/*.j`. То же для
+  `dedup_monolith_file` (сравнение только с триггерами).
+- `stage_verify`: проверка `ГЛОБАЛЫ` ищет дубли только среди активных
+  `trigger/**/*.j`, пересечение со скомпилированным `map/war3map.j` —
+  норма.
+- Регресс-тест `tests/test_stage_fixes.py` (G): глобал в триггере не
+  режется из-за одноимённого в `map/war3map.j`.
+- `LOWWWW`: восстановлены 204 базовых `.j` из pre-dedup бэкапа и заново
+  прогнаны этапы `code` LG и FW; в `3-DamageSystem.j` вернулись все 16
+  `constant integer`, вырезано 1214 дублей (только по trigger/),
+  координаты SG остались сдвинутыми. Отчёт:
+  `docs/fix-dedup-compiled-map-2026-12-23.md`.
+
 ## 22.12 — отчёт о починке SG: координаты, глобалы, BossArena
 
 - Применено к `C:/AgentLetta/LOWWWW`: восстановлены базовые `.j` из

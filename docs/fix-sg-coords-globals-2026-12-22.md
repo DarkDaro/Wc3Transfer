@@ -29,8 +29,10 @@
 
 ## Методика
 
-- Дедуп глобалов: приоритет владельца `map/war3map.j` (-1), `code.j` и
-  защищённые (0), включённые триггеры (1), Disab/Disab,Closed (2).
+- Дедуп глобалов: приоритет владельца `code.j` и защищённые (0),
+  включённые триггеры (1), Disab/Disab,Closed (2). Позже, 23.12,
+  `map/war3map.j` исключён из владельцев: это скомпилированный файл
+  после сохранения редактором (см. `fix-dedup-compiled-map-2026-12-23.md`).
 - Сдвиг координат: разбор аргументов вызовов по `WORLD_COORD_ARGS`
   (Rect, SetRect, Location, MoveLocation, CreateUnit, SetUnitPosition/X/Y,
   CreateItem, AddSpecialEffect, камеры, CreateTexttag/SGCreateTexttag,

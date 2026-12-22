@@ -893,12 +893,11 @@ def main():
             print('JASS: баланс ок (%d функций, if %d/%d)' % (len(_fnames), _ifd, _endif))
 
 
-    # 02.11: дубли глобалов между скриптом приёмника map/war3map.j и
-    # trigger-деревом. jasshelper собирает всё в один скрипт — имя,
-    # объявленное и там, и там, = 'multiply defined' при сборке.
-    # Дедуп stage_code (скрипт приёмника — первый владелец) вырезает
-    # такие из trigger-дерева; проверка ловит остаток. Конфликты типов
-    # дедуп не режет — они тоже попадут сюда для ручного разбора.
+    # 23.12: map/war3map.j — скомпилированный результат сохранения
+    # редактором, где весь код уже слит; пересечение имён с trigger/
+    # нормально. Проверяем только дубли глобалов между активными .j
+    # trigger/ (Disab не компилируются). Дедуп stage_code режет такие
+    # дубли; конфликты типов остаются для ручного разбора.
     if _vc.get('globals', True) and os.path.exists(_jp):
         _gdef = re.compile(
             r'^\s*(?:constant\s+)?(\w+)\s+(?:array\s+)?(\w+)\s*(?:=.*)?(?://.*)?$')
@@ -923,8 +922,7 @@ def main():
                     if _m:
                         _out[_m.group(2)] = _m.group(1)
             return _out
-        _map_g = _gnames(_jp)
-        _trig_g = {}
+        _trig_owners = {}
         for _r, _d, _fs in os.walk(os.path.join(tgt, 'trigger')):
             for _f in _fs:
                 if _f.endswith('.j'):
@@ -934,17 +932,17 @@ def main():
                                 os.sep, '/')) in _disabled_rel:
                         _n_dis_skip += 1
                         continue
-                    for _n, _t in _gnames(_qp).items():
-                        _trig_g.setdefault(_n, _t)
-        _xg = sorted(n for n in _trig_g if n in _map_g)
+                    for _n in _gnames(_qp):
+                        _trig_owners.setdefault(_n, []).append(_qp)
+        _xg = sorted(n for n, _ps in _trig_owners.items() if len(_ps) > 1)
         if _xg:
-            print('ГЛОБАЛЫ: %d имён объявлены и в map/war3map.j, и в trigger/ '
+            print('ГЛОБАЛЫ: %d имён объявлены в нескольких активных .j '
                   '(multiply defined при сборке): %s' % (
                       len(_xg), ', '.join(_xg[:8]) + ('...' if len(_xg) > 8 else '')))
             errs += 1
         else:
-            print('ГЛОБАЛЫ: пересечений map/war3map.j и trigger/ нет (%d + %d имён)'
-                  % (len(_map_g), len(_trig_g)))
+            print('ГЛОБАЛЫ: дублей среди активных триггеров нет (%d имён)'
+                  % len(_trig_owners))
 
     # 05.11 (урок FW-прогона): диалект в монолите приёмника — сохранение
     # в w3x2lni (slk) падает («JASS syntax error ... line 1: library ...»):

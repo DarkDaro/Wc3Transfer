@@ -438,6 +438,34 @@ check('dedup: копия вырезана из Disab-файла',
 check('dedup: счётчик вырезанных = 1',
       dstats.get('globals_dup') == 1, str(dstats))
 
+# ---------- G. map/war3map.j (скомпилированный) не владелец глобалов ----------
+tmpm = tempfile.mkdtemp(prefix='stfix_dedup_map_')
+mtr = os.path.join(tmpm, 'trigger')
+mmap = os.path.join(tmpm, 'map')
+os.makedirs(mmap)
+wr(os.path.join(mmap, 'war3map.j'),
+   'library DS\n'
+   'globals\n'
+   '    constant integer PHYSICAL=1\n'
+   'endglobals\n'
+   'endlibrary\n')
+wr(os.path.join(mtr, 'catalog.lml'),
+   "001-====: ====\n"
+   "'10-Cat': 'Cat'\n"
+   "    1-Damage: Damage\n")
+wr(os.path.join(mtr, '10-Cat', '1-Damage.j'),
+   'library DS\n'
+   'globals\n'
+   '    constant integer PHYSICAL=1\n'
+   'endglobals\n'
+   'endlibrary\n')
+mdstats = {}
+mdn = stage_code.dedup_globals_tree(mtr, {'code.j'}, mdstats)
+trig_text = rd(os.path.join(mtr, '10-Cat', '1-Damage.j'))
+check('dedup: map/war3map.j не режет глобал из триггера',
+      mdn == 0 and 'constant integer PHYSICAL=1' in trig_text,
+      '%r %r' % (mdn, trig_text))
+
 print('ВСЕ ПРОВЕРКИ ПРОЙДЕНЫ' if not FAILED
       else 'ПРОВАЛ: %s' % ', '.join(FAILED))
 sys.exit(0 if not FAILED else 1)
