@@ -16,8 +16,21 @@
   `Обновить_утилиту.bat` и `Установить.bat` после обновления гоняют
   `tool_integrity.py`. `Отправить_прогон.bat` добавляет в коммит все
   `*config*.json` (раньше терял `fw_config.json`).
-- Тесты: новый `tests/test_app_update.py`; `tests/test_update_gui.py`
-  проверяет шаг 7/7 и `app_update`.
+- `tool_integrity.py`: списки догнали дерево — CORE (14 базовых модулей,
+  добавлены `appdicts`, `app_update`, `lni_escape`, `tileset_ref`),
+  `TOOLS_MIN` = все 28 `tool_*.py`, `AUX_STAGES` (6 вспомогательных
+  stage-модулей), `BATS` (18 ASCII+CRLF), `BATS_ANSI` (4 cp1251+CRLF:
+  установщик, обновлятор, лаунчер, ярлык), `BATS_OWNER`; новый корневой
+  `.py`/`stage_*.py`/`tool_*.py`/`.bat` вне списков = ПРОВАЛ. Гейты GUI:
+  `AUDITS` из `tests/test_gui_audits.py` сверяются с `GATES` (6) +
+  `GATES_AUX` (4), лишний `audit_`/`e2e_`/`smoke_gui` = ПРОВАЛ. В
+  согласованность добавлены контракты обновления (app_update, wildcard
+  конфигов, проверка целостности после pull); самотест 10/10.
+- `PROJECT_MAP.md`: внесены `build_exe.py`, `table_quotes.py`,
+  `tileset_ref.py`, `Отправить_прогон.bat`, `Создать_ярлык.bat`,
+  `1WC3mapRunner.bat`.
+- Тесты: новые `tests/test_app_update.py` и `tests/test_integrity_registry.py`;
+  `tests/test_update_gui.py` проверяет шаг 7/7 и `app_update`.
 
 ## 23.12 — разбор глобалов с модификаторами vJass и областями library/scope
 

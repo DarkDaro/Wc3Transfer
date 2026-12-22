@@ -4,24 +4,31 @@
 Песочница пускает только в Wc3Transfer — валидатор нужен и ему,
 по образцу doctor из TextTools (tools/app_check.py). Проверяет БЕЗ запуска операций:
 
-  - ядро: transfer_run/transfer_gui_ctk/transfer_set/cfgwork + утилиты;
+  - ядро: transfer_run/transfer_gui_ctk/transfer_set/cfgwork + утилиты
+    (CORE), все остальные .py корня разложены по CORE/TOOLS_MIN/AUX_STAGES:
+    новый модуль без регистрации = ПРОВАЛ;
   - этапы: STAGES берётся из transfer_run.py (динамически) — для каждого
-    stage_<имя>.py должен существовать; лишние stage_* — на вид;
-  - инструменты tool_*.py — минимальный обязательный набор + сколько всего;
-    регистр (правило 21.11): КАЖДЫЙ tool_*.py корня упомянут в
+    stage_<имя>.py должен существовать; вспомогательные (вне STAGES) — в
+    AUX_STAGES, лишний stage_*.py = ПРОВАЛ;
+  - инструменты tool_*.py — полный обязательный набор TOOLS_MIN + сколько
+    всего; новый tool_*.py без TOOLS_MIN = ПРОВАЛ;
+  - регистр (правило 21.11): КАЖДЫЙ tool_*.py корня упомянут в
     PROJECT_MAP.md — добавил инструмент/батник — пропиши в карте файлов,
     иначе целостность не сходится (ПРОВАЛ);
   - согласованность (21.11): общие правила (счётчик скобок, флаги lml,
     эскейпы lni) в едином источнике, потребители импортируют, а не
-    копируют (нет маркера = ПРОВАЛ);
+    копируют; плюс контракты обновления (app_update, wildcard-бэкап
+    конфигов, проверка целостности после pull) — нет маркера = ПРОВАЛ;
   - Parser/: pjass.exe + common.j + Blizzard.j (без common/Blizzard —
     синтаксический режим, ВНИМАНИЕ), лишние файлы в Parser/ — мусор;
   - third_party/pjass: LICENSE + README (распространение);
-  - батники: присутствие + правило ASCII+CRLF (лишний байт или
-    LF-only = ПРОВАЛ — правило проекта);
+  - батники: полный список (BATS — ASCII+CRLF, BATS_ANSI — cp1251+CRLF,
+    BATS_OWNER — владельческий); незарегистрированный .bat = ПРОВАЛ;
   - archive/: выбывшие файлы на месте (ВНИМАНИЕ при пропуске —
     история переносов неполна);
-  - гейты и тесты tests/ (4 гейта GUI + минимум тестов);
+  - гейты и тесты tests/: AUDITS из tests/test_gui_audits.py == GATES,
+    вспомогательные audit/e2e/smoke — в GATES_AUX, лишний скрипт без
+    регистрации = ПРОВАЛ, плюс минимум тестов;
   - доки: roadmap, CHANGELOG, PROJECT_MAP, gui_buttons_map;
   - словари приложения (30.11, v6.9.0): dictionaries/*.yaml —
     наличие/разбор/обязательные ключи; битый файл = ПРОВАЛ (потребители
@@ -72,21 +79,30 @@ if __name__ == '__main__' and '--help' in sys.argv:
 HERE = Path(__file__).resolve().parent
 
 # --- обязательные наборы (метафайл живёт руками: добавил файл — допиши) ---
+# 23.12: CORE — все базовые модули приложения (не tool_/stage_); новый
+# корневой .py обязан попасть сюда, в TOOLS_MIN или в AUX_STAGES.
 CORE = ['transfer_run.py', 'transfer_gui_ctk.py', 'transfer_set.py',
         'cfgwork.py', 'build_exe.py', 'deploy_manifest.py',
-        'make_manifest.py', 'table_quotes.py', 'deob2.py', 'split_mono.py',
-        'tool_integrity.py']
-TOOLS_MIN = ['tool_cjass_check.py', 'tool_char_clean.py',
+        'make_manifest.py', 'table_quotes.py', 'tileset_ref.py',
+        'deob2.py', 'split_mono.py', 'appdicts.py', 'app_update.py',
+        'lni_escape.py']
+TOOLS_MIN = ['tool_char_clean.py', 'tool_cjass_check.py',
              'tool_code_check.py', 'tool_dup_check.py',
              'tool_gg_null.py', 'tool_icons_check.py',
-             'tool_import_limits.py', 'tool_j_check.py',
+             'tool_import_limits.py', 'tool_integrity.py',
+             'tool_j_check.py', 'tool_j_eol_fix.py',
              'tool_lml_catalog_fix.py', 'tool_lml_check.py',
              'tool_lml_var_fix.py', 'tool_lni_escape_fix.py',
-             'tool_map_backup.py', 'tool_map_diag.py', 'tool_map_diff.py',
-             'tool_mono_diff.py', 'tool_paren_repair.py', 'tool_pjass.py',
-             'tool_preflight.py', 'tool_then_fix.py', 'tool_trig_scan.py',
-             'tool_trigger_check.py', 'tool_unused_models.py',
-             'tool_w3r_check.py']
+             'tool_map_audit.py', 'tool_map_backup.py', 'tool_map_diag.py',
+             'tool_map_diff.py', 'tool_mono_diff.py',
+             'tool_paren_repair.py', 'tool_pjass.py', 'tool_preflight.py',
+             'tool_shift_coords.py', 'tool_then_fix.py',
+             'tool_trig_scan.py', 'tool_trigger_check.py',
+             'tool_unused_models.py', 'tool_w3r_check.py']
+# вспомогательные stage-модули вне STAGES (cleanup/repair/triggers и пр.)
+AUX_STAGES = ['stage_cleanup.py', 'stage_import_trig.py',
+              'stage_rawconv.py', 'stage_repair.py',
+              'stage_tables_fast.py', 'stage_triggers.py']
 BATS = ['backup_map.bat', 'check_garbage.bat', 'check_lml.bat',
         'check_mono.bat', 'check_pjass.bat', 'check_triggers.bat',
         'fix_gg_null.bat', 'fix_lni_escape.bat', 'fix_paren_donor.bat',
@@ -95,18 +111,27 @@ BATS = ['backup_map.bat', 'check_garbage.bat', 'check_lml.bat',
         # 21.11 (v6.6.0): валидатор целостности в консоли (ASCII+CRLF)
         'Проверка целостности.bat',
         # 30.11 (v6.9.0): докачка словарей приложения (ASCII+CRLF)
-        'Докачать_словари.bat']
+        'Докачать_словари.bat',
+        # 23.12: отправка прогона в git (ASCII+CRLF, wildcard-конфиги)
+        'Отправить_прогон.bat']
 BATS_OWNER = ['1WC3mapRunner.bat']  # не обязателен в репо
 # 01.12: установщик «всё разом» — ссылается на братские батники по
-# кириллическим именам, поэтому ANSI (cp1251)+CRLF, а не ASCII+CRLF
-BATS_ANSI = ['Установить.bat']
+# кириллическим именам, поэтому ANSI (cp1251)+CRLF, а не ASCII+CRLF.
+# 23.12: сюда же обновлятор, лаунчер и создатель ярлыка (cp1251+CRLF).
+BATS_ANSI = ['Установить.bat', 'Обновить_утилиту.bat',
+             'Утилита переноса.bat', 'Создать_ярлык.bat']
 # архив выбывших (правило 21.11: мусор из гита НЕ удаляем — переносим
 # в archive/, история сохраняется; TD-08)
 ARCHIVED = ['archive/check_report_last.txt',
             'archive/config_local_changes.txt',
             'archive/!CheckSyntax  warmap.bat']
+# 23.12: GATES — ровно AUDITS обёртки tests/test_gui_audits.py (сверяется);
+# GATES_AUX — остальные audit_/e2e_-скрипты (ручной запуск по карте/коду).
 GATES = ['tests/audit_gui_buttons_map.py', 'tests/audit_gui_selectors.py',
-         'tests/audit_gui_layout.py', 'tests/smoke_gui.py']
+         'tests/smoke_gui.py', 'tests/audit_gui_layout.py',
+         'tests/audit_gui_clicks.py', 'tests/e2e_gui_repair.py']
+GATES_AUX = ['tests/audit_deep_silent.py', 'tests/e2e_gui_preflight.py',
+             'tests/e2e_gui_run_cfg.py', 'tests/e2e_gui_thenfix.py']
 # согласованность (21.11, «слаженный механизм, не пачка скриптов»):
 # общие правила живут в ОДНОМ месте, потребители обязаны импортировать,
 # а не копировать — маркер-строки в источниках (нет маркера = ПРОВАЛ)
@@ -139,6 +164,32 @@ CONSIST = [
      'эскейп-правила чистки — единый источник lni_escape'),
     ('stage_tables.py', 'import lni_escape',
      'эскейп-правила этапа tables — единый источник lni_escape'),
+    # 23.12 (v6.19.0): контракты обновления приложения — app_update
+    # сохраняет все конфиги/оверлеи, после pull проверяется целостность
+    ('transfer_gui_ctk.py', 'app_update.backup(',
+     'GUI-обновитель сохраняет файлы пользователя через app_update'),
+    ('transfer_gui_ctk.py', 'app_update.restore(',
+     'GUI-обновитель возвращает файлы пользователя через app_update'),
+    ('transfer_gui_ctk.py', 'tool_integrity.py',
+     'GUI-обновитель проверяет целостность после pull'),
+    ('Обновить_утилиту.bat', '*config*.json',
+     'батник обновления бэкапит все *config*.json'),
+    ('Обновить_утилиту.bat', 'dictionaries\\*.local.yaml',
+     'батник обновления бэкапит оверлеи словарей'),
+    ('Обновить_утилиту.bat', 'tool_integrity.py',
+     'батник обновления проверяет целостность после pull'),
+    ('Утилита переноса.bat', '*config*.json',
+     'лаунчер бэкапит все *config*.json'),
+    ('Утилита переноса.bat', 'dictionaries\\*.local.yaml',
+     'лаунчер бэкапит оверлеи словарей'),
+    ('Установить.bat', '*config*.json',
+     'установщик бэкапит все *config*.json'),
+    ('Установить.bat', 'dictionaries\\*.local.yaml',
+     'установщик бэкапит оверлеи словарей'),
+    ('Установить.bat', 'tool_integrity.py',
+     'установщик проверяет целостность после установки'),
+    ('Отправить_прогон.bat', 'for %%f in (*config*.json) do git add -f',
+     'отправка прогона добавляет все *config*.json'),
 ]
 TESTS_MIN = 5          # тестов test_*.py не меньше
 DOCS = ['docs/roadmap.md', 'docs/gui_buttons_map.md', 'CHANGELOG.md',
@@ -170,6 +221,24 @@ def _load_stages(root):
     return None
 
 
+def _load_gui_audits(root):
+    """AUDITS из tests/test_gui_audits.py корня root (или None)."""
+    import ast
+    p = Path(root) / 'tests' / 'test_gui_audits.py'
+    try:
+        tree = ast.parse(p.read_text(encoding='utf-8'))
+    except Exception:
+        return None
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(
+                getattr(t, 'id', '') == 'AUDITS' for t in node.targets):
+            try:
+                return [ast.literal_eval(e) for e in node.value.elts]
+            except Exception:
+                return None
+    return None
+
+
 def _bat_encoding_ok(path):
     """Правило батников: строго ASCII + CRLF."""
     data = Path(path).read_bytes()
@@ -178,6 +247,16 @@ def _bat_encoding_ok(path):
     if b'\n' in data.replace(b'\r\n', b''):
         return False, 'LF-only концы строк'
     return True, ''
+
+
+def _bat_ansi_ok(path):
+    """Правило ANSI-батников: cp1251 + CRLF."""
+    try:
+        raw = Path(path).read_bytes()
+        raw.decode('cp1251')
+        return (b'\n' in raw and raw.count(b'\n') == raw.count(b'\r\n')), ''
+    except Exception:
+        return False, 'не cp1251/CRLF'
 
 
 def check(root, out=print):
@@ -200,8 +279,9 @@ def check(root, out=print):
     else:
         out2(OK, f'ядро: {len(CORE)} файлов на месте')
 
-    # 2. этапы (динамически из transfer_run.py)
+    # 2. этапы (динамически из transfer_run.py) + AUX_STAGES
     stages = _load_stages(root)
+    stages = stages or []
     if not stages:
         out2(FAIL, 'transfer_run.py не читается — STAGES не извлечь')
     else:
@@ -212,20 +292,44 @@ def check(root, out=print):
         else:
             out2(OK, f'этапы: все {len(stages)} из STAGES на месте '
                      f'({", ".join(stages)})')
-        extra = sorted(p.name for p in root.glob('stage_*.py')
-                       if p.stem[6:] not in stages)
-        if extra:
-            out2(OK, f'вспомогательные stage-модули (вне STAGES): '
-                     f'{", ".join(extra)}')
+    miss_aux = [f for f in AUX_STAGES if not (root / f).is_file()]
+    if miss_aux:
+        out2(FAIL, 'вспомогательные stage-модули: нет: '
+             + ', '.join(miss_aux))
+    else:
+        out2(OK, f'вспомогательные stage-модули (вне STAGES): '
+                 f'{len(AUX_STAGES)} на месте')
+    known_stages = ({f'stage_{s}.py' for s in stages}
+                    | set(AUX_STAGES))
+    extra_stage = sorted(p.name for p in root.glob('stage_*.py')
+                         if p.name not in known_stages)
+    if extra_stage:
+        out2(FAIL, 'этапы: неучтённые stage_*.py (добавь в STAGES '
+                   'или AUX_STAGES): ' + ', '.join(extra_stage))
 
-    # 3. инструменты
+    # 3. инструменты: TOOLS_MIN — полный обязательный список
+    all_tools = sorted(p.name for p in root.glob('tool_*.py'))
+    total = len(all_tools)
     miss = [f for f in TOOLS_MIN if not (root / f).is_file()]
-    total = len(list(root.glob('tool_*.py')))
+    extra_tools = [n for n in all_tools if n not in TOOLS_MIN]
     if miss:
         out2(FAIL, 'инструменты: нет: ' + ', '.join(miss))
-    else:
-        out2(OK, f'инструменты: минимум {len(TOOLS_MIN)} на месте, '
+    if extra_tools:
+        out2(FAIL, 'инструменты: не внесены в TOOLS_MIN: '
+             + ', '.join(extra_tools))
+    if not miss and not extra_tools:
+        out2(OK, f'инструменты: {len(TOOLS_MIN)} из TOOLS_MIN на месте, '
                  f'всего {total}')
+
+    # 3а. все .py корня разложены: CORE / TOOLS_MIN / stage_*
+    known_py = set(CORE) | set(TOOLS_MIN) | known_stages
+    extra_py = sorted(p.name for p in root.glob('*.py')
+                      if p.name not in known_py
+                      and not p.name.startswith('stage_')
+                      and not p.name.startswith('tool_'))
+    if extra_py:
+        out2(FAIL, 'ядро: неучтённые .py в корне (добавь в CORE): '
+             + ', '.join(extra_py))
 
     # 3б. регистр: каждый tool_*.py корня упомянут в PROJECT_MAP.md
     # (правило 21.11: добавил инструмент — пропиши в карте файлов)
@@ -234,8 +338,7 @@ def check(root, out=print):
         out2(FAIL, 'регистр: нет PROJECT_MAP.md — некуда сверять tool_*')
     else:
         ptext = pmap.read_text(encoding='utf-8', errors='ignore')
-        unreg = sorted(p.name for p in root.glob('tool_*.py')
-                       if p.name not in ptext)
+        unreg = sorted(n for n in all_tools if n not in ptext)
         if unreg:
             out2(FAIL, 'регистр: tool_*.py без строки в PROJECT_MAP.md: '
                  + ', '.join(unreg))
@@ -316,25 +419,33 @@ def check(root, out=print):
     if not miss and not bad_bats:
         out2(OK, f'батники: {len(BATS)} шт., ASCII+CRLF соблюдён')
     for f in BATS_OWNER:
-        if not (root / f).is_file():
+        p = root / f
+        if not p.is_file():
             out2(WARN, f'владельческий батник не найден (не обязателен '
                        f'в репо): {f}')
-    # 5б. ANSI-батники (установщик): присутствие + CRLF + cp1251
+        else:
+            ok, why = _bat_encoding_ok(p)
+            if not ok:
+                out2(FAIL, f'{f}: правило ASCII+CRLF нарушено ({why})')
+    # 5б. ANSI-батники (установщик/обновлятор/лаунчер/ярлык): cp1251+CRLF
     for f in BATS_ANSI:
         p = root / f
         if not p.is_file():
             out2(FAIL, f'ANSI-батник: нет {f}')
             continue
-        try:
-            raw = p.read_bytes()
-            raw.decode('cp1251')
-            ansi_ok = (b'\n' in raw and raw.count(b'\n') == raw.count(b'\r\n'))
-        except Exception:
-            ansi_ok = False
+        ansi_ok, why = _bat_ansi_ok(p)
         if ansi_ok:
             out2(OK, f'ANSI-батник: {f} — на месте, cp1251+CRLF')
         else:
-            out2(FAIL, f'{f}: правило cp1251+CRLF нарушено')
+            out2(FAIL, f'{f}: правило cp1251+CRLF нарушено ({why})')
+    # 5в. каждый .bat корня зарегистрирован (иначе новый батник
+    # проскочит мимо проверок кодировки и обновления)
+    known_bats = set(BATS) | set(BATS_ANSI) | set(BATS_OWNER)
+    extra_bats = sorted(p.name for p in root.glob('*.bat')
+                        if p.name not in known_bats)
+    if extra_bats:
+        out2(FAIL, 'батники: неучтённые .bat в корне (добавь в BATS/'
+                   'BATS_ANSI/BATS_OWNER): ' + ', '.join(extra_bats))
 
     # 5в. архив выбывших (21.11, TD-08: мусор из гита не удаляем)
     miss = [f for f in ARCHIVED if not (root / f).is_file()]
@@ -345,11 +456,34 @@ def check(root, out=print):
         out2(OK, f'архив выбывших: {len(ARCHIVED)} файлов на месте')
 
     # 6. гейты и тесты
-    miss = [f for f in GATES if not (root / f).is_file()]
+    wrapper = _load_gui_audits(root)
+    expect_gates = [Path(g).name for g in GATES]
+    if not wrapper:
+        out2(FAIL, 'гейты GUI: tests/test_gui_audits.py не читается — '
+                   'AUDITS не извлечь')
+    elif wrapper != expect_gates:
+        out2(FAIL, 'гейты GUI: AUDITS обёртки != GATES: '
+                   f'обёртка={wrapper}, GATES={expect_gates}')
+    else:
+        out2(OK, f'гейты GUI: AUDITS обёртки == GATES ({len(GATES)})')
+    miss = [f for f in GATES + GATES_AUX if not (root / f).is_file()]
     if miss:
         out2(FAIL, 'гейты GUI: нет: ' + ', '.join(miss))
     else:
-        out2(OK, 'гейты GUI: все 4 на месте (кнопки/селекторы/вёрстка/смок)')
+        out2(OK, f'гейты GUI: {len(GATES)} гейтов + '
+                 f'{len(GATES_AUX)} вспомогательных скрипта на месте')
+    known_gates = set(GATES) | set(GATES_AUX)
+    extra_gates = []
+    if (root / 'tests').is_dir():
+        for p in (root / 'tests').glob('*.py'):
+            rel = f'tests/{p.name}'
+            if (p.name.startswith('audit_') or p.name.startswith('e2e_')
+                    or p.name == 'smoke_gui.py') and rel not in known_gates:
+                extra_gates.append(rel)
+    if extra_gates:
+        out2(FAIL, 'гейты GUI: неучтённые audit_/e2e_/smoke_gui скрипты '
+                   '(добавь в GATES/GATES_AUX): ' + ', '.join(
+                       sorted(extra_gates)))
     n_tests = len(list((root / 'tests').glob('test_*.py'))) \
         if (root / 'tests').is_dir() else 0
     if n_tests < TESTS_MIN:
@@ -436,13 +570,12 @@ def check(root, out=print):
 
 
 def selftest():
-    """Синтетическое дерево: чистое = 0 провалов; 5 порч ловятся."""
+    """Синтетическое дерево: чистое = 0 провалов; 9 порч ловятся."""
     with tempfile.TemporaryDirectory() as td:
         root = Path(td)
         stages = ['registry', 'deps']
-        names = (CORE + TOOLS_MIN + BATS + BATS_ANSI + GATES + DOCS
-                 + PARSER
-                 + PJASS_NOTICES
+        names = (CORE + TOOLS_MIN + BATS + BATS_ANSI + GATES + GATES_AUX
+                 + DOCS + PARSER + PJASS_NOTICES + AUX_STAGES
                  + [f'stage_{s}.py' for s in stages]
                  + [f'tests/test_fake_{i}.py' for i in range(TESTS_MIN)])
         for f in names:
@@ -452,6 +585,10 @@ def selftest():
                 p.write_bytes(b'@echo off\r\nrem test\r\n')
             else:
                 p.write_text('# test\n', encoding='utf-8')
+        # обёртка GUI-аудитов: AUDITS == GATES (иначе гейт не сойдётся)
+        (root / 'tests' / 'test_gui_audits.py').write_text(
+            'AUDITS = ' + repr([Path(g).name for g in GATES]) + '\n',
+            encoding='utf-8')
         # 30.11 (v6.9.0): словари — минимальные yaml с обязательными
         # ключами (валидатор проверяет именно их)
         import appdicts as _ad
@@ -469,26 +606,30 @@ def selftest():
             'stage_enabled': {'registry': True}}),
             encoding='utf-8')
         # PROJECT_MAP.md должен содержать имена инструментов (гейт регистра)
-        (root / 'PROJECT_MAP.md').write_text(
-            '\n'.join(sorted(set(TOOLS_MIN) | {p.name for p in root.glob('tool_*.py')}))
-            + '\n', encoding='utf-8')
-        # гейт согласованности: маркеры в синтетические источники CONSIST
+        pmap_text = ('\n'.join(sorted(set(TOOLS_MIN)
+                                      | {p.name for p in root.glob('tool_*.py')}))
+                     + '\n')
+        (root / 'PROJECT_MAP.md').write_text(pmap_text, encoding='utf-8')
+        # гейт согласованности: маркеры в синтетические источники CONSIST;
+        # для батников маркеры дописываются с CRLF (ASCII-совместимо)
         for _f, _m, _why in CONSIST:
             _p = root / _f
-            if _p.is_file() and _m not in _p.read_text(
-                    encoding='utf-8', errors='ignore'):
-                with _p.open('a', encoding='utf-8') as _fh:
-                    _fh.write(_m + '\n')
+            if not _p.is_file():
+                continue
+            if _m in _p.read_text(encoding='utf-8', errors='ignore'):
+                continue
+            with _p.open('ab') as _fh:
+                _fh.write((_m + '\r\n').encode('ascii', 'replace'))
         lines = []
         fails, _w = check(root, out=lines.append)
         assert fails == 0, '\n'.join(lines)
-        print('selftest 1/5: чистое дерево — 0 провалов')
+        print('selftest 1/10: чистое дерево — 0 провалов')
 
         (root / 'Parser' / 'pjass.exe').unlink()
         fails, _w = check(root, out=lines.append)
         assert fails == 1, '\n'.join(lines)
         (root / 'Parser' / 'pjass.exe').write_bytes(b'x')
-        print('selftest 2/5: пропавший pjass.exe ловится')
+        print('selftest 2/10: пропавший pjass.exe ловится')
 
         bad = root / 'check_pjass.bat'
         bad.write_bytes('@echo off\nрем по-русски\n'.encode('cp1251')
@@ -496,7 +637,7 @@ def selftest():
         fails, _w = check(root, out=lines.append)
         assert fails == 1, '\n'.join(lines)  # один ПРОВАЛ на файл
         bad.write_bytes(b'@echo off\r\nrem test\r\n')
-        print('selftest 3/5: не-ASCII/LF в батнике ловится')
+        print('selftest 3/10: не-ASCII/LF в батнике ловится')
 
         cfg = json.loads((root / 'transfer_config.json').read_text(
             encoding='utf-8'))
@@ -508,14 +649,47 @@ def selftest():
         cfg['stage_enabled'].pop('nosuchstage', None)
         (root / 'transfer_config.json').write_text(
             json.dumps(cfg), encoding='utf-8')
-        print('selftest 4/5: неизвестный этап в stage_enabled ловится')
+        print('selftest 4/10: неизвестный этап в stage_enabled ловится')
 
         unreg = root / 'tool_fake_unreg.py'
         unreg.write_text('# unregistered\n', encoding='utf-8')
         fails, _w = check(root, out=lines.append)
-        assert fails == 1, '\n'.join(lines)  # только незарегистрированный
+        assert fails == 2, '\n'.join(lines)
+        # 2 = не в TOOLS_MIN + не в PROJECT_MAP.md; после регистрации
+        # в карте остаётся только TOOLS_MIN
+        (root / 'PROJECT_MAP.md').write_text(
+            pmap_text + 'tool_fake_unreg.py\n', encoding='utf-8')
+        fails, _w = check(root, out=lines.append)
+        assert fails == 1, '\n'.join(lines)
         unreg.unlink()
-        print('selftest 5/6: незарегистрированный tool_*.py ловится')
+        (root / 'PROJECT_MAP.md').write_text(pmap_text, encoding='utf-8')
+        fails, _w = check(root, out=lines.append)
+        assert fails == 0, '\n'.join(lines)
+        print('selftest 5/10: новый tool_*.py вне TOOLS_MIN/регистра '
+              'ловится')
+
+        helper = root / 'helper_fake.py'
+        helper.write_text('# unregistered module\n', encoding='utf-8')
+        fails, _w = check(root, out=lines.append)
+        assert fails == 1, '\n'.join(lines)
+        helper.unlink()
+        print('selftest 6/10: новый .py вне CORE ловится')
+
+        stg = root / 'stage_fake.py'
+        stg.write_text('# unknown stage\n', encoding='utf-8')
+        fails, _w = check(root, out=lines.append)
+        assert fails == 1, '\n'.join(lines)
+        stg.unlink()
+        print('selftest 7/10: новый stage_*.py вне STAGES/AUX_STAGES '
+              'ловится')
+
+        bat = root / 'mystery_fake.bat'
+        bat.write_bytes(b'@echo off\r\nrem test\r\n')
+        fails, _w = check(root, out=lines.append)
+        assert fails == 1, '\n'.join(lines)
+        bat.unlink()
+        print('selftest 8/10: новый .bat вне BATS/BATS_ANSI/BATS_OWNER '
+              'ловится')
 
         # 30.11 (v6.9.0): битый словарь ловится, докачка (fetch-заглушка
         # вместо сети) лечит
@@ -532,8 +706,15 @@ def selftest():
         assert (_fixed, _broken) == (1, 0), '\n'.join(lines)
         fails, _w = check(root, out=lines.append)
         assert fails == 0, '\n'.join(lines)
-        print('selftest 6/6: битый словарь ловится и докачивается')
-    print('САМОТЕСТ ПРОЙДЕН (6/6)')
+        print('selftest 9/10: битый словарь ловится и докачивается')
+
+        # 23.12: обёртка GUI-аудитов разошлась с GATES — ловится
+        (root / 'tests' / 'test_gui_audits.py').write_text(
+            'AUDITS = []\n', encoding='utf-8')
+        fails, _w = check(root, out=lines.append)
+        assert fails == 1, '\n'.join(lines)
+        print('selftest 10/10: AUDITS обёртки != GATES ловится')
+    print('САМОТЕСТ ПРОЙДЕН (10/10)')
     return 0
 
 

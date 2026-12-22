@@ -323,11 +323,17 @@ Fast-движок меняет внутреннюю обработку, но н�
       3) добавить кнопку в `_svc_btns`;
       4) **обновить схему** в `docs/gui_buttons_map.md` (таблица группы);
       5) **обновить SCHEMA в `tests/audit_gui_buttons_map.py`**;
-      6) прогнать `python3 tests/audit_gui_buttons_map.py` (схема ↔ код),
-         `tests/smoke_gui.py` (окна открываются, 0 провалов),
-         `tests/audit_gui_layout.py` (вёрстка), `tests/audit_gui_selectors.py`
-         (селекторы ведут на существующие методы);
-      7) коммит — только когда все 4 гейта зелёные.
+      6) прогнать 6 гейтов из `tests/test_gui_audits.py`:
+         `audit_gui_buttons_map.py` (схема ↔ код), `audit_gui_selectors.py`
+         (селекторы ведут на существующие методы), `smoke_gui.py` (окна
+         открываются), `audit_gui_layout.py` (вёрстка), `audit_gui_clicks.py`
+         (кнопки нажимаются), `e2e_gui_repair.py` (сквозной прогон);
+      7) коммит — только когда все 6 гейтов зелёные.
+    - **Реестры `tool_integrity.py`** (23.12, v6.19.0): новый корневой
+      `.py` (CORE), `stage_*.py` (STAGES/AUX_STAGES), `tool_*.py`
+      (TOOLS_MIN) или `.bat` (BATS/BATS_ANSI/BATS_OWNER) без регистрации —
+      ПРОВАЛ; гейты GUI сверяются с `AUDITS` в `test_gui_audits.py`,
+      вспомогательные `audit_`/`e2e_`/`smoke_gui` — в `GATES_AUX`.
     - **Схема кнопок**: `docs/gui_buttons_map.md` — все кнопки по группам
       (Проверка и чистка 0-25, Бэкап 0-2, Триггеры и код 0-3, Отчёты 0-1)
       с pos, селектором и описанием.
