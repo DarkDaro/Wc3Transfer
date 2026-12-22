@@ -44,7 +44,7 @@ import appdicts  # 30.11 (v6.9.0): словари приложения в dictio
 # 07.11: версия приложения — в заголовке окна, шапке и на вкладке
 # «Настройки». Правило: любое изменение transfer_gui_ctk.py повышает
 # версию (фича — второй разряд, фикс/правка — третий) в том же коммите.
-APP_VERSION = '6.14.0'
+APP_VERSION = '6.15.0'
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(HERE, 'transfer_config.json')
@@ -962,8 +962,10 @@ class App(ctk.CTk):
         # 22.10 (UI): горячие клавиши — вкладки и сохранение
         # 04.11: +«Сравнение» (Ctrl+4), Журнал уехал на Ctrl+5
         # 07.11: +«Настройки» (Ctrl+6)
+        # 22.12 (v6.15.0): +«Аудит» (Ctrl+7)
         for i, tabname in enumerate(('Перенос', 'Обслуживание', 'Геометрия',
-                                     'Сравнение', 'Журнал', 'Настройки'), 1):
+                                     'Сравнение', 'Журнал', 'Настройки',
+                                     'Аудит'), 1):
             self.bind_all('<Control-Key-%d>' % i,
                           lambda e, t=tabname: self._goto_tab(t))
         self.bind_all('<Control-s>', lambda e: self._save_cfg_user())
@@ -1526,7 +1528,7 @@ class App(ctk.CTk):
         # 07.11: +«Настройки» — настройки программы (по образцу TextTools):
         # версия, валидатор, вид (тема, шрифт журнала), уведомления
         for tabname in ("Перенос", "Обслуживание", "Геометрия", "Сравнение", "Журнал",
-                        "Настройки"):
+                        "Настройки", "Аудит"):
             self.tabview.add(tabname)
         self.tabview.configure(command=lambda _v=None: self._on_tab())
         # 08.11 (v6.4): у выбранной пилюли белый текст (в CTk 6.0 текст
@@ -1538,7 +1540,8 @@ class App(ctk.CTk):
         tab_c = self.tabview.tab("Сравнение")
         tab_j = self.tabview.tab("Журнал")
         tab_st = self.tabview.tab("Настройки")
-        for _tb in (tab_t, tab_s, tab_g, tab_c, tab_j, tab_st):
+        tab_au = self.tabview.tab("Аудит")
+        for _tb in (tab_t, tab_s, tab_g, tab_c, tab_j, tab_st, tab_au):
             _tb.configure(fg_color=T('bg'))
         # 08.11 (v6.4.1): контент «Переноса» стал выше окна на низких
         # экранах и при масштабировании DPI (каллаут и лента «Пайплайн»
@@ -3924,6 +3927,154 @@ class App(ctk.CTk):
                              "журнале пишется ПРЕДОХРАНИТЕЛЬ.\n"
                              "0 = ждать сколько нужно (лимита нет).\n"
                              "Хранится в конфиге: safety.tool_timeout_min.")
+
+        # --- 22.12 (v6.15.0): вкладка «Аудит» — универсальный аудит карты ---
+        # tool_map_audit.py: координаты, границы, проверка сдвига, юниты и
+        # offset, области w3r, равкоды, сводка конфига. Любая карта задаётся
+        # полем окна; хардкода путей нет. Вкладка без SectionNav (как
+        # «Журнал»): кнопки-окна на одной карточке.
+        au_scroll = ctk.CTkScrollableFrame(tab_au, fg_color="transparent")
+        au_scroll.pack(fill="both", expand=True)
+        auf, aui = self._card(
+            au_scroll, "Аудит карты",
+            subtitle="Универсальные проверки tool_map_audit.py: карта, донор и маппинг задаются в окне")
+        auf.pack(fill="x", padx=10, pady=(4, 4))
+        ctk.CTkLabel(
+            aui, text="Только чтение: карты и код не изменяются. "
+                      "Каждая кнопка открывает окно с полями и отчётом.",
+            font=FONT_SMALL, justify="left", anchor="w",
+            text_color=T('muted')).pack(fill="x", pady=(0, 6))
+        arow = ctk.CTkFrame(aui, fg_color="transparent")
+        arow.pack(fill="x")
+        for _c in range(2):
+            arow.grid_columnconfigure(_c, weight=1, uniform="au")
+
+        self.b_au_coords = ctk.CTkButton(
+            arow, text="Координаты в .j...", height=32,
+            command=lambda: self._diag_window(
+                'au_coords', 'Аудит: координаты в .j',
+                [('Папка / файл .j / карта:',
+                  lambda: self.e_tgt.get().strip(), 'dirfile',
+                  'Папка .j, один файл .j или корень lni-карты\n(тогда берётся <карта>/trigger).')],
+                lambda v: self._cmd_audit_coords(v),
+                note='Литералы в координатных позициях нативов, диапазон X/Y, '
+                     'переменные X/Y и их литеральные присвоения.'))
+        self.b_au_coords.grid(row=0, column=0, sticky="ew", padx=(0, 4), pady=3)
+        Tooltip(self.b_au_coords, "Скан .j: координатные литералы, диапазон X/Y,\n"
+                                  "переменные координат и присвоения им.")
+
+        self.b_au_bounds = ctk.CTkButton(
+            arow, text="Границы координат...", height=32,
+            command=lambda: self._diag_window(
+                'au_bounds', 'Аудит: границы координат',
+                [('Папка / файл .j:',
+                  lambda: self.e_tgt.get().strip(), 'dirfile',
+                  'Что проверять: папка .j, файл .j или корень карты.'),
+                 ('Карта (корень lni; пусто = найти вверх):',
+                  lambda: self.e_tgt.get().strip(), 'dir',
+                  'Корень lni-карты с map/war3map.w3e (и w3i, если есть).'),
+                 ('Сдвиг DX,DY (пусто = 0,0):', '', 'text',
+                  'Проверить координаты так, будто к ним уже прибавлен сдвиг.\n'
+                  'Пример: 14080,512')],
+                lambda v: self._cmd_audit_bounds(v),
+                note='Выход координат за поле w3e и игровую зону w3i; '
+                     'с «Сдвиг» — с учётом сдвига (dry-run).'))
+        self.b_au_bounds.grid(row=0, column=1, sticky="ew", padx=(4, 0), pady=3)
+        Tooltip(self.b_au_bounds, "Координаты .j против поля w3e и игровой зоны w3i;\n"
+                                  "можно проверить с ожидаемым сдвигом.")
+
+        self.b_au_state = ctk.CTkButton(
+            arow, text="Сдвиг: проверить...", height=32,
+            command=lambda: self._diag_window(
+                'au_state', 'Аудит: проверка сдвига координат',
+                [('Папка / файл .j / карта:',
+                  lambda: self.e_tgt.get().strip(), 'dirfile',
+                  'Папка .j, файл .j или корень карты.'),
+                 ('Бэкап (папка shift_state.json; пусто = рядом с картой):',
+                  '', 'dir',
+                  'Папка вида <карта>_shift_backup со shift_state.json и штампами.'),
+                 ('Пар строк до/после (пусто = 6):', '', 'text',
+                  'Сколько пар строк «до/после» показать из диффа с бэкапом.')],
+                lambda v: self._cmd_audit_state(v),
+                note='Сверка md5 из shift_state.json, баланс скобок и дифф '
+                     'против последнего штампа бэкапа.'))
+        self.b_au_state.grid(row=1, column=0, sticky="ew", padx=(0, 4), pady=3)
+        Tooltip(self.b_au_state, "Проверка целостности сдвига: md5 из shift_state.json,\n"
+                                 "баланс скобок, дифф с бэкапом.")
+
+        self.b_au_units = ctk.CTkButton(
+            arow, text="Юниты и offset...", height=32,
+            command=lambda: self._diag_window(
+                'au_units', 'Аудит: юниты и offset донор→приёмник',
+                [('Карта (приёмник):',
+                  lambda: self.e_tgt.get().strip(), 'dir',
+                  'Корень lni-карты приёмника.'),
+                 ('Донор (war3mapUnits.doo):',
+                  lambda: self.e_src.get().strip(), 'dir',
+                  'Карта-донор с map/war3mapUnits.doo.'),
+                 ('Маппинг (transfer_mapping.json, необяз.):',
+                  self._default_audit_mapping, 'file',
+                  'Маппинг ID донор→приёмник; без него типы сверяются как есть.'),
+                 ('Ожидаемый offset DX,DY (необяз.):', '', 'text',
+                  'Например: 14080,512 — проверить, что дельта совпадает.')],
+                lambda v: self._cmd_audit_units(v),
+                note='Поле w3e, юниты приёмника, частые дельты координат '
+                     'донор→приёмник и сверка ожидаемого offset.'))
+        self.b_au_units.grid(row=1, column=1, sticky="ew", padx=(4, 0), pady=3)
+        Tooltip(self.b_au_units, "Юниты war3mapUnits.doo: диапазон, частые дельты\n"
+                                 "донор→приёмник, сверка ожидаемого offset.")
+
+        self.b_au_regions = ctk.CTkButton(
+            arow, text="Области w3r...", height=32,
+            command=lambda: self._diag_window(
+                'au_regions', 'Аудит: области war3map.w3r',
+                [('Карта (приёмник):',
+                  lambda: self.e_tgt.get().strip(), 'dir',
+                  'Корень lni-карты приёмника.'),
+                 ('Донор (сравнить w3r, необяз.):',
+                  lambda: self.e_src.get().strip(), 'dir',
+                  'Карта-донор: сравнение имён областей.'),
+                 ('Триггеры .j для ссылок (пусто = <карта>/trigger):',
+                  '', 'dir',
+                  'Папка .j, где искать ссылки gg_rct_/udg_rct_.')],
+                lambda v: self._cmd_audit_regions(v),
+                note='Записи war3map.w3r, сравнение имён с донором, ссылки '
+                     'gg_rct_/udg_rct_ из .j (Rect в коде учитывается).'))
+        self.b_au_regions.grid(row=2, column=0, sticky="ew", padx=(0, 4), pady=3)
+        Tooltip(self.b_au_regions, "Разбор w3r, сравнение с донором, ссылки на области\n"
+                                   "из .j (с учётом Rect, созданных кодом).")
+
+        self.b_au_codes = ctk.CTkButton(
+            arow, text="Равкоды против table...", height=32,
+            command=lambda: self._diag_window(
+                'au_codes', 'Аудит: равкоды кода против таблиц',
+                [('Папка / файл .j:',
+                  lambda: self.e_tgt.get().strip(), 'dirfile',
+                  'Папка .j (например <карта>/trigger) или один файл .j.'),
+                 ('Карты через «;» (пусто = приёмник из «Переноса»):',
+                  lambda: self.e_tgt.get().strip(), 'text',
+                  'Одна или несколько lni-карт через «;».'),
+                 ('Маппинг (необяз.):',
+                  self._default_audit_mapping, 'file',
+                  'transfer_mapping.json: покрытие равкодов ключами/значениями.')],
+                lambda v: self._cmd_audit_codes(v),
+                note="Равкоды 'XXXX' из .j против секций [CODE] в table/*.ini "
+                     'карт и покрытия маппингом.'))
+        self.b_au_codes.grid(row=2, column=1, sticky="ew", padx=(4, 0), pady=3)
+        Tooltip(self.b_au_codes, "Равкоды из кода против table/*.ini карт\n"
+                                 "и покрытия маппингом.")
+
+        self.b_au_config = ctk.CTkButton(
+            arow, text="Конфиг: сводка...", height=32,
+            command=lambda: self._diag_window(
+                'au_config', 'Аудит: сводка конфига переноса',
+                [('JSON-конфиг(и) через «;»:',
+                  lambda: self._cfg_path(), 'file',
+                  'Один или несколько конфигов через «;».')],
+                lambda v: self._cmd_audit_config(v),
+                note='Ключи конфига переноса и неизвестные (EXTRA) ключи.'))
+        self.b_au_config.grid(row=3, column=0, sticky="ew", padx=(0, 4), pady=3)
+        Tooltip(self.b_au_config, "Сводка ключей конфига переноса и EXTRA-ключи.")
 
         # --- статусбар ---
         # 22.10 (UI): перенесён выше вкладок (до них по порядку паковки).
@@ -6456,6 +6607,111 @@ class App(ctk.CTk):
         if apply_:
             cmd.append('--apply')
         return cmd
+
+    # ---------- 22.12 (v6.15.0): вкладка «Аудит» (tool_map_audit) ----------
+    def _default_audit_mapping(self):
+        """transfer_mapping.json из <конфиг>_work текущего конфига."""
+        try:
+            cfgp = self._cfg_path()
+            p = os.path.join(cfgwork.cfg_dir(cfgp),
+                             cfgwork.stem(cfgp) + '_work',
+                             'transfer_mapping.json')
+            if os.path.isfile(p):
+                return p.replace('/', '\\')
+        except Exception:
+            pass
+        return ''
+
+    def _cmd_audit_coords(self, vals):
+        tgt = (vals[0] if vals else '').strip().strip('"')
+        if not tgt:
+            raise ValueError('Укажи папку, файл .j или карту.')
+        return [sys.executable, '-u',
+                os.path.join(HERE, 'tool_map_audit.py'), 'coords', tgt]
+
+    def _cmd_audit_bounds(self, vals):
+        tgt = (vals[0] if vals else '').strip().strip('"')
+        if not tgt:
+            raise ValueError('Укажи папку или файл .j.')
+        cmd = [sys.executable, '-u',
+               os.path.join(HERE, 'tool_map_audit.py'), 'bounds', tgt]
+        mp = (vals[1] if len(vals) > 1 else '').strip().strip('"')
+        if mp:
+            cmd += ['--map', mp]
+        sh = (str(vals[2]).strip() if len(vals) > 2 else '')
+        if sh:
+            cmd += ['--shift', sh]
+        return cmd
+
+    def _cmd_audit_state(self, vals):
+        tgt = (vals[0] if vals else '').strip().strip('"')
+        if not tgt:
+            raise ValueError('Укажи папку, файл .j или карту.')
+        cmd = [sys.executable, '-u',
+               os.path.join(HERE, 'tool_map_audit.py'), 'state', tgt]
+        bd = (vals[1] if len(vals) > 1 else '').strip().strip('"')
+        if bd:
+            cmd += ['--backup-dir', bd]
+        df = (str(vals[2]).strip() if len(vals) > 2 else '')
+        if df:
+            cmd += ['--diff', df]
+        return cmd
+
+    def _cmd_audit_units(self, vals):
+        mp = (vals[0] if vals else '').strip().strip('"')
+        if not mp:
+            raise ValueError('Укажи карту (корень lni-папки).')
+        cmd = [sys.executable, '-u',
+               os.path.join(HERE, 'tool_map_audit.py'), 'units', mp]
+        dn = (vals[1] if len(vals) > 1 else '').strip().strip('"')
+        if dn:
+            cmd += ['--donor', dn]
+        mf = (vals[2] if len(vals) > 2 else '').strip().strip('"')
+        if mf:
+            cmd += ['--mapping', mf]
+        ex = (str(vals[3]).strip() if len(vals) > 3 else '')
+        if ex:
+            cmd += ['--expect', ex]
+        return cmd
+
+    def _cmd_audit_regions(self, vals):
+        mp = (vals[0] if vals else '').strip().strip('"')
+        if not mp:
+            raise ValueError('Укажи карту (корень lni-папки).')
+        cmd = [sys.executable, '-u',
+               os.path.join(HERE, 'tool_map_audit.py'), 'regions', mp]
+        dn = (vals[1] if len(vals) > 1 else '').strip().strip('"')
+        if dn:
+            cmd += ['--donor', dn]
+        tr = (vals[2] if len(vals) > 2 else '').strip().strip('"')
+        if tr:
+            cmd += ['--trigger', tr]
+        return cmd
+
+    def _cmd_audit_codes(self, vals):
+        cd = (vals[0] if vals else '').strip().strip('"')
+        if not cd:
+            raise ValueError('Укажи папку или файл .j.')
+        maps = [x.strip().strip('"') for x in
+                (str(vals[1]) if len(vals) > 1 else '').split(';')
+                if x.strip().strip('"')]
+        if not maps:
+            raise ValueError('Укажи карту(ы) через «;».')
+        cmd = [sys.executable, '-u',
+               os.path.join(HERE, 'tool_map_audit.py'), 'codes', cd] + maps
+        mf = (vals[2] if len(vals) > 2 else '').strip().strip('"')
+        if mf:
+            cmd += ['--mapping', mf]
+        return cmd
+
+    def _cmd_audit_config(self, vals):
+        paths = [x.strip().strip('"') for x in
+                 (str(vals[0]) if vals else '').split(';')
+                 if x.strip().strip('"')]
+        if not paths:
+            raise ValueError('Укажи JSON-конфиг (или несколько через «;»).')
+        return [sys.executable, '-u',
+                os.path.join(HERE, 'tool_map_audit.py'), 'config'] + paths
 
     def _cmd_cjass_check(self, vals):
         # 05.11 (аудит): кнопка «CJass: проверить...» ссылалась на

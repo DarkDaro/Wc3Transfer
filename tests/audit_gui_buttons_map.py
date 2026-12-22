@@ -98,6 +98,14 @@ SCHEMA = [
     # Отчёты и прочее (0-1)
     ('b_manifest',   'Отчёты и прочее', 0, '_manifest'),
     ('b_openfolder', 'Отчёты и прочее', 1, '_open_here'),
+    # 22.12 (v6.15.0): вкладка «Аудит» (tool_map_audit) — 7 кнопок-окон
+    ('b_au_coords',  'Аудит', None, '_diag_window'),
+    ('b_au_bounds',  'Аудит', None, '_diag_window'),
+    ('b_au_state',   'Аудит', None, '_diag_window'),
+    ('b_au_units',   'Аудит', None, '_diag_window'),
+    ('b_au_regions', 'Аудит', None, '_diag_window'),
+    ('b_au_codes',   'Аудит', None, '_diag_window'),
+    ('b_au_config',  'Аудит', None, '_diag_window'),
 ]
 
 
@@ -160,6 +168,8 @@ def main():
                 group = 'Геометрия'
             elif parent == 'st_row_prog':
                 group = 'Настройки'
+            elif parent == 'arow':
+                group = 'Аудит'
             else:
                 group = '?'
             real[name] = {'group': group, 'text': text, 'pos': None,
