@@ -1425,8 +1425,13 @@ def main():
         dx = float(sc.get('dx') or 0.0)
         dy = float(sc.get('dy') or 0.0)
         if dx == 0 and dy == 0:
-            go = (cfg.get('geometry', {}).get('offset') or [0, 0])
-            dx, dy = float(go[0]), float(go[1])
+            # 23.12: geometry.offset — только если geometry включена и
+            # реально сдвигает карту; при выключенной geometry прогон без
+            # ландшафта, и сдвиг кода по её offset уводил триггеры в угол
+            _geo = cfg.get('geometry', {}) or {}
+            if _geo.get('enabled'):
+                go = _geo.get('offset') or [0, 0]
+                dx, dy = float(go[0]), float(go[1])
         if dx or dy:
             shift_xy = (dx, dy)
             # 07.11b: ASCII-метка версии логики сдвига в лог — по ней
@@ -2096,7 +2101,12 @@ def main():
         else:
             try:
                 import tool_region_refs as _trr
-                _off = _geo.get('offset') or [0.0, 0.0]
+                if _geo.get('enabled'):
+                    _off = _geo.get('offset') or [0.0, 0.0]
+                elif shift_xy:
+                    _off = shift_xy
+                else:
+                    _off = [0.0, 0.0]
                 _trr.sync_regions(
                     tgt, src, float(_off[0]), float(_off[1]), dry=False,
                     log=print,

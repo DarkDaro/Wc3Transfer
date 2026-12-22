@@ -1,5 +1,14 @@
 # Список изменений Wc3Transfer
 
+## 23.12 — выключенная geometry не сдвигает код
+
+- `stage_code.py`: `code.shift_coords` при dx=dy=0 подставлял
+  `geometry.offset` даже при `geometry.enabled=false` — после отключения
+  геометрии триггеры уезжали на [-5248, -4608], хотя карта не сдвигалась.
+  Теперь fallback на `geometry.offset` только при включённой geometry;
+  `sync_regions` в конце code при выключенной geometry берёт сдвиг кода
+  (`shift_xy`), иначе 0,0.
+
 ## 23.12 — GUI: сохранение ручных ключей w3e — v6.19.2
 
 - `transfer_gui_ctk.py` (v6.19.2): при сохранении настроек словарь
