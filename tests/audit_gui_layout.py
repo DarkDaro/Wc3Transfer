@@ -10,12 +10,14 @@ import io, os, sys, json, time, shutil, tempfile, traceback
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 sys.path.insert(0, REPO)
+sys.path.insert(0, HERE)
 os.chdir(REPO)
 
 import tkinter as tk
 import customtkinter as ctk
 
 import transfer_gui_ctk as tg
+from audit_gui_buttons_map import SCHEMA
 
 TMP = tempfile.mkdtemp(prefix='audit_layout_')
 fails = []
@@ -95,6 +97,400 @@ def clip_problems(app):
     return bad
 
 
+# --- 23.12: рантайм-проверка кнопок главного окна ---
+# Геометрия, прокрутка, перекрытия и клик по каждой видимой CTkButton.
+LEAF_TYPES = (ctk.CTkButton, ctk.CTkLabel, ctk.CTkCheckBox,
+              ctk.CTkRadioButton, ctk.CTkSwitch, ctk.CTkEntry,
+              ctk.CTkComboBox, ctk.CTkOptionMenu, ctk.CTkSegmentedButton,
+              ctk.CTkSlider, ctk.CTkProgressBar,
+              tk.Label, tk.Button, tk.Entry, tk.Checkbutton, tk.Text)
+
+
+def _walk(w, out):
+    out.append(w)
+    try:
+        kids = w.winfo_children()
+    except Exception:
+        return
+    for ch in kids:
+        _walk(ch, out)
+
+
+def _main_widgets(app):
+    ws = []
+    for ch in app.winfo_children():
+        if isinstance(ch, (ctk.CTkToplevel, tk.Toplevel)):
+            continue
+        _walk(ch, ws)
+    return ws
+
+
+def _ancestors(w):
+    out = []
+    p = w
+    while p is not None:
+        out.append(p)
+        try:
+            p = p.master
+        except Exception:
+            p = None
+    return out
+
+
+def _rect(w):
+    try:
+        ww, wh = w.winfo_width(), w.winfo_height()
+        if ww <= 1 or wh <= 1:
+            return None
+        return (w.winfo_rootx(), w.winfo_rooty(),
+                w.winfo_rootx() + ww, w.winfo_rooty() + wh)
+    except Exception:
+        return None
+
+
+def _intersect(a, b):
+    return (max(a[0], b[0]), max(a[1], b[1]),
+            min(a[2], b[2]), min(a[3], b[3]))
+
+
+def _area(r):
+    if r is None or r[2] <= r[0] or r[3] <= r[1]:
+        return 0
+    return (r[2] - r[0]) * (r[3] - r[1])
+
+
+def _clip_of(w, r, root):
+    cur = r
+    for p in _ancestors(w):
+        try:
+            if isinstance(p, tk.Canvas):
+                pr = _rect(p)
+                if pr is not None:
+                    cur = _intersect(cur, pr)
+            elif isinstance(p, (tk.Tk, tk.Toplevel)):
+                pr = (p.winfo_rootx(), p.winfo_rooty(),
+                      p.winfo_rootx() + p.winfo_width(),
+                      p.winfo_rooty() + p.winfo_height())
+                cur = _intersect(cur, pr)
+        except Exception:
+            pass
+    try:
+        rr = (root.winfo_rootx(), root.winfo_rooty(),
+              root.winfo_rootx() + root.winfo_width(),
+              root.winfo_rooty() + root.winfo_height())
+        cur = _intersect(cur, rr)
+    except Exception:
+        pass
+    return cur
+
+
+def _show_app(app):
+    """Поднять окно, если среда свернула его между шагами."""
+    for _ in range(15):
+        try:
+            if (app.state() not in ('iconic', 'withdrawn')
+                    and app.winfo_viewable()
+                    and app.winfo_rootx() > -1000):
+                return True
+            app.deiconify()
+            app.lift()
+            app.update()
+        except Exception:
+            pass
+        time.sleep(0.03)
+    return False
+
+
+def _scroll_canvas(b):
+    for p in _ancestors(b)[1:]:
+        if isinstance(p, tk.Canvas):
+            return p
+    return None
+
+
+def _set_tab(app, name):
+    """Вкладка CTkTabview прячет старую страницу через after(100) — ждём."""
+    if app.tabview.get() != name:
+        app.tabview.set(name)
+    pump(app, 2)
+    time.sleep(0.12)
+    pump(app, 2)
+
+
+def _scroll_canvases(b):
+    """Все канвасы-предки от внешнего к внутреннему (вложенные скроллы)."""
+    out = []
+    for p in _ancestors(b)[1:]:
+        if isinstance(p, tk.Canvas):
+            out.append(p)
+    out.reverse()
+    return out
+
+
+def _scroll_into_view(app, canv, b):
+    # 23.12: секции лежат во внешнем скролле, а карточки — во внутреннем;
+    # кнопку надо докрутить в каждом канвасе-предке, иначе внешний обрежет.
+    canvases = _scroll_canvases(b) or [canv]
+    for _ in range(4):
+        moved = False
+        for cv in canvases:
+            try:
+                pr = _rect(cv)
+                r = _rect(b)
+                if pr is None or r is None:
+                    continue
+                parts = [float(x) for x in str(cv.cget('scrollregion')).split()]
+                if len(parts) != 4:
+                    continue
+                y0, y1 = parts[1], parts[3]
+                ch = y1 - y0
+                if ch <= 1:
+                    continue
+                btn_top = cv.canvasy(0) + (r[1] - pr[1])
+                vh = pr[3] - pr[1]
+                want_top = max(y0, min(btn_top - 10, y1 - vh))
+                frac = (want_top - y0) / ch
+                frac = max(0.0, min(1.0, frac))
+                if abs(cv.yview()[0] - frac) > 0.002:
+                    cv.yview_moveto(frac)
+                    moved = True
+            except Exception:
+                pass
+        pump(app, 2)
+        _show_app(app)
+        if not moved:
+            break
+    r = _rect(b)
+    if r is not None:
+        cr = _clip_of(b, r, app)
+        if _area(cr) >= _area(r) - 4:
+            return True
+    for _ in range(30):
+        _show_app(app)
+        r = _rect(b)
+        if r is None:
+            return False
+        cr = _clip_of(b, r, app)
+        if _area(cr) >= _area(r) - 4:
+            return True
+        try:
+            pr = _rect(canv)
+            if pr is None or r[3] <= pr[3] and r[1] >= pr[1]:
+                return False
+            delta = -1 if r[1] < pr[1] else 1
+            before = canv.yview()
+            canv.yview_scroll(delta, 'units')
+            pump(app, 1)
+            if canv.yview() == before:
+                return False
+        except Exception:
+            return False
+    return False
+
+
+def _hide_overlays(app):
+    ws = []
+    _walk(app, ws)
+    for w in ws:
+        try:
+            if isinstance(w, tk.Toplevel) and \
+                    not isinstance(w, ctk.CTkToplevel) and \
+                    w.winfo_exists() and w.overrideredirect():
+                w.withdraw()
+        except Exception:
+            pass
+
+
+def _btn_text(b):
+    try:
+        return str(b.cget('text'))[:40]
+    except Exception:
+        return '?'
+
+
+def _overlaps(app, b, cr, leafs):
+    bad = []
+    anc_b = set(map(id, _ancestors(b)))
+    for w in leafs:
+        if w is b or id(w) in anc_b:
+            continue
+        if id(b) in set(map(id, _ancestors(w))):
+            continue
+        try:
+            if not w.winfo_viewable():
+                continue
+        except Exception:
+            continue
+        rw = _rect(w)
+        if rw is None:
+            continue
+        cw = _clip_of(w, rw, app)
+        if _area(cw) == 0:
+            continue
+        if _area(_intersect(cr, cw)) > 4:
+            try:
+                wt = str(w.cget('text'))[:30]
+            except Exception:
+                wt = ''
+            bad.append('%s %r' % (type(w).__name__, wt))
+    return bad
+
+
+def _click_ok(app, b, cb_errors):
+    """Клик событием Tk вызывает команду ровно один раз (без побочных дел)."""
+    if not callable(getattr(b, '_command', None)):
+        return False, 'нет команды'
+    orig = b._command
+    cnt = []
+
+    def probe_cmd():
+        cnt.append(1)
+    b._command = probe_cmd
+    before = len(cb_errors)
+    try:
+        b._canvas.event_generate('<Enter>', x=4, y=4)
+        b._canvas.event_generate('<ButtonRelease-1>', x=4, y=4)
+        pump(app, 1)
+    except Exception as e:
+        return False, 'исключение клика: %s' % e
+    finally:
+        b._command = orig
+    if len(cb_errors) > before:
+        return False, 'ошибка коллбэка: %s' % (cb_errors[-1],)
+    if len(cnt) != 1:
+        return False, 'команда вызвана %d раз (ожидалось 1)' % len(cnt)
+    return True, ''
+
+
+def probe_buttons(app, tag):
+    """23.12: все видимые кнопки — видны целиком, не перекрыты, кликаются."""
+    print('\n=== %s: проверка кнопок ===' % tag)
+    show_ok = _show_app(app)
+    if not show_ok:
+        fails.append('%s: окно не удалось показать для проверки кнопок' % tag)
+        print('  FAIL окно не показалось')
+        return
+    cb_errors = []
+    old_report = app.report_callback_exception
+    app.report_callback_exception = \
+        lambda e, v, t: cb_errors.append('%s: %s' % (e.__name__, v))
+    schema = [row[0] for row in SCHEMA]
+    attr_of = {}
+    for nm in schema:
+        obj = getattr(app, nm, None)
+        if not isinstance(obj, ctk.CTkButton):
+            fails.append('%s: кнопка схемы %s не найдена в рантайме' % (tag, nm))
+            print('  FAIL нет кнопки схемы %s' % nm)
+            continue
+        attr_of[id(obj)] = nm
+    seen = {}
+    disabled = {}
+    tested = {}
+    tabs = ('Перенос', 'Обслуживание', 'Геометрия', 'Сравнение', 'Журнал',
+            'Настройки', 'Аудит')
+    try:
+        for t in tabs:
+            _show_app(app)
+            try:
+                _set_tab(app, t)
+                nav = getattr(app, '_nav_by_tab', {}).get(t)
+                keys = list(nav.order) if nav else [None]
+                for k in keys:
+                    _show_app(app)
+                    if nav is not None and k is not None:
+                        nav.go(k)
+                    pump(app, 2)
+                    _show_app(app)
+                    allw = _main_widgets(app)
+                    leafs = [w for w in allw if isinstance(w, LEAF_TYPES)]
+                    btns = [w for w in allw if isinstance(w, ctk.CTkButton)]
+                    vis = []
+                    for b in btns:
+                        try:
+                            if b.winfo_viewable():
+                                vis.append(b)
+                        except Exception:
+                            pass
+                    groups = {}
+                    for b in vis:
+                        groups.setdefault(_scroll_canvas(b), []).append(b)
+                    for canv, group in groups.items():
+                        if canv is not None:
+                            try:
+                                canv.yview_moveto(0.0)
+                                pump(app, 1)
+                            except Exception:
+                                pass
+                        for b in group:
+                            _show_app(app)
+                            if canv is not None:
+                                ok = _scroll_into_view(app, canv, b)
+                            else:
+                                r0 = _rect(b)
+                                ok = r0 is not None and \
+                                    _area(_clip_of(b, r0, app)) >= _area(r0) - 4
+                            _hide_overlays(app)
+                            r = _rect(b)
+                            if not ok or r is None:
+                                fails.append('%s/%s/%s: кнопка %r обрезана '
+                                             'или нулевая (%r)'
+                                             % (tag, t, k, _btn_text(b), r))
+                                print('  ОБРЕЗ/НЕ ВИДНА: %s/%s %r %r'
+                                      % (t, k, _btn_text(b), r))
+                                continue
+                            cr = _clip_of(b, r, app)
+                            ov = _overlaps(app, b, cr, leafs)
+                            if ov:
+                                fails.append('%s/%s/%s: кнопка %r перекрыта: %s'
+                                             % (tag, t, k, _btn_text(b),
+                                                ', '.join(ov[:4])))
+                                print('  ПЕРЕКРЫТИЕ: %s/%s %r <- %s'
+                                      % (t, k, _btn_text(b), ', '.join(ov[:4])))
+                                continue
+                            tested[id(b)] = True
+                            nm = attr_of.get(id(b))
+                            if nm:
+                                seen[nm] = (t, k)
+                            try:
+                                st = str(b.cget('state'))
+                            except Exception:
+                                st = '?'
+                            if st == 'disabled':
+                                if nm:
+                                    disabled[nm] = (t, k)
+                                continue
+                            okc, err = _click_ok(app, b, cb_errors)
+                            if not okc:
+                                fails.append('%s/%s/%s: кнопка %r не кликается: %s'
+                                             % (tag, t, k, _btn_text(b), err))
+                                print('  КЛИК: %s/%s %r: %s'
+                                      % (t, k, _btn_text(b), err))
+            except Exception:
+                fails.append('%s/%s: сбой проверки кнопок: %s'
+                             % (tag, t, traceback.format_exc(limit=1)))
+                print('  FAIL сбой на вкладке %s' % t)
+        miss = [nm for nm in schema
+                if nm not in seen and nm not in disabled]
+        for nm in miss:
+            fails.append('%s: кнопка схемы %s не видна ни в одном состоянии'
+                         % (tag, nm))
+            print('  НЕ ВИДНА НИ РАЗУ: %s' % nm)
+        print('  кнопок проверено: %d (схема %d/%d), отключено: %d (%s), '
+              'ошибок коллбэков: %d'
+              % (len(tested), len(seen), len(schema), len(disabled),
+                 ', '.join(disabled) or '-', len(cb_errors)))
+    finally:
+        app.report_callback_exception = old_report
+        try:
+            app.tabview.set('Перенос')
+            nav = getattr(app, '_nav_by_tab', {}).get('Перенос')
+            if nav:
+                nav.go('stages')
+        except Exception:
+            pass
+        pump(app, 2)
+
+
 def probe_windows(app, tag):
     sw = app.winfo_screenwidth()
     sh = app.winfo_screenheight()
@@ -111,8 +507,8 @@ def probe_windows(app, tag):
     # и ни один текст не обрезан (сайдбары навигаторов, чипы, кнопки).
     for t in ('Перенос', 'Обслуживание', 'Геометрия', 'Сравнение', 'Журнал',
               'Настройки', 'Аудит'):
-        app.tabview.set(t)
-        pump(app, 2)
+        _show_app(app)
+        _set_tab(app, t)
         nav = getattr(app, '_nav_by_tab', {}).get(t)
         keys = nav.order if nav else [None]
         for k in keys:
@@ -124,6 +520,8 @@ def probe_windows(app, tag):
                 print('  ОБРЕЗ: %s/%s: %s' % (t, k, msg))
     app.tabview.set('Перенос')
     pump(app, 2)
+
+    probe_buttons(app, tag)
 
     # подокна: открываем командами кнопок
     openers = [

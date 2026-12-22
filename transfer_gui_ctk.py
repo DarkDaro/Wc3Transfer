@@ -45,7 +45,7 @@ import app_update  # 23.12 (v6.19.0): список файлов пользова
 # 07.11: версия приложения — в заголовке окна, шапке и на вкладке
 # «Настройки». Правило: любое изменение transfer_gui_ctk.py повышает
 # версию (фича — второй разряд, фикс/правка — третий) в том же коммите.
-APP_VERSION = '6.19.0'
+APP_VERSION = '6.19.1'
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(HERE, 'transfer_config.json')
@@ -3744,7 +3744,9 @@ class App(ctk.CTk):
                      text_color=("gray40", "gray60")).pack(side="left")
         Tooltip(st_row_ver, "Версия приложения. Показывается также в\n"
                             "заголовке окна и в шапке.")
-        st_row_prog = ctk.CTkFrame(sti1, fg_color="transparent")
+        # 23.12 (v6.19.1): поток с переносом — на окне 1000px ряд из 6
+        # кнопок сжимал «История изменений...» до 1px (аудит вёрстки)
+        st_row_prog = _FlowRow(sti1, padx=3)
         st_row_prog.pack(fill="x", pady=(6, 0))
         self.b_integrity = ab(st_row_prog, "Целостность приложения...",
            self._integrity_window,
