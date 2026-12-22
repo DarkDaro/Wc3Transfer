@@ -114,20 +114,11 @@ def _read_json(path):
 
 
 def _read_units_doo(path):
-    """Юниты war3mapUnits.doo: записи 111 байт (id, x, y)."""
+    """Юниты war3mapUnits.doo: 23.12 — переменная длина записи, общий
+    разбор stage_geometry.parse_units_doo. Возвращает [(id, x, y)]."""
     d = open(path, 'rb').read()
-    if len(d) < 16:
-        raise ValueError('файл короче заголовка (%d байт)' % len(d))
-    cnt = struct.unpack_from('<I', d, 12)[0]
-    if cnt > 200000 or 16 + cnt * 111 > len(d):
-        raise ValueError('записей %d не сходится с размером %d' % (cnt, len(d)))
-    out = []
-    for i in range(cnt):
-        off = 16 + i * 111
-        uid = d[off:off + 4].decode('latin-1', errors='replace')
-        x, y = struct.unpack_from('<2f', d, off + 8)
-        out.append((uid, x, y))
-    return out
+    w = SG.parse_units_doo(d)
+    return [(r['uid'], r['x'], r['y']) for r in w['recs']]
 
 
 def _shift_pair(s):

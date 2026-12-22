@@ -62,6 +62,317 @@ def write_doo(recs, out_path, tail=None):
     io.open(out_path, 'wb').write(out.getvalue())
 
 
+# 23.12: war3mapUnits.doo — записи ПЕРЕМЕННОЙ длины. Заголовок 16 байт:
+# 'W3do' + int version + int subversion + uint count. Запись:
+#   0  id (4) + variation (4) + x,y,z (3f, 8/12/16) + rotation (f,20)
+#      + scale xyz (3f,24..36) + flags (1,36) + player (i32,37)
+#      + 2 байта (41) + health (f,43) + mana (f,47)
+#      + item_table (i32,51) + item_sets (i32,55): для каждого набора
+#        count (i32) + count записей по 8 байт
+#      + gold, target_acquisition, hero_level, str, agi, int (6*i32, 59..83)
+#      + inventory count (i32,83) + count слотов по 8 байт
+#      + modified abilities count (i32) + count записей по 12 байт
+#      + is_random (i32): 0 -> 4 байта; 1 -> 8 байт; 2 -> count + count*8
+#      + color (i32) + waygate (i32) + creation_number (i32, последние 4).
+# Минимум 111 байт (все счётчики 0, is_random=0). Старый код резал по
+# фиксированным 111 — на записи с изменённой способностью (FW e008, 123
+# байта) следующие записи съезжали и портились. Хвост после записей
+# сохраняется как есть (у FW/EX4 его нет).
+UNITS_HEADER = 16
+UNITS_MIN_REC = 111
+
+
+def parse_units_doo(b):
+    """Разбор war3mapUnits.doo переменной длины. ValueError — файл бит."""
+    if len(b) < UNITS_HEADER or b[:4] != b'W3do':
+        raise ValueError('units: нет заголовка W3do (%d байт)' % len(b))
+    ver, sub = struct.unpack_from('<2i', b, 4)
+    cnt = struct.unpack_from('<I', b, 12)[0]
+    if cnt > 200000:
+        raise ValueError('units: count=%d слишком велик' % cnt)
+    off = UNITS_HEADER
+    recs = []
+
+    def need(n, i, what):
+        if off + n > len(b):
+            raise ValueError('units: запись %d: %s за концом файла '
+                             '(смещение %d, нужно %d)' % (i, what, off, n))
+
+    for i in range(cnt):
+        start = off
+        need(UNITS_MIN_REC, i, 'минимальная запись')
+        uid = b[start:start + 4].decode('latin-1', errors='replace')
+        x, y, z = struct.unpack_from('<3f', b, start + 8)
+        off = start + 43
+        _h, _m, _it, isets = struct.unpack_from('<4i', b, off)
+        off += 16
+        if not (0 <= isets <= 10000):
+            raise ValueError('units: запись %d: item_sets=%d' % (i, isets))
+        for s in range(isets):
+            need(4, i, 'item_sets[%d]' % s)
+            n = struct.unpack_from('<i', b, off)[0]
+            off += 4
+            if not (0 <= n <= 10000):
+                raise ValueError('units: запись %d: item_sets[%d].count=%d'
+                                 % (i, s, n))
+            need(n * 8, i, 'item_sets[%d]' % s)
+            off += n * 8
+        need(24, i, 'характеристики')
+        off += 24
+        need(4, i, 'inventory')
+        inv = struct.unpack_from('<i', b, off)[0]
+        off += 4
+        if not (0 <= inv <= 1000):
+            raise ValueError('units: запись %d: inventory=%d' % (i, inv))
+        need(inv * 8, i, 'inventory')
+        off += inv * 8
+        need(4, i, 'abilities')
+        mod = struct.unpack_from('<i', b, off)[0]
+        off += 4
+        if not (0 <= mod <= 10000):
+            raise ValueError('units: запись %d: abilities=%d' % (i, mod))
+        need(mod * 12, i, 'abilities')
+        off += mod * 12
+        need(4, i, 'is_random')
+        isr = struct.unpack_from('<i', b, off)[0]
+        off += 4
+        if isr == 0:
+            need(4, i, 'is_random data')
+            off += 4
+        elif isr == 1:
+            need(8, i, 'is_random data')
+            off += 8
+        elif isr == 2:
+            need(4, i, 'is_random list')
+            n = struct.unpack_from('<i', b, off)[0]
+            off += 4
+            if not (0 <= n <= 10000):
+                raise ValueError('units: запись %d: is_random count=%d' % (i, n))
+            need(n * 8, i, 'is_random list')
+            off += n * 8
+        else:
+            raise ValueError('units: запись %d: is_random=%d (ожидалось 0..2)'
+                             % (i, isr))
+        need(12, i, 'color/waygate/creation')
+        color, waygate, cr = struct.unpack_from('<3i', b, off)
+        off += 12
+        recs.append({'raw': bytes(b[start:off]), 'uid': uid,
+                     'x': x, 'y': y, 'z': z, 'cr': cr,
+                     'color': color, 'waygate': waygate,
+                     'size': off - start})
+    return {'version': ver, 'subversion': sub, 'count': cnt,
+            'recs': recs, 'consumed': off, 'tail': bytes(b[off:])}
+
+
+def units_doo_bytes(recs, version=8, subversion=11, tail=b''):
+    """Сборка war3mapUnits.doo из записей parse_units_doo (raw)."""
+    return (b'W3do' + struct.pack('<2iI', version, subversion, len(recs))
+            + b''.join(bytes(r['raw']) for r in recs) + bytes(tail or b''))
+
+
+def unit_ref_name(uid, cr):
+    """Имя глобальной переменной юнита у редактора:
+    gg_unit_<тип>_<creation_number:04d> (десятичный, минимум 4 цифры)."""
+    return 'gg_unit_%s_%04d' % (uid, cr)
+
+
+UNIT_REF_RE = re.compile(rb'\bgg_unit_[A-Za-z0-9_]+\b')
+
+
+def scan_unit_ref_names(root):
+    """Все имена gg_unit_* в map/ и trigger/ карты (.j/.lml/.txt)."""
+    names = set()
+    for sub in ('map', 'trigger'):
+        d = os.path.join(root, sub)
+        if not os.path.isdir(d):
+            continue
+        for dp, _ds, fs in os.walk(d):
+            for f in fs:
+                if not f.endswith(('.j', '.lml', '.txt')):
+                    continue
+                try:
+                    b = io.open(os.path.join(dp, f), 'rb').read()
+                except OSError:
+                    continue
+                for m in UNIT_REF_RE.finditer(b):
+                    names.add(m.group(0).decode('ascii', 'replace'))
+    return names
+
+
+def plan_unit_transfer(src_recs, tgt_recs, mp, target_refs, donor_refs,
+                       dx, dy, bounds=None):
+    """23.12: план переноса юнитов с новой идентификацией редактора.
+    Юнит в doo = (тип, creation_number), ссылка = gg_unit_<тип>_<cr:04d>.
+    Тип переводится по mp['unit:<uid>'], координаты сдвигаются на (dx,dy),
+    cr остаётся донорским, если пара и имя свободны в приёмнике; иначе
+    выдаётся следующий свободный cr (выше всех занятых).
+    Защищаются: пары/имена юнитов приёмника, его собственные ссылки
+    (target_refs минус donor_refs) и чужие donor-ссылки. Повторный прогон
+    узнаёт уже вставленного юнита по (новый тип, x, y) и возвращает его cr.
+    Возвращает dict: added (новые записи raw), ref_map (старая ссылка донора
+    -> новая ссылка приёмника), dup, skipped, collisions, max_cr."""
+    bx0 = by0 = bx1 = by1 = None
+    if bounds:
+        bx0, by0, bx1, by1 = bounds
+    used_pairs = {(r['uid'], r['cr']) for r in tgt_recs}
+    pair_names = {unit_ref_name(r['uid'], r['cr']) for r in tgt_recs}
+    receiver_own = set(target_refs) - set(donor_refs)
+    protected = pair_names | receiver_own
+    existing_by_key = {}
+    for r in tgt_recs:
+        existing_by_key[(r['uid'], round(r['x'], 1), round(r['y'], 1))] = r
+    assigned_names = set()
+    ref_map = {}
+    added = []
+    collisions = []
+    dup = skipped = 0
+    max_cr = 0
+    for r in list(tgt_recs) + list(src_recs):
+        if isinstance(r.get('cr'), int):
+            max_cr = max(max_cr, r['cr'])
+    for nm in list(target_refs) + list(donor_refs):
+        mm = re.fullmatch(r'gg_unit_...._(\d+)', nm)
+        if mm:
+            max_cr = max(max_cr, int(mm.group(1)))
+
+    for src in src_recs:
+        uid = src['uid']
+        if uid == 'sloc':
+            continue
+        nx, ny = src['x'] + dx, src['y'] + dy
+        if bounds and (not (bx0 <= nx <= bx1) or not (by0 <= ny <= by1)):
+            skipped += 1
+            continue
+        nid = mp.get('unit:' + uid) or uid
+        if not (isinstance(nid, str) and len(nid) == 4
+                and nid.isascii()):
+            raise ValueError('units: маппинг unit:%s -> %r не 4 ASCII'
+                             % (uid, nid))
+        oldref = unit_ref_name(uid, src['cr'])
+        key = (nid, round(nx, 1), round(ny, 1))
+        if key in existing_by_key:
+            ex = existing_by_key[key]
+            ref_map[oldref] = unit_ref_name(ex['uid'], ex['cr'])
+            dup += 1
+            continue
+        cr = src['cr']
+        name = unit_ref_name(nid, cr)
+        bad = ((nid, cr) in used_pairs
+               or name in protected
+               or name in assigned_names
+               or (name != oldref and (name in target_refs
+                                      or name in donor_refs)))
+        occupied = name if bad else None
+        if bad:
+            max_cr += 1
+            while True:
+                cr = max_cr
+                name = unit_ref_name(nid, cr)
+                if ((nid, cr) not in used_pairs and name not in protected
+                        and name not in assigned_names
+                        and name not in target_refs
+                        and name not in donor_refs):
+                    break
+                max_cr += 1
+            collisions.append((oldref, occupied, name))
+        raw = bytearray(src['raw'])
+        raw[0:4] = nid.encode('ascii')
+        struct.pack_into('<f', raw, 8, nx)
+        struct.pack_into('<f', raw, 12, ny)
+        struct.pack_into('<i', raw, len(raw) - 4, cr)
+        rec = dict(src, raw=bytes(raw), uid=nid, x=nx, y=ny, cr=cr)
+        # 23.12: сохраняем старую ссылку донора (до переименования типа)
+        rec['old_ref'] = oldref
+        rec['name'] = name
+        added.append(rec)
+        used_pairs.add((nid, cr))
+        assigned_names.add(name)
+        existing_by_key[key] = rec
+        ref_map[oldref] = name
+    return {'added': added, 'ref_map': ref_map, 'dup': dup,
+            'skipped': skipped, 'collisions': collisions, 'max_cr': max_cr}
+
+
+def rewrite_unit_refs(root, ref_map, dry=False, log=print):
+    """Замена gg_unit_* в map/ и trigger/ по ref_map (только изменившиеся).
+    Возвращает список (путь, было, стало) по файлам; при dry не пишет."""
+    changes = {a: b for a, b in ref_map.items() if a != b}
+    if not changes:
+        return []
+    pats = [(re.compile(rb'\b' + re.escape(a.encode('ascii')) + rb'\b'),
+             b.encode('ascii')) for a, b in sorted(changes.items())]
+    out = []
+    for sub in ('map', 'trigger'):
+        d = os.path.join(root, sub)
+        if not os.path.isdir(d):
+            continue
+        for dp, _ds, fs in os.walk(d):
+            for f in fs:
+                if not f.endswith(('.j', '.lml', '.txt')):
+                    continue
+                p = os.path.join(dp, f)
+                try:
+                    b = io.open(p, 'rb').read()
+                except OSError:
+                    continue
+                b2 = b
+                for pat, rep in pats:
+                    b2 = pat.sub(rep, b2)
+                if b2 != b:
+                    out.append(p)
+                    if not dry:
+                        io.open(p, 'wb').write(b2)
+    if out:
+        log('units: ссылки gg_unit_* переименованы в файлах: %d%s'
+            % (len(out), ' (dry-run)' if dry else ''))
+    return out
+
+
+def planned_unit_ref_map(src_root, tgt_root, mp, cfg):
+    """23.12: карта старое имя gg_unit донора -> новое имя приёмника,
+    которую этап geometry применит при переносе юнитов. Нужна этапу code,
+    чтобы null-конверт не обнулил ссылки до переименования. Возвращает {}
+    при выключенной геометрии/юнитах, авто-offset или ошибке чтения файлов."""
+    geo = cfg.get('geometry') or {}
+    if not geo.get('enabled'):
+        return {}
+    types = geo.get('types') or {}
+    if types.get('units') is False:
+        return {}
+    off = geo.get('offset')
+    if not (isinstance(off, (list, tuple)) and len(off) == 2):
+        return {}
+    try:
+        dx, dy = float(off[0]), float(off[1])
+        sw = os.path.join(src_root, 'map', 'war3map.w3e')
+        tw = os.path.join(tgt_root, 'map', 'war3map.w3e')
+        t = parse_w3e(tw)
+        bx0, by0 = t['cx'], t['cy']
+        bx1 = bx0 + t['Mx'] * 128.0
+        by1 = by0 + t['My'] * 128.0
+        pb = geo.get('playable')
+        if (isinstance(pb, (list, tuple)) and len(pb) == 4
+                and all(isinstance(v, (int, float)) for v in pb)
+                and pb[2] > pb[0] and pb[3] > pb[1]):
+            bounds = tuple(float(v) for v in pb)
+        else:
+            bounds = parse_w3i_playable(os.path.join(tgt_root, 'map'),
+                                        bx0, by0, bx1, by1) or (bx0, by0, bx1, by1)
+        sd = os.path.join(src_root, 'map', 'war3mapUnits.doo')
+        td = os.path.join(tgt_root, 'map', 'war3mapUnits.doo')
+        if not (os.path.isfile(sd) and os.path.isfile(td)):
+            return {}
+        s_parsed = parse_units_doo(io.open(sd, 'rb').read())
+        t_parsed = parse_units_doo(io.open(td, 'rb').read())
+        plan = plan_unit_transfer(
+            s_parsed['recs'], t_parsed['recs'], mp,
+            scan_unit_ref_names(tgt_root), scan_unit_ref_names(src_root),
+            dx, dy, bounds=bounds)
+        return plan['ref_map']
+    except (ValueError, OSError):
+        return {}
+
+
 # 03.11: области (war3map.w3r). Формат разобран эмпирически
 # (docs/session-2026-11-02-dedup-shift-coords.md; проверено на LG 1 запись
 # и LOWSTOUFS/LOWWWW 203 записи). 23.12 уточнён по картам EX4/FW/LOWWWW:
@@ -1168,65 +1479,62 @@ def main():
         if not (os.path.exists(su) and os.path.exists(tu)):
             print('geometry: нет war3mapUnits.doo — units пропущены')
             return
-        s_u = io.open(su, 'rb').read()
-        t_u = io.open(tu, 'rb').read()
-        if len(t_u) < 16 or len(s_u) < 16:
-            print('geometry: war3mapUnits.doo короче заголовка — units пропущены')
+        try:
+            s_parsed = parse_units_doo(io.open(su, 'rb').read())
+            t_parsed = parse_units_doo(io.open(tu, 'rb').read())
+        except ValueError as ex:
+            print('geometry: war3mapUnits.doo не разобран (%s) — units пропущены' % ex)
             return
-        t_cnt = int.from_bytes(t_u[12:16], 'little')
-        s_cnt = int.from_bytes(s_u[12:16], 'little')
-        new_units = bytearray(t_u)
-        added_u = skipped_u = 0
-        # 22.10 (защита): дедупликация как в декоре — если в приёмнике
-        # уже стоит запись с теми же (id, x, y), вставка пропускается.
-        # Повторный прогон не задваивает юнитов
-        u_keys = set()
-        for i in range(t_cnt):
-            o = 16 + i * 111
-            ux, uy = struct.unpack('<2f', t_u[o+8:o+16])
-            u_keys.add((t_u[o:o+4].decode('ascii', errors='replace'),
-                        round(ux, 1), round(uy, 1)))
-        dup_u = 0
-        for i in range(s_cnt):
-            off = 16 + i * 111
-            rec = bytearray(s_u[off:off+111])
-            uid = rec[0:4].decode('ascii', errors='replace')
-            if uid == 'sloc':
-                continue
-            x, y, z = struct.unpack('<3f', bytes(rec[8:20]))
-            nx, ny = x + dx, y + dy
-            # 07.11: отсев по ИГРОВОЙ области, а не по всему полю w3e
-            if not (PX0 <= nx <= PX1) or not (PY0 <= ny <= PY1):
-                skipped_u += 1
-                continue
-            nid = mp.get('unit:' + uid) or uid
-            key = (nid, round(nx, 1), round(ny, 1))
-            if key in u_keys:
-                dup_u += 1
-                continue
-            rec[0:4] = nid.encode('ascii')
-            struct.pack_into('<f', rec, 8, nx)
-            struct.pack_into('<f', rec, 12, ny)
+        t_cnt = len(t_parsed['recs'])
+        s_cnt = len(s_parsed['recs'])
+        target_refs = scan_unit_ref_names(tgt)
+        donor_refs = scan_unit_ref_names(src)
+        plan = plan_unit_transfer(
+            s_parsed['recs'], t_parsed['recs'], mp, target_refs, donor_refs,
+            dx, dy, bounds=(PX0, PY0, PX1, PY1))
+        added_u = len(plan['added'])
+        skipped_u = plan['skipped']
+        dup_u = plan['dup']
+        for rec in plan['added']:
             if recount_z:
-                _nz_u = terrain_z(heights, Mx, My, nx, ny, _tgt_cx, _tgt_cy)
+                _nz_u = terrain_z(heights, Mx, My, rec['x'], rec['y'],
+                                  _tgt_cx, _tgt_cy)
                 _nz_u = float(math.floor(_nz_u / 2.0) * 2.0)
-                struct.pack_into('<f', rec, 16, _nz_u)
-            new_units += rec
-            u_keys.add(key)   # повтор в доноре = одна вставка
-            added_u += 1
-        struct.pack_into('<I', new_units, 12, t_cnt + added_u)
-        print('units: было %d, добавится %d, пропущено (вне игровой области) %d, дублей %d'
-              % (t_cnt, added_u, skipped_u, dup_u)
+                raw = bytearray(rec['raw'])
+                struct.pack_into('<f', raw, 16, _nz_u)
+                rec['raw'] = bytes(raw)
+                rec['z'] = _nz_u
+            t_parsed['recs'].append(rec)
+        print('units: было %d, добавится %d, пропущено (вне игровой области) %d, '
+              'дублей %d, смен id %d'
+              % (t_cnt, added_u, skipped_u, dup_u, len(plan['collisions']))
               + (' (повторный прогон — вставки уже стоят)' if dup_u else ''))
+        if plan['collisions']:
+            print('units: конфликтов имён с приёмником/донором: %d'
+                  % len(plan['collisions']))
+            for old, occ, new in plan['collisions'][:10]:
+                print('  id занят: %s (конфликт с %s) -> %s' % (old, occ, new))
+        remap_n = sum(1 for a, b in plan['ref_map'].items() if a != b)
+        if remap_n:
+            print('units: ссылок gg_unit_* к переименованию: %d' % remap_n)
+            for a, b in sorted(plan['ref_map'].items()):
+                if a != b:
+                    print('  %s -> %s' % (a, b))
         if dry:
             print('(dry-run: units не записан)')
+            rewrite_unit_refs(tgt, plan['ref_map'], dry=True, log=print)
         else:
-            io.open(os.path.join(tgt_map, 'war3mapUnits.doo'), 'wb').write(bytes(new_units))
-            # проверка
-            chk = io.open(os.path.join(tgt_map, 'war3mapUnits.doo'), 'rb').read()
-            exp = 16 + (t_cnt + added_u) * 111
-            assert len(chk) == exp, 'units размер %d != %d' % (len(chk), exp)
-            print('units записан, размер ок:', exp)
+            if added_u:
+                data = units_doo_bytes(t_parsed['recs'], t_parsed['version'],
+                                       t_parsed['subversion'], t_parsed['tail'])
+                io.open(tu, 'wb').write(data)
+                chk = parse_units_doo(io.open(tu, 'rb').read())
+                assert len(chk['recs']) == t_cnt + added_u, \
+                    'units перечитан неверно: %d != %d' % (len(chk['recs']),
+                                                          t_cnt + added_u)
+                print('units записан: записей %d, размер %d байт'
+                      % (len(chk['recs']), len(data)))
+            rewrite_unit_refs(tgt, plan['ref_map'], dry=False, log=print)
 
 if __name__ == '__main__':
     main()

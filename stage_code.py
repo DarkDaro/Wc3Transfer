@@ -698,25 +698,40 @@ def dedup_globals_tree(trig_tgt, protect_rels, stats,
     return n
 
 
-def doo_unit_types(p):
-    """21.09: типы юнитов на карте приёмника (map/war3mapUnits.doo).
-    Формат: 'W3do'(4) ver(4) subver(4) num(4), записи с 16, шаг 111 байт
-    (fixed + itemdata), typeId = первые 4 байта записи. Валидация:
-    найденных позиций >= num-2 иначе предупреждение."""
-    import struct
-    out = set()
+def _parse_units(p):
+    """23.12: разбор war3mapUnits.doo общим парсером stage_geometry
+    (записи переменной длины, а не фиксированные 111 байт)."""
+    import stage_geometry as sg
     if not os.path.exists(p):
-        return out, 0
-    s = io.open(p, 'rb').read()
-    num = struct.unpack_from('<I', s, 12)[0]
-    for i in range(num):
-        off = 16 + i * 111
-        if off + 4 > len(s):
-            break
-        rc = s[off:off + 4].decode('latin-1', errors='replace')
+        return None
+    try:
+        return sg.parse_units_doo(io.open(p, 'rb').read())
+    except ValueError as ex:
+        print('war3mapUnits.doo не разобран (%s)' % ex)
+        return None
+
+
+def doo_unit_types(p):
+    """21.09/23.12: типы юнитов на карте приёмника (map/war3mapUnits.doo)."""
+    w = _parse_units(p)
+    if w is None:
+        return set(), 0
+    out = set()
+    for r in w['recs']:
+        rc = r['uid']
         if re.match(r'^[A-Za-z][0-9A-Za-z]{3}$', rc):
             out.add(rc)
-    return out, num
+    return out, w['count']
+
+
+def doo_unit_ref_names(p):
+    """23.12: точные имена gg_unit_<тип>_<cr:04d>, которые редактор
+    объявит для юнитов doo (пара тип + creation_number, не только тип)."""
+    import stage_geometry as sg
+    w = _parse_units(p)
+    if w is None:
+        return set()
+    return {sg.unit_ref_name(r['uid'], r['cr']) for r in w['recs']}
 
 
 def cat_parse_flags(text):
@@ -864,8 +879,23 @@ def main():
     null_hits = set()
     doo_p = os.path.join(tgt, 'map', 'war3mapUnits.doo')
     map_units, doo_n = doo_unit_types(doo_p)
+    map_unit_refs = doo_unit_ref_names(doo_p)
     if map_units:
         print('типов юнитов на карте приёмника (doo):', len(map_units), '(записей:', str(doo_n) + ')')
+    # 23.12: если этап geometry перенесёт юнитов донора и переименует их
+    # ссылки, не обнуляем эти gg_unit_* на этапе code (иначе geometry
+    # уже нечего будет переименовывать). Планируем имена тем же кодом.
+    geom_unit_refs = set()
+    if cfg.get('geometry', {}).get('enabled') and \
+            (cfg.get('geometry', {}).get('types') or {}).get('units', True):
+        try:
+            import stage_geometry as _sg
+            geom_unit_refs = _sg.planned_unit_ref_map(src, tgt, mp, cfg) or {}
+            geom_unit_refs = set(geom_unit_refs)
+        except Exception as ex:
+            print('планирование gg_unit для geometry не удалось (%s) — '
+                  'null-конверт работает по старому' % ex)
+            geom_unit_refs = set()
 
     # 20.09 fix №3: однопроходная замена литералов. Цикл замен подряд
     # давал ЦЕПНЫЕ подмены (A001->B002, затем свежевставленный B002->X003).
@@ -1513,10 +1543,17 @@ def main():
         # переменная -> каскад ошибок компиляции.
         if cfg['code'].get('null_broken_gguits', True) and map_units is not None:
             def _gg_null(m):
-                if m.group(1).lower() not in map_units and m.group(1) not in map_units:
-                    null_hits.add(m.group(0))
+                ref = m.group(0)
+                if ref in map_unit_refs or ref in geom_unit_refs:
+                    return ref
+                # 23.12: тип есть, но пары (тип, creation_number) нет —
+                # редактор такую переменную не объявит, тоже null.
+                if (m.group(1).lower() not in map_units
+                        and m.group(1) not in map_units) or \
+                        ref not in map_unit_refs:
+                    null_hits.add(ref)
                     return 'null'
-                return m.group(0)
+                return ref
             s2 = re.sub(r'gg_unit_([A-Za-z0-9]{4})_\w+', _gg_null, s2)
 
         if True:
@@ -1684,10 +1721,15 @@ def main():
         # 21.09: null-конверт и в шапке (code.j донора тоже ссылается на юнитов)
         if cfg['code'].get('null_broken_gguits', True) and map_units is not None:
             def _gg_null_h(m):
-                if m.group(1).lower() not in map_units and m.group(1) not in map_units:
-                    null_hits.add(m.group(0))
+                ref = m.group(0)
+                if ref in map_unit_refs or ref in geom_unit_refs:
+                    return ref
+                if (m.group(1).lower() not in map_units
+                        and m.group(1) not in map_units) or \
+                        ref not in map_unit_refs:
+                    null_hits.add(ref)
                     return 'null'
-                return m.group(0)
+                return ref
             hs2 = re.sub(r'gg_unit_([A-Za-z0-9]{4})_\w+', _gg_null_h, hs2)
         if header_mode == 'append':
             # 21.09 v2: globals донора НЕ дописываются в конец —

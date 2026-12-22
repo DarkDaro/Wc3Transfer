@@ -17,7 +17,8 @@
 #      как в stage_verify и в дедупе мержа);
 #   4) map/war3map.doo — дубли (id, x, y) декора (округление 0.1, как в
 #      дедупе stage_geometry);
-#   5) map/war3mapUnits.doo — дубли (id, x, y) юнитов (записи 111 байт);
+#   5) map/war3mapUnits.doo — дубли (id, x, y) юнитов (23.12: переменная
+#      длина записи, общий разбор stage_geometry.parse_units_doo);
 #   6) trigger/catalog.lml — дубли секций и записей внутри секции
 #      (редактор такие записи дублирует в дереве триггеров);
 #   7) trigger/variable.lml — дубли имён переменных (vl_parse молча берёт
@@ -59,7 +60,8 @@ map/war3map.imp — дубли путей (сравнение без учёта 
 как в stage_verify и в дедупе мержа);
 4) map/war3map.doo — дубли (id, x, y) декора (округление 0.1, как в
 дедупе stage_geometry);
-5) map/war3mapUnits.doo — дубли (id, x, y) юнитов (записи 111 байт);
+5) map/war3mapUnits.doo — дубли (id, x, y) юнитов (23.12: переменная
+длина записи, разбор stage_geometry.parse_units_doo);
 6) trigger/catalog.lml — дубли секций и записей внутри секции
 (редактор такие записи дублирует в дереве триггеров);
 7) trigger/variable.lml — дубли имён переменных (vl_parse молча берёт
@@ -176,28 +178,16 @@ def check_w3r(path):
 
 def check_doo(path, rec_size=None):
     """Дубли (id, x, y) в war3map.doo (parse_doo) или war3mapUnits.doo
-    (записи 111 байт, заголовок 16). Округление координат 0.1 — как в
-    дедупе stage_geometry."""
+    (23.12: переменная длина записи, разбор stage_geometry.parse_units_doo).
+    Округление координат 0.1 — как в дедупе stage_geometry."""
     b = io.open(path, 'rb').read()
     if rec_size is None:
         recs, tail = stage_geometry.parse_doo(b)
         items = [(r['id'], r['x'], r['y']) for r in recs]
         return items, 0
-    if len(b) < 16:
-        raise ValueError('короче заголовка (%d байт)' % len(b))
-    cnt = int.from_bytes(b[12:16], 'little')
-    exp = 16 + cnt * rec_size
-    tail = len(b) - exp
-    if tail < 0:
-        raise ValueError('обрыв: записей %d заявлено, байт хватает на %d'
-                         % (cnt, (len(b) - 16) // rec_size))
-    items = []
-    for i in range(cnt):
-        o = 16 + i * rec_size
-        uid = b[o:o + 4].decode('ascii', errors='replace')
-        x, y = struct.unpack('<2f', b[o + 8:o + 16])
-        items.append((uid, x, y))
-    return items, tail
+    w = stage_geometry.parse_units_doo(b)
+    items = [(r['uid'], r['x'], r['y']) for r in w['recs']]
+    return items, len(w['tail'])
 
 
 def dedup_pairs(items):
@@ -460,7 +450,8 @@ def _mk_doo(dup):
 
 
 def _mk_units(dup):
-    """war3mapUnits.doo: записи по 111 байт."""
+    """war3mapUnits.doo: минимальные записи по 111 байт (23.12: заголовок
+    W3do, version/subversion, count — как у настоящего файла)."""
     def rec(uid, x, y):
         r = bytearray(111)
         r[0:4] = uid.encode('ascii')
@@ -469,7 +460,8 @@ def _mk_units(dup):
     body = rec('H000', 5.0, 6.0)
     if dup:
         body += rec('H000', 5.0, 6.0)
-    return struct.pack('<4i', 7, 11, 0, 1 if not dup else 2) + body
+    return (b'W3do' + struct.pack('<2iI', 8, 11, 1 if not dup else 2)
+            + body)
 
 
 def selftest():

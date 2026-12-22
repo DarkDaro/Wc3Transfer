@@ -13,8 +13,10 @@
 #      свободное имя <имя>_2, _3... и переписывает ссылки в дереве триггеров.
 #   5. Области, которых нет ни у приёмника, ни у донора, выводит отдельным
 #      списком (замена на null или создание вручную — решение человека).
-# Для юнитов: считает gg_unit_* по типам и сверяет тип с war3mapUnits.doo
-# приёмника; список нерешённых можно сохранить (--units-list).
+# Для юнитов: считает gg_unit_* и сверяет точную пару (тип, creation_number)
+# с war3mapUnits.doo приёмника (тип есть, а пары нет — редактор переменную не
+# объявит); список нерешённых можно сохранить (--units-list). Загрузка
+# ссылок и перезапись идут и по map/, и по trigger/.
 #
 # Режимы:
 #   python tool_region_refs.py <lni-карта> [--source <донор>] [--dx N] [--dy N]
@@ -53,32 +55,40 @@ def load_regions(map_root):
 
 
 def scan_trigger_refs(map_root):
-    """-> ({ref: set(относительных путей)}, {ref: set(путей)}) для rct/unit."""
-    root = os.path.join(map_root, 'trigger')
+    """-> ({ref: set(относительных путей)}, {ref: set(путей)}) для rct/unit.
+    23.12: сканируются и map/, и trigger/ — ссылки бывают в монолите
+    map/war3map.j, а не только в триггерах."""
     rct, unit = {}, {}
-    if not os.path.isdir(root):
-        return rct, unit
-    for dp, ds, fs in os.walk(root):
-        for f in fs:
-            if not f.endswith(SCAN_EXT):
-                continue
-            p = os.path.join(dp, f)
-            rel = os.path.relpath(p, map_root).replace(os.sep, '/')
-            b = io.open(p, 'rb').read()
-            for m in REF_RE.finditer(b):
-                rct.setdefault(m.group(0).decode('ascii'), set()).add(rel)
-            for m in UNIT_RE.finditer(b):
-                unit.setdefault(m.group(0).decode('ascii'), set()).add(rel)
+    for sub in ('map', 'trigger'):
+        root = os.path.join(map_root, sub)
+        if not os.path.isdir(root):
+            continue
+        for dp, ds, fs in os.walk(root):
+            for f in fs:
+                if not f.endswith(SCAN_EXT):
+                    continue
+                p = os.path.join(dp, f)
+                rel = os.path.relpath(p, map_root).replace(os.sep, '/')
+                b = io.open(p, 'rb').read()
+                for m in REF_RE.finditer(b):
+                    rct.setdefault(m.group(0).decode('ascii'), set()).add(rel)
+                for m in UNIT_RE.finditer(b):
+                    unit.setdefault(m.group(0).decode('ascii'), set()).add(rel)
     return rct, unit
 
 
 def doo_unit_types(map_root):
+    """-> (множество типов, число записей, множество точных имён gg_unit_*).
+    23.12: имена считаются по парам (тип, creation_number) из переменного
+    разбора doo — тип есть, а пары нет, значит редактор переменную не
+    объявит."""
     p = os.path.join(map_root, 'map', 'war3mapUnits.doo')
     try:
         types, num = sc.doo_unit_types(p)
-        return types, num
+        names = sc.doo_unit_ref_names(p)
+        return types, num, names
     except Exception:
-        return set(), 0
+        return set(), 0, set()
 
 
 def plan_regions(tgt_root, src_root, dx, dy):
@@ -143,22 +153,25 @@ def apply_regions(tgt_root, src_root, dx, dy, plan, log=print):
             raise AssertionError('w3r перечитан неверно')
         wp = os.path.join(tgt_root, 'map', 'war3map.w3r')
         changed.append((wp, bytes(nb)))
-    # переписываем только переименованные ссылки в дереве триггеров
+    # переписываем только переименованные ссылки в map/ и trigger/
     if plan['rename_map']:
-        trig = os.path.join(tgt_root, 'trigger')
         pats = [(re.compile(rb'\b' + re.escape(a.encode()) + rb'\b'),
                  b.encode()) for a, b in plan['rename_map'].items()]
-        for dp, ds, fs in os.walk(trig):
-            for f in fs:
-                if not f.endswith(SCAN_EXT):
-                    continue
-                p = os.path.join(dp, f)
-                b = io.open(p, 'rb').read()
-                b2 = b
-                for pat, rep in pats:
-                    b2 = pat.sub(rep, b2)
-                if b2 != b:
-                    changed.append((p, b2))
+        for sub in ('map', 'trigger'):
+            trig = os.path.join(tgt_root, sub)
+            if not os.path.isdir(trig):
+                continue
+            for dp, ds, fs in os.walk(trig):
+                for f in fs:
+                    if not f.endswith(SCAN_EXT):
+                        continue
+                    p = os.path.join(dp, f)
+                    b = io.open(p, 'rb').read()
+                    b2 = b
+                    for pat, rep in pats:
+                        b2 = pat.sub(rep, b2)
+                    if b2 != b:
+                        changed.append((p, b2))
     if not changed:
         log('region_refs: изменений нет')
         return []
@@ -232,19 +245,34 @@ def main(argv):
         if changed:
             log('region_refs записано файлов: %d' % len(changed))
     # юниты
-    types, num = doo_unit_types(tgt)
-    absent = sorted(k for k in plan['unit_refs']
-                    if k.split('_')[2] not in types if len(k.split('_')) >= 4)
+    types, num, unit_names = doo_unit_types(tgt)
+    absent_type = []
+    absent_pair = []
+    absent = []
+    for k in sorted(plan['unit_refs']):
+        parts = k.split('_')
+        t = parts[2] if len(parts) >= 4 else ''
+        if k in unit_names:
+            continue
+        absent.append(k)
+        if t not in types:
+            absent_type.append(k)
+        else:
+            absent_pair.append(k)
     log('юниты: ссылок gg_unit_* %d, типов в war3mapUnits.doo %d '
-        '(записей %d), ссылок на отсутствующий тип %d'
-        % (len(plan['unit_refs']), len(types), num, len(absent)))
+        '(записей %d), отсутствующий тип у %d, тип есть а пары (тип,cr) '
+        'нет у %d'
+        % (len(plan['unit_refs']), len(types), num,
+           len(absent_type), len(absent_pair)))
     if units_list:
         io.open(units_list, 'w', encoding='utf-8').write(
             '\n'.join(sorted(k for k in plan['unit_refs'])) + '\n')
         log('список gg_unit_* сохранён: %s' % units_list)
     if not quiet and absent:
-        for k in absent:
-            log('  ? %s <- %s' % (k, ', '.join(sorted(plan['unit_refs'][k])[:3])))
+        for k in absent[:200]:
+            kind = 'нет типа' if k in absent_type else 'нет пары'
+            log('  ? %s [%s] <- %s'
+                % (k, kind, ', '.join(sorted(plan['unit_refs'][k])[:3])))
     return 1 if (plan['unresolved'] or absent) else 0
 
 
