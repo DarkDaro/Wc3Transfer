@@ -432,6 +432,7 @@ def run(root, dx, dy, apply=False, vars_on=False, force=False, quiet=False,
     if not files:
         print('ОШИБКА: .j не найдено в %s' % root)
         return 2
+    root_is_file = os.path.isfile(root)
     base = os.path.abspath(backup_dir) if backup_dir else _backup_base(root)
     state = _load_state(base)
     stamp = time.strftime('%Y%m%d-%H%M%S')
@@ -461,7 +462,8 @@ def run(root, dx, dy, apply=False, vars_on=False, force=False, quiet=False,
     reverted = 0
     for p in files:
         text = texts[p]
-        rel = os.path.relpath(p, root).replace(os.sep, '/')
+        rel = (os.path.basename(p) if root_is_file
+               else os.path.relpath(p, root).replace(os.sep, '/'))
         md5 = _md5(p)
         rec = (state.get('files') or {}).get(rel)
         if rec and rec.get('md5_after') == md5 and not force:

@@ -65,5 +65,25 @@ check('_pair X<->Y', T._pair('udg_Pos_X') == 'udg_Pos_Y')
 check('_pair x<->y', T._pair('s__RunesLib__x') == 's__RunesLib__y')
 check('_pair не для angle', T._pair('udg_Angle') is None)
 
+# 6. Сдвиг одного файла (--apply): rel — имя файла, не '.', бэкап цел.
+tmpf = tempfile.mkdtemp(prefix='shiftfile_')
+one = os.path.join(tmpf, 'trigger', 'X', 'one.j')
+os.makedirs(os.path.dirname(one))
+io.open(one, 'w', encoding='utf-8', newline='').write(
+    'function f takes nothing returns nothing\r\n'
+    '    set p = Location(100.0, 200.0)\r\n'
+    'endfunction\r\n')
+bakf = os.path.join(tmpf, 'bak')
+rf = T.run(one, 10.0, 20.0, apply=True, backup_dir=bakf)
+txtf = io.open(one, encoding='utf-8').read()
+stf = json.load(io.open(os.path.join(bakf, 'shift_state.json'),
+                        encoding='utf-8'))
+check('один файл: rc 0 и координаты сдвинуты',
+      rf == 0 and 'Location(110.0, 220.0)' in txtf, txtf)
+check('один файл: ключ состояния — имя файла',
+      list(stf.get('files', {})) == ['one.j'], repr(stf))
+check('один файл: бэкап one.j записан',
+      os.path.isfile(os.path.join(bakf, 'one.j')))
+
 print('\nИТОГ: %s' % ('PASS' if not fails else 'FAIL: ' + ', '.join(fails)))
 sys.exit(0 if not fails else 1)
