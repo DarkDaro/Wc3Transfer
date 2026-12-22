@@ -112,6 +112,71 @@ def _read_lines(path):
 
 NUM_LIT = r'(-?\d+(?:\.\d*)?|\.\d+)'
 
+# 22.12: мировые координаты — аргументы нативов/обёрток (индекс, ось).
+# Длинные имена раньше: SetUnitPosition не съест SetUnitPositionLoc,
+# IssuePointOrderById — IssuePointOrder. Индекс CreateFogModifierRadius:
+# радиус (2) не координата; CreateTexttag (обёртка SG): x,y = 3,4.
+WORLD_COORD_ARGS = {
+    'Rect': ((0, 'x'), (1, 'y'), (2, 'x'), (3, 'y')),
+    'SetRect': ((1, 'x'), (2, 'y'), (3, 'x'), (4, 'y')),
+    'Location': ((0, 'x'), (1, 'y')),
+    'MoveLocation': ((1, 'x'), (2, 'y')),
+    'CreateUnit': ((2, 'x'), (3, 'y')),
+    'CreateCorpse': ((2, 'x'), (3, 'y')),
+    'SetUnitPosition': ((1, 'x'), (2, 'y')),
+    'SetUnitX': ((1, 'x'),),
+    'SetUnitY': ((1, 'y'),),
+    'CreateItem': ((1, 'x'), (2, 'y')),
+    'SetItemPosition': ((1, 'x'), (2, 'y')),
+    'IssuePointOrder': ((2, 'x'), (3, 'y')),
+    'IssuePointOrderById': ((2, 'x'), (3, 'y')),
+    'CreateDestructable': ((1, 'x'), (2, 'y')),
+    'CreateDestructableZ': ((1, 'x'), (2, 'y')),
+    'CreateDeadDestructable': ((1, 'x'), (2, 'y')),
+    'CreateDeadDestructableZ': ((1, 'x'), (2, 'y')),
+    'SetDestructablePosition': ((1, 'x'), (2, 'y')),
+    'CreateBlightedGoldmine': ((1, 'x'), (2, 'y')),
+    'PanCameraTo': ((0, 'x'), (1, 'y')),
+    'PanCameraToTimed': ((0, 'x'), (1, 'y')),
+    'PanCameraToWithZ': ((0, 'x'), (1, 'y')),
+    'PanCameraToTimedWithZ': ((0, 'x'), (1, 'y')),
+    'SetCameraPosition': ((0, 'x'), (1, 'y')),
+    'SetCameraQuickPosition': ((0, 'x'), (1, 'y')),
+    'SetCameraRotateMode': ((0, 'x'), (1, 'y')),
+    'CameraSetupSetDestPosition': ((1, 'x'), (2, 'y')),
+    'AddSpecialEffect': ((1, 'x'), (2, 'y')),
+    'AddLightning': ((2, 'x'), (3, 'y'), (4, 'x'), (5, 'y')),
+    'AddLightningEx': ((2, 'x'), (3, 'y'), (5, 'x'), (6, 'y')),
+    'CreateUbersplat': ((0, 'x'), (1, 'y')),
+    'SetBlight': ((1, 'x'), (2, 'y')),
+    'SetTerrainPathable': ((0, 'x'), (1, 'y')),
+    'SetTerrainType': ((0, 'x'), (1, 'y')),
+    'PingMinimap': ((0, 'x'), (1, 'y')),
+    'PingMinimapEx': ((0, 'x'), (1, 'y')),
+    'GroupEnumUnitsInRange': ((1, 'x'), (2, 'y')),
+    'GroupEnumUnitsInRangeCounted': ((1, 'x'), (2, 'y')),
+    'ReviveHero': ((1, 'x'), (2, 'y')),
+    'CreateFogModifierRadius': ((3, 'x'), (4, 'y')),
+    'MoveRectTo': ((1, 'x'), (2, 'y')),
+    'SetTextTagPos': ((1, 'x'), (2, 'y')),
+    'CreateTexttag': ((3, 'x'), (4, 'y')),
+    'SGCreateTexttag': ((3, 'x'), (4, 'y')),
+    'CreatePotion': ((0, 'x'), (1, 'y')),
+    'SGCreatePotion': ((0, 'x'), (1, 'y')),
+}
+_WORLD_ORDER = sorted(WORLD_COORD_ARGS, key=len, reverse=True)
+_PART_LIT = re.compile(
+    r'^([-+]?(?:\d+(?:\.\d*)?|\.\d+))(\s*(?:[+\-*/].*)?)$', re.S)
+_SET_COORD = re.compile(
+    r'^(\s*set\s+)([A-Za-z_]\w*?)_([XxYy])'
+    r'(\s*(?:\[[^\]]*\])?\s*=\s*)'
+    r'([-+]?(?:\d+(?:\.\d*)?|\.\d+))(\s*(?:[+\-*/].*)?)$')
+_STAT_KEYS = {
+    'Rect': 'rect', 'SetRect': 'rect',
+    'Location': 'loc', 'MoveLocation': 'loc',
+    'CreateUnit': 'unit',
+}
+
 # 07.11b: ASCII-метка версии логики сдвига. Печатается в лог этапа code
 # при активном сдвиге и ищется findstr'ом БЕЗ кириллицы (findstr с
 # кириллическим образцом против UTF-8 файла молча не находит из-за
@@ -170,38 +235,133 @@ def _shift_num(tok, d):
     return str(int(round(v)))
 
 
-def _shift_line(line, dx, dy, stats):
-    """Сдвиг числовых литералов в ОДНОЙ строке (те же 4 паттерна).
-    Выделено из shift_coords_in_code для построчного предохранителя."""
-    def _4args():
-        return (NUM_LIT, NUM_LIT, NUM_LIT, NUM_LIT)
-    line = re.sub(r'\bRect\(\s*%s\s*,\s*%s\s*,\s*%s\s*,\s*%s\s*\)' % _4args(),
-                  lambda m: (stats.__setitem__('rect', stats['rect'] + 1) or
-                             'Rect(%s, %s, %s, %s)' % (
-                                 _shift_num(m.group(1), dx),
-                                 _shift_num(m.group(2), dy),
-                                 _shift_num(m.group(3), dx),
-                                 _shift_num(m.group(4), dy))), line)
-    line = re.sub(r'\bSetRect\(\s*([^,\)\r\n]+),\s*%s\s*,\s*%s\s*,\s*%s\s*,\s*%s\s*\)'
-                  % _4args(),
-                  lambda m: (stats.__setitem__('rect', stats['rect'] + 1) or
-                             'SetRect(%s, %s, %s, %s, %s)' % (m.group(1),
-                                 _shift_num(m.group(2), dx),
-                                 _shift_num(m.group(3), dy),
-                                 _shift_num(m.group(4), dx),
-                                 _shift_num(m.group(5), dy))), line)
-    line = re.sub(r'\bLocation\(\s*%s\s*,\s*%s\s*\)' % (NUM_LIT, NUM_LIT),
-                  lambda m: (stats.__setitem__('loc', stats['loc'] + 1) or
-                             'Location(%s, %s)' % (_shift_num(m.group(1), dx),
-                                                   _shift_num(m.group(2), dy))), line)
-    line = re.sub(r'\bCreateUnit\(\s*([^,]+?),\s*([^,]+?),\s*%s\s*,\s*%s\s*,'
-                  % (NUM_LIT, NUM_LIT),
-                  lambda m: (stats.__setitem__('unit', stats['unit'] + 1) or
-                             'CreateUnit(%s, %s, %s, %s,' % (
-                                 m.group(1), m.group(2),
-                                 _shift_num(m.group(3), dx),
-                                 _shift_num(m.group(4), dy))), line)
-    return line
+def _split_args(body):
+    """Смещения аргументов внутри тела вызова: [(start, end)]."""
+    spans = []
+    depth = 0
+    q = None
+    start = 0
+    i = 0
+    n = len(body)
+    while i < n:
+        ch = body[i]
+        if q:
+            if ch == '\\':
+                i += 2
+                continue
+            if ch == q:
+                q = None
+        elif ch in '\'"':
+            q = ch
+        elif ch == '(':
+            depth += 1
+        elif ch == ')':
+            depth -= 1
+        elif ch == ',' and depth == 0:
+            spans.append((start, i))
+            start = i + 1
+        i += 1
+    spans.append((start, n))
+    return spans
+
+
+def _match_close(text, open_pos):
+    """Индекс ')' для '(' в open_pos или -1 (с учётом строк)."""
+    depth = 0
+    q = None
+    i = open_pos
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if q:
+            if ch == '\\':
+                i += 2
+                continue
+            if ch == q:
+                q = None
+        elif ch in '\'"':
+            q = ch
+        elif ch == '(':
+            depth += 1
+        elif ch == ')':
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    return -1
+
+
+def _shift_line(line, dx, dy, stats, varmode=None):
+    """Сдвиг числовых литералов в одной строке.
+    22.12: не только Rect/SetRect/Location/CreateUnit, а все
+    WORLD_COORD_ARGS; литерал может стоять в начале выражения
+    ('1900.+dist' — сдвигается только база, хвост остаётся). Плюс
+    присвоения таблиц координат set <имя>_X/_Y[...]=<литерал>.
+    varmode: None — суффиксы X/Y; 'all' — X/Y и x/y."""
+    from tool_trig_scan import line_mask_ex
+    mask, _blk, _in_str = line_mask_ex(line, False, False)
+    reps = []   # (start, end, new_text, counter_key, count)
+    for name in _WORLD_ORDER:
+        for mt in re.finditer(
+                r'(?<![A-Za-z0-9_])' + name + r'\s*\(', line):
+            if mask[mt.start()] != 0:
+                continue
+            op = mt.end() - 1
+            cl = _match_close(line, op)
+            if cl < 0:
+                continue
+            body = line[op + 1:cl]
+            spans = _split_args(body)
+            arg_texts = [body[s:e] for s, e in spans]
+            changed = 0
+            ok = True
+            for idx, axis in WORLD_COORD_ARGS[name]:
+                if idx >= len(spans):
+                    ok = False
+                    break
+                core = arg_texts[idx].strip()
+                lm = _PART_LIT.match(core)
+                if not lm:
+                    ok = False
+                    break
+                num = lm.group(1)
+                new = _shift_num(num, dx if axis == 'x' else dy)
+                if new != num:
+                    arg_texts[idx] = new + core[len(num):]
+                    changed += 1
+            if not ok or not changed:
+                continue
+            new_body = ', '.join(a.strip() for a in arg_texts)
+            reps.append((op + 1, cl, new_body,
+                         _STAT_KEYS.get(name, 'other'), 1))
+    m_set = _SET_COORD.match(line)
+    if m_set:
+        vname = m_set.group(2) + '_' + m_set.group(3)
+        ax = m_set.group(3)
+        allow = ax.isupper() or varmode == 'all'
+        if allow:
+            num = m_set.group(5)
+            if float(num) != 0.0:
+                new = _shift_num(num, dx if ax in 'Xx' else dy)
+                if new != num:
+                    reps.append((m_set.start(5), m_set.end(5), new,
+                                 'vars', 1))
+    if not reps:
+        return line
+    reps.sort(key=lambda r: r[0])
+    out = []
+    pos = 0
+    last = -1
+    for a, b, new, key, cnt in reps:
+        if a < last:
+            continue
+        out.append(line[pos:a])
+        out.append(new)
+        pos = b
+        last = b
+        stats[key] = stats.get(key, 0) + cnt
+    out.append(line[pos:])
+    return ''.join(out)
 
 
 def shift_coords_in_code(s, dx, dy, stats, fname=''):
@@ -1358,10 +1518,13 @@ def main():
     print('файлов с заменами записано:', n,
           ('-> ' + deploy_to) if folders_mode == 'flat' else '(раскладка по папкам донора)')
     # 02.11: статистика сдвига координат (+ 07.11c: починки «).)»)
-    if shift_xy is not None and (shift_stats['rect'] or shift_stats['loc']
-                                 or shift_stats['unit']):
-        print('сдвиг координат: Rect %d, SetRect + Location %d, CreateUnit %d'
-              % (shift_stats['rect'], shift_stats['loc'], shift_stats['unit']))
+    if shift_xy is not None and any(shift_stats.get(k) for k in (
+            'rect', 'loc', 'unit', 'other', 'vars')):
+        print('сдвиг координат: Rect %d, SetRect + Location %d, CreateUnit %d,'
+              ' прочие нативы %d, таблицы X/Y %d'
+              % (shift_stats.get('rect', 0), shift_stats.get('loc', 0),
+                 shift_stats.get('unit', 0), shift_stats.get('other', 0),
+                 shift_stats.get('vars', 0)))
     if shift_stats.get('repaired'):
         print('сдвиг координат: снято лишних скобок «).)»: %d '
               '(порча унаследована от донора; донор на диске не менялся)'

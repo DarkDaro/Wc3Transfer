@@ -1,5 +1,25 @@
 # Список изменений Wc3Transfer
 
+## 22.12 — сдвиг координат: все мировые нативы и таблицы X/Y
+
+- `stage_code._shift_line` переведён с четырёх регексов на разбор
+  аргументов вызова: сдвигаются мировые координаты во всех нативах и
+  обёртках `WORLD_COORD_ARGS` (SetUnitPosition/X/Y, AddSpecialEffect,
+  PanCameraToTimed, CameraSetupSetDestPosition, GroupEnumUnitsInRange,
+  CreateFogModifierRadius, ReviveHero, CreateItem/CreatePotion,
+  IssuePointOrderById, CreateDestructable, SetTerrainType, CreateTexttag
+  и др.); радиусы, углы, длительности и прочие аргументы не трогаются.
+- Литерал в начале выражения (`1900.+dist`) сдвигает только числовую
+  базу, хвост выражения сохраняется. Если координатный аргумент не
+  начинается с числа (GetUnitX и т.п.), вызов не сдвигается целиком —
+  как и раньше.
+- Присвоения таблиц координат `set <имя>_X/_Y[...]=<литерал>`
+  (3-Load Variables2.j: Rune_On_Base_Dummy, Rune_Position,
+  Arrow_Pointer_Guide) сдвигаются по своей оси.
+- Лог этапа code показывает счётчики «прочие нативы» и «таблицы X/Y».
+- `tests/test_shift_coords.py`: регрессии по новым нативам, частичному
+  литералу, таблицам и нетронутым углам/радиусам.
+
 ## 22.12 — дедуп глобалов: включённые файлы важнее Disab
 
 - `stage_code.dedup_globals_tree`: отключённые триггеры (флаги `Disab`,

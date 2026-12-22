@@ -208,6 +208,38 @@ out = stage_code.shift_coords_in_code(src, DX, DY, st4)
 check('текст не изменился', out == src, repr(out))
 check('repaired == 0', st4['repaired'] == 0, str(st4))
 
+print('13) 22.12: все мировые нативы, литерал+выражение, таблицы X/Y')
+cases13 = [
+    ('call SetUnitPosition(u, 100., 200.)',
+     'call SetUnitPosition(u, -18844., 7624.)'),
+    ('call DestroyEffect(AddSpecialEffect("e.mdl", 100., 200.))',
+     'call DestroyEffect(AddSpecialEffect("e.mdl", -18844., 7624.))'),
+    ('call PanCameraToTimed(100., 200., .0)',
+     'call PanCameraToTimed(-18844., 7624., .0)'),
+    ('call CameraSetupSetDestPosition(cam, 100., 200., .0)',
+     'call CameraSetupSetDestPosition(cam, -18844., 7624., .0)'),
+    ('call GroupEnumUnitsInRange(g, 100., 200., 3000., null)',
+     'call GroupEnumUnitsInRange(g, -18844., 7624., 3000., null)'),
+    ('call CreateFogModifierRadius(p, FOG_OF_WAR_VISIBLE, 1024., 100., 200., true, false)',
+     'call CreateFogModifierRadius(p, FOG_OF_WAR_VISIBLE, 1024., -18844., 7624., true, false)'),
+    ('call CreateTexttag("t", .03, 255, 100., 200., .0, .0, .0, 9999999.)',
+     'call CreateTexttag("t", .03, 255, -18844., 7624., .0, .0, .0, 9999999.)'),
+    ("call CreateUnit(p, 'H000', 1900.+dist, -8000., 270.)",
+     "call CreateUnit(p, 'H000', -17044.+dist, -576., 270.)"),
+    ('set udg_Rune_X[1]=1220.', 'set udg_Rune_X[1]=-17724.'),
+    ('set udg_Rune_Y[1]=-4740.', 'set udg_Rune_Y[1]=2684.'),
+    ("call CreateItem('I01E', .0, .0)",
+     "call CreateItem('I01E', -18944.0, 7424.0)"),
+    ('call SetUnitFacing(u, 100.)', 'call SetUnitFacing(u, 100.)'),
+    ('call SetTextTagLifespan(t, 100.)', 'call SetTextTagLifespan(t, 100.)'),
+]
+st13 = {'rect': 0, 'loc': 0, 'unit': 0, 'other': 0, 'vars': 0}
+for src, expect in cases13:
+    out = stage_code.shift_coords_in_code(src, DX, DY, st13)
+    check('13: %s' % src.strip()[:56], out == expect, repr(out))
+check('13: счётчики других нативов и таблиц',
+      st13.get('other', 0) >= 8 and st13.get('vars', 0) == 2, str(st13))
+
 print()
 if fails:
     print('ПРОВАЛЕНО: %d — %s' % (len(fails), ', '.join(fails)))
