@@ -3,7 +3,7 @@
 # tests/smoke_gui.py — регрессионный смок GUI В РЕПО (идея 5 из PROJECT_MAP,
 # 04.11). Оффлайн: синтетические карты A/B во tmp, боевые карты не нужны.
 # Что проверяет (~5-10 сек):
-#   1) App собирается, все 6 вкладок на месте;
+#   1) App собирается, все 7 вкладок на месте (включая «Аудит»);
 #   2) гигиена виджетов: у каждой кнопки есть command, у чекбоксов —
 #      variable или command, у меню — command или variable (ловит
 #      «кнопка ничего не делает» после рефактора);
@@ -11,7 +11,8 @@
 #      категорий, «Сравнить»/«Открыть отчёт»), «Диагностика карты...»,
 #      фильтр «родных» предупреждений + «Родные: запомнить»,
 #      снапшот-кнопки приёмника;
-#   4) окна диагностики открываются (код/CJass/иконки/области/диагностика);
+#   4) окна диагностики открываются (код/CJass/иконки/области/диагностика
+#      + 7 окон вкладки «Аудит»);
 #   5) билдеры команд: _cmd_map_diag собирает CLI с --donor/--config/--std,
 #      без карты — ValueError;
 #   6) E2E «Сравнить»: отчёт создан и содержит сводку, текстбокс заполнен,
@@ -263,7 +264,10 @@ try:
     opened = []
     for b in (app.b_codechk, app.b_cjasschk, app.b_iconchk, app.b_w3rchk,
               app.b_dupchk, app.b_garbchk, app.b_mapdiag,
-              app.b_baknew, app.b_bakrestore, app.b_ggfix):
+              app.b_baknew, app.b_bakrestore, app.b_ggfix,
+              app.b_au_coords, app.b_au_bounds, app.b_au_state,
+              app.b_au_units, app.b_au_regions, app.b_au_codes,
+              app.b_au_config):
         try:
             b.cget('command')()
             opened.append(((b.cget('text') or '')[:30], True))

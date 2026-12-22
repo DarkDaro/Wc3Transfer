@@ -149,6 +149,13 @@ def probe_windows(app, tag):
         ('b_baknew', 'Бэкап карты'),
         ('b_bakrestore', 'Восстановить из бэкапа'),
         ('b_ggfix', 'gg_ null: починить'),
+        ('b_au_coords', 'Аудит: координаты'),
+        ('b_au_bounds', 'Аудит: границы'),
+        ('b_au_state', 'Аудит: сдвиг'),
+        ('b_au_units', 'Аудит: юниты'),
+        ('b_au_regions', 'Аудит: области'),
+        ('b_au_codes', 'Аудит: равкоды'),
+        ('b_au_config', 'Аудит: конфиг'),
     ]
     before = []
     stack = [app]

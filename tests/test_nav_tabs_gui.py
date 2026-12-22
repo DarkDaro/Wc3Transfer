@@ -80,6 +80,20 @@ def main():
            'Журнал' not in by_tab and 'Аудит' not in by_tab
            and len(by_tab) == 5)
 
+    # A3-A4: вкладка «Аудит» (22.12, v6.15.0) — 7 кнопок-окон видны
+    app.tabview.set('Аудит')
+    app.update()
+    au_attrs = ('b_au_coords', 'b_au_bounds', 'b_au_state',
+                'b_au_units', 'b_au_regions', 'b_au_codes',
+                'b_au_config')
+    missing_au = [a for a in au_attrs if not hasattr(app, a)]
+    _check('A3 вкладка «Аудит»: 7 кнопок на месте', not missing_au,
+           repr(missing_au))
+    vis_au = [a for a in au_attrs
+              if hasattr(app, a) and getattr(app, a).winfo_ismapped()]
+    _check('A4 вкладка «Аудит»: кнопки видны', len(vis_au) == 7,
+           repr(vis_au))
+
     # H: page(key) идемпотентен
     _nav0 = by_tab['Настройки']
     _check('H1 page(key) идемпотентен',
@@ -177,6 +191,14 @@ def main():
         _check('F1 «Журнал»: шаг без навигатора — no-op', True)
     except Exception as e:
         _check('F1 «Журнал»: шаг без навигатора — no-op', False, repr(e))
+    app.tabview.set('Аудит')
+    app.update()
+    try:
+        app._nav_step(1)
+        app.update()
+        _check('F2 «Аудит»: шаг без навигатора — no-op', True)
+    except Exception as e:
+        _check('F2 «Аудит»: шаг без навигатора — no-op', False, repr(e))
 
     # G: память секций пишется в конфиг-память
     for tab, key, cfgkey in (('Настройки', 'look', 'nav_set'),
