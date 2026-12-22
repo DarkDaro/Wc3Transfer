@@ -1788,10 +1788,23 @@ def main():
                                 out.append('        ' + fl)
                         secs.append((sec, nl.join(out) + nl))
                     # purge старых секций: наши ключи + deploy_to/entry_name
-                    # (смена нумерации/режима не оставляет старые)
-                    for sec_key in {deploy_to, entry_name} | set(groups):
-                        pat = re.compile(r"^'?" + re.escape(sec_key) + r"'?:[^\n]*\n(?:(?:    [^\n]*)\n)*", re.M)
-                        cat = pat.sub('', cat, count=1)
+                    # (смена нумерации/режима не оставляет старые).
+                    # 22.12: ключ каталога с апострофом пишется в LML как
+                    # 'Зес''Буро': regex по сырому имени не находил такую
+                    # секцию, и повторный деплой FW оставлял дубли 16-27;
+                    # чистим и старые ключи манифеста, все вхождения.
+                    _purge_keys = ({deploy_to, entry_name} | set(groups)
+                                   | set(prev_secs))
+                    for sec_key in _purge_keys:
+                        sk_c = lml_clean_name(str(sec_key))[0]
+                        _vars = sorted({re.escape(sk_c),
+                                        re.escape(esc(sk_c))}, key=len,
+                                       reverse=True)
+                        pat = re.compile(
+                            r"^(?:'?)(?:" + '|'.join(_vars)
+                            + r")(?:'?):[^\n]*\n(?:(?:    [^\n]*)\n)*",
+                            re.M)
+                        cat = pat.sub('', cat)
                     # 22.10: конфликты имён триггеров — отчёт, БЕЗ молчаливой
                     # правки чужого каталога. Считаем после purge наших секций,
                     # чтобы не ловить самих себя. Редактор генерит на каждую

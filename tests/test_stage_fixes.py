@@ -184,6 +184,54 @@ check('stage_verify.mapping_own_ids: новые ID — наши',
       own == {'ability:A280', 'buff:BaZ0'}, repr(own))
 
 
+# ---------- F. stage_code: purge секции с апострофом в ключе ----------
+tmpq = tempfile.mkdtemp(prefix='stfix_purge_')
+srcq = os.path.join(tmpq, 'donor')
+tgtq = os.path.join(tmpq, 'target')
+wr(os.path.join(srcq, 'trigger', "Hero's", '1-Spell.j'),
+   'function InitTrig_Spell takes nothing returns nothing\r\n'
+   'endfunction\r\n')
+wr(os.path.join(tgtq, 'trigger', 'catalog.lml'),
+   "Native: Native\r\n"
+   "    '2-Spell': 'Native Spell'\r\n"
+   "\r\n"
+   "'Hero''s': 'Hero''s'\r\n"
+   "    1-Old: Old\r\n"
+   "\r\n"
+   "'Hero''s': 'Hero''s'\r\n"
+   "    1-Old2: Old2\r\n")
+cfgpq = os.path.join(tmpq, 'c.json')
+wr(cfgpq, json.dumps({
+    'source': srcq.replace('\\', '/'),
+    'target': tgtq.replace('\\', '/'),
+    'mapping': {'pkl': 'transfer_mapping.pkl'},
+    'code': {
+        'enabled': True,
+        'folders': 'folders_rename',
+        'deploy_to': 'SG',
+        'include_monolith': False,
+        'shift_coords': {'enabled': False, 'dx': 0.0, 'dy': 0.0},
+        'func_prefix': 'SG',
+        'func_prefix_enabled': True,
+        'update_catalog': True,
+        'null_broken_gguits': False,
+        'allow_b': True,
+        'header_mode': 'append',
+    },
+}, ensure_ascii=False))
+wr(cfgwork.file(cfgpq, 'transfer_mapping.json'), '{}')
+sys.argv = ['stage_code.py', cfgpq]
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf):
+    stage_code.main()
+catq = rd(os.path.join(tgtq, 'trigger', 'catalog.lml'))
+_sections = [l for l in catq.splitlines()
+             if l.startswith("'Hero''s':")]
+check('stage_code: purge снимает старые секции с апострофом',
+      len(_sections) == 1 and 'Old' not in catq and '1-Spell' in catq,
+      catq)
+
+
 # ---------- E. tool_preflight: смешанные EOL ----------
 tmph = tempfile.mkdtemp(prefix='stfix_eol_')
 tr = os.path.join(tmph, 'trigger', 'X')
