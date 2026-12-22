@@ -1,5 +1,18 @@
 # Список изменений Wc3Transfer
 
+## 23.12 — region_refs встроен в этап code
+
+- `tool_region_refs.py`: `sync_regions(tgt, src, dx, dy, dry, log)` — сверка
+  и починка областей/юнитов одним вызовом (план, применение с бэкапом,
+  предупреждения о неразрешённых `gg_rct_*` и `gg_unit_*`).
+- `stage_code.py`: после записи дерева (не dry-run) автоматически зовёт
+  `sync_regions` со сдвигом `geometry.offset` (или 0,0). Недостающие
+  области, на которые ссылается код, добавляются в `war3map.w3r` со
+  сдвигом; занятое имя получает `_2` с переписью ссылок. Раньше для этого
+  `tool_region_refs.py --apply` запускали руками после прогона. Отключается
+  ключом `code.sync_region_refs = false`.
+- `PROJECT_MAP.md`: описание этапа code и `tool_region_refs`.
+
 ## 23.12 — offset ландшафта FW: нижняя полоса без юнитов
 
 - `fw_config.json`, `transfer_config.json`: offset ландшафта FW перенесён

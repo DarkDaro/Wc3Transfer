@@ -191,6 +191,53 @@ def apply_regions(tgt_root, src_root, dx, dy, plan, log=print):
     return changed
 
 
+def sync_regions(tgt_root, src_root, dx, dy, dry=False, log=print,
+                 quiet=False):
+    """23.12: автосверка после этапа code (и после распаковки).
+    Недостающие в w3r приёмника области, на которые ссылается дерево,
+    берутся у донора со сдвигом (dx, dy); занятые имена получают _2, _3
+    с переписью ссылок. Возвращает (код, plan, changed): код 0 — всё
+    разрешено, 1 — есть неразрешённые gg_rct_* или gg_unit_*."""
+    plan = plan_regions(tgt_root, src_root, dx, dy)
+    _log = (lambda *a, **k: None) if quiet else log
+    _log('region_refs: ссылок gg_rct_* %d, отсутствуют в w3r %d, '
+         'берутся у донора %d, неразрешённых %d'
+         % (len(plan['rct_refs']), len(plan['missing']),
+            len(plan['resolvable']), len(plan['unresolved'])))
+    if plan['rename_map']:
+        for a, b in sorted(plan['rename_map'].items()):
+            _log('region_refs: имя занято, %s -> %s' % (a, b))
+    if plan['resolvable']:
+        for ref, new_ref, cand, d in plan['resolvable']:
+            _log('region_refs: + %s (%.0f, %.0f)-(%.0f, %.0f)%s'
+                 % (ref, d['left'] + dx, d['bottom'] + dy,
+                    d['right'] + dx, d['top'] + dy,
+                    '' if new_ref == ref else ' -> ' + new_ref))
+    if plan['unresolved']:
+        _log('region_refs ВНИМАНИЕ: неразрешённые gg_rct_* (%d): %s'
+             % (len(plan['unresolved']),
+                ', '.join(plan['unresolved'][:10])))
+    changed = []
+    if plan['resolvable'] or plan['rename_map']:
+        if dry:
+            _log('region_refs: dry-run — w3r и ссылки не тронуты')
+        else:
+            changed = apply_regions(tgt_root, src_root, dx, dy, plan,
+                                    log=_log)
+            if changed:
+                _log('region_refs: записано файлов: %d' % len(changed))
+    types, num, unit_names = doo_unit_types(tgt_root)
+    absent = [k for k in sorted(plan['unit_refs']) if k not in unit_names]
+    if absent:
+        _log('region_refs ВНИМАНИЕ: gg_unit_* без пары в war3mapUnits.doo: '
+             '%d (%s%s)' % (len(absent), ', '.join(absent[:8]),
+                            ' ...' if len(absent) > 8 else ''))
+    else:
+        _log('region_refs: юниты gg_unit_*: ссылок %d, все есть в '
+             'war3mapUnits.doo' % len(plan['unit_refs']))
+    return (1 if (plan['unresolved'] or absent) else 0), plan, changed
+
+
 def main(argv):
     args = argv[1:]
     if not args or '--help' in args:
