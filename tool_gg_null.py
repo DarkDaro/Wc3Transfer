@@ -221,6 +221,24 @@ def declared_gg(root):
     cat = catalog_trg_names(root)
     out |= cat
     src['catalog'] = len(cat)
+    # 23.12: области из war3map.w3r редактор объявляет как gg_rct_* при
+    # сохранении. Без этого перенесённая область (BossArena), которой
+    # ещё нет в старом монолите, считалась битой и заменялась на null.
+    reg = set()
+    w3r_p = os.path.join(root, 'map', 'war3map.w3r')
+    if os.path.isfile(w3r_p):
+        try:
+            import stage_geometry as _sg
+            w = _sg.parse_w3r(open(w3r_p, 'rb').read())
+            for r in w['recs']:
+                nm = r['name'].rstrip(b'\x00').decode('utf-8', 'replace')
+                if nm:
+                    reg.add('gg_rct_' + nm)
+                    reg.add('gg_rct_' + re.sub(r'[^0-9A-Za-z_]', '_', nm))
+        except Exception:
+            reg = set()
+    out |= reg
+    src['regions'] = len(reg)
     return out, src
 
 

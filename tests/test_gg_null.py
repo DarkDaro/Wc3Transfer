@@ -66,10 +66,16 @@ def main():
           '    call TriggerEvaluate(gg_trg_New_Trig)\n'
           'endfunction\n')
         w(m, os.path.join('trigger', 'UFS', '34-UFS InitializationLib.j'), t1)
+        # 23.12: область из w3r (ещё не в старом монолите) — живая
+        import struct
+        open(os.path.join(m, 'map', 'war3map.w3r'), 'wb').write(
+            struct.pack('<2I', 0, 1) + struct.pack('<4f', 0, 0, 1, 1)
+            + b'NewArena\x00' + struct.pack('<i', 1) + b'\x00' * 9)
 
         declared, src = T.declared_gg(m)
         assert 'gg_unit_n001_0001' in declared
         assert 'gg_rct_FromTree' in declared
+        assert 'gg_rct_NewArena' in declared, 'область из w3r не учтена'
         assert 'gg_trg_New_Trig' in declared, 'каталог не нормализован'
         assert 'gg_unit_O000_0042' not in declared
         assert 'gg_rct_Ghost' not in declared

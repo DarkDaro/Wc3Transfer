@@ -60,8 +60,8 @@ if __name__ == '__main__' and '--help' in sys.argv:
 FUNC_DEF = re.compile(
     r'^\s*(?:(?:private|public|static|constant)\s+)*function\s+'
     r'([A-Za-z_]\w*)\s+takes\b')
-GLOB_DEF = re.compile(
-    r'^\s*(?:constant\s+)?(\w+)\s+(?:array\s+)?([A-Za-z_]\w*)\s*(?:=[^=].*)?$')
+# 23.12: GLOB_DEF/parse_global_decl — единый разбор с модификаторами
+# vJass (private/public/static/constant), импорт из tool_cjass_check.
 CALL_RE = re.compile(r'\b([A-Za-z_]\w*)\s*\(')
 FUNCREF_RE = re.compile(r'\bfunction\s+([A-Za-z_]\w*)')
 # 03.11: CJass-сигнатура void Foo() — имя функции регистрируем тоже
@@ -86,6 +86,7 @@ _SURROG_RE = re.compile(r'[\uDC80-\uDCFF]')
 # from tool_cjass_check import _code_part
 from tool_cjass_check import _kw, _string_end, _code_part_ex, _after_then
 from tool_cjass_check import STMT_START, paren_track, _strip_mods
+from tool_cjass_check import parse_global_decl, GLOBAL_DEF as GLOB_DEF
 
 
 def _read(path):
@@ -109,6 +110,7 @@ def scan_file(path, rel):
         'parens': [],          # строки с непарными скобками
         'funcs': {},           # имя -> [(строка, хэш тела)]
         'globals': {},         # имя -> [(строка, тип)]
+        'glob_scope': {},      # (имя, строка) -> library/scope или ''
         'uses': {},            # имя -> [(строка) места использования]
         'gg_used': set(), 'udg_used': set(), 'gg_set': set(),
         'imports': [],         # (строка, файл из //! import)
@@ -272,9 +274,10 @@ def scan_file(path, rel):
             in_g = False
             continue
         if in_g:
-            m = GLOB_DEF.match(st)
-            if m:
-                r['globals'].setdefault(m.group(2), []).append((n, m.group(1)))
+            d = parse_global_decl(st)
+            if d:
+                r['globals'].setdefault(d[1], []).append((n, d[0]))
+                r['glob_scope'][(d[1], n)] = vj_stack[-1] if vj_stack else ''
             # 21.12: строка globals — объявление, а не использование
             # (раньше gg_trg_X=null в globals считался «использованием»)
             continue
@@ -493,12 +496,18 @@ def report(root, scans, lml_uses, donor_scans, entry_prefix):
     else:
         print('дубли функций: нет')
 
-    # 3: дубли глобалов
+    # 3: дубли глобалов (23.12: монолит map/war3map.j не участвует —
+    # компилируется из trigger/; vJass library/scope — своя область имён)
     gd = {}
     for s in scans:
+        if s.get('mono'):
+            continue
+        gsc = s.get('glob_scope') or {}
         for name, lst in s['globals'].items():
             for ln, tp in lst:
-                gd.setdefault(name, []).append((s['rel'], ln, tp))
+                scope = gsc.get((name, ln), '')
+                key = (scope + '.' + name) if scope else name
+                gd.setdefault(key, []).append((s['rel'], ln, tp))
     gdups = {k: v for k, v in gd.items() if len(v) > 1}
     if gdups:
         errs += len(gdups)
@@ -517,13 +526,42 @@ def report(root, scans, lml_uses, donor_scans, entry_prefix):
         print('дубли глобалов: нет')
 
     # 4: использованные, но не объявленные udg_/gg_
-    declared = set(gd)
+    declared = set()
+    for s in scans:
+        declared |= set(s['globals'])
+    editor_decl = set()   # 23.12: gg_*, которые редактор создаёт/чинит сам
     # 21.12 (аудит): активный триггер из catalog.lml получает gg_trg_<имя>
     # от редактора — явного объявления в globals у него может не быть
     # (новый триггер дерева: «Undeclared variable» был ложным).
     try:
         from tool_gg_null import catalog_trg_names
-        declared |= catalog_trg_names(root)
+        editor_decl |= catalog_trg_names(root)
+        declared |= editor_decl
+    except Exception:
+        pass
+    # 23.12: udg_* объявляются редактором из trigger/variable.lml, а
+    # gg_rct_* — из map/war3map.w3r; до сохранения карты их в globals
+    # ещё нет, но это не «необъявленные».
+    try:
+        from stage_globals import vl_parse
+        _vlp = os.path.join(root, 'trigger', 'variable.lml')
+        if os.path.isfile(_vlp):
+            _tvl = io.open(_vlp, 'rb').read().decode(
+                'utf-8-sig', errors='replace')
+            declared |= {'udg_' + x for x in vl_parse(_tvl)}
+    except Exception:
+        pass
+    try:
+        import stage_geometry as _sg
+        _wp = os.path.join(root, 'map', 'war3map.w3r')
+        if os.path.isfile(_wp):
+            _w = _sg.parse_w3r(io.open(_wp, 'rb').read())
+            for _r in _w['recs']:
+                _nm = _r['name'].rstrip(b'\x00').decode('utf-8', 'replace')
+                if _nm:
+                    editor_decl.add('gg_rct_' + _nm)
+                    declared.add('gg_rct_' + _nm)
+                    declared.add('udg_rct_' + _nm)
     except Exception:
         pass
     used_gg, used_udg = set(), set()
@@ -547,7 +585,8 @@ def report(root, scans, lml_uses, donor_scans, entry_prefix):
     gg_set = set()
     for s in scans:
         gg_set |= s['gg_set']
-    never_set = sorted(n for n in (used_gg & (declared)) if n not in gg_set)
+    never_set = sorted(n for n in (used_gg & (declared))
+                       if n not in gg_set and n not in editor_decl)
     if never_set:
         warns += 1
         shown, tail = cap(never_set)
@@ -612,7 +651,10 @@ def report(root, scans, lml_uses, donor_scans, entry_prefix):
             if tail:
                 print('  ' + tail)
         # глобалы донора, срезанные дедупом
-        cut_g = sorted(set(d_glob) & set(gd))
+        g_bare = set()
+        for _s in scans:
+            g_bare |= set(_s['globals'])
+        cut_g = sorted(set(d_glob) & g_bare)
         if cut_g:
             warns += 1
             shown, tail = cap(cut_g, 12)
