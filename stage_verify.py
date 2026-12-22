@@ -861,20 +861,32 @@ def main():
         _depth = 0
         _fnames = []
         _extra_endf = 0
+        _jst = []   # 23.12: library/scope — область имён vJass в монолите
+        _jfun = re.compile(
+            r'^(?:(?:private|public|protected|static|constant)\s+)*'
+            r'function\s+([A-Za-z0-9_]+)')
         for _l in _jl:
             _ls = _l.strip()
-            if (_ls.startswith('function ') or _ls.startswith('function\t')
-                    or _ls.startswith('constant function ')):
+            _mf = _jfun.match(_ls)
+            if _mf:
                 _depth += 1
-                _m = re.match(r'^function\s+([A-Za-z0-9_]+)', _ls)
-                if _m and _depth == 1:
-                    _fnames.append(_m.group(1))
+                if _depth == 1:
+                    _sc = '.'.join(_jst)
+                    _fnames.append((_sc + '.' + _mf.group(1)) if _sc
+                                   else _mf.group(1))
             elif _ls.startswith('endfunction'):
                 if _depth:
                     _depth -= 1
                 else:
                     _extra_endf += 1
-            if re.match(r'^if\b.*\bthen\b(?:\s*//.*)?$', _ls):
+            _ml = re.match(r'^(?:library|scope)\s+([A-Za-z_]\w*)', _ls)
+            if _ml:
+                _jst.append(_ml.group(1))
+            elif re.match(r'^(?:endlibrary|endscope)\b', _ls):
+                if _jst:
+                    _jst.pop()
+            # 23.12: '0.0then' без пробела (вывод JNGP) — не ломать \bthen
+            if re.match(r'^if\b.*then\b(?:\s*//.*)?$', _ls):
                 _ifd += 1
             elif _ls.startswith('endif'):
                 _endif += 1
@@ -899,28 +911,39 @@ def main():
     # trigger/ (Disab не компилируются). Дедуп stage_code режет такие
     # дубли; конфликты типов остаются для ручного разбора.
     if _vc.get('globals', True) and os.path.exists(_jp):
-        _gdef = re.compile(
-            r'^\s*(?:constant\s+)?(\w+)\s+(?:array\s+)?(\w+)\s*(?:=.*)?(?://.*)?$')
-        _gmarker = re.compile(r'^(globals|endglobals)\b')
+        import tool_cjass_check as _cjc
 
         def _gnames(_p):
-            _out = {}
+            _out = []
             _in = False
+            _libs = []
             try:
                 _ls = io.open(_p, 'rb').read().decode(
                     'utf-8', errors='surrogateescape').replace('\r\n', '\n').split('\n')
             except OSError:
                 return _out
             for _l in _ls:
-                _s = _l.strip()
-                _m = _gmarker.match(_s.split('//', 1)[0].strip())
-                if _m:
-                    _in = (_m.group(1) == 'globals')
-                    continue
+                _code, _unc = _cjc._code_part(_l)
+                _s = _code.strip()
                 if _in:
-                    _m = _gdef.match(_l)
-                    if _m:
-                        _out[_m.group(2)] = _m.group(1)
+                    if _s == 'endglobals':
+                        _in = False
+                        continue
+                    _d = _cjc.parse_global_decl(_s)
+                    if _d:
+                        _sc = _libs[-1] if _libs else ''
+                        _out.append((_sc + '.' + _d[1]) if _sc else _d[1])
+                    continue
+                if _s == 'globals':
+                    _in = True
+                    continue
+                _s2 = _cjc._strip_mods(_s) if _s else ''
+                _m = re.match(r'^(?:library|scope)\s+([A-Za-z_]\w*)', _s2)
+                if _m:
+                    _libs.append(_m.group(1))
+                elif re.match(r'^(?:endlibrary|endscope)\b', _s2):
+                    if _libs:
+                        _libs.pop()
             return _out
         _trig_owners = {}
         for _r, _d, _fs in os.walk(os.path.join(tgt, 'trigger')):
