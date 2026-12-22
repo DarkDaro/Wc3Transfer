@@ -47,6 +47,14 @@ _SECTION_RE = re.compile(r'^\[([^\]]+)\]')
 _FIELD_RE = re.compile(r'^([A-Za-z_][A-Za-z0-9_]*)\s*=')
 _LIST_FIELD_RE = re.compile(r'^(\w+)\s*=')
 _LIST_FIELDS = ('abilList', 'heroAbilList', 'buffList', 'BuffID', 'buffs', 'ResearchList')
+_REF_FIELD_TABLES = {
+    'abilList': 'ability',
+    'heroAbilList': 'ability',
+    'buffList': 'buff',
+    'BuffID': 'buff',
+    'buffs': 'buff',
+    'ResearchList': 'ability',
+}
 
 def parse_sections_text(s):
     """Секции с сырыми строками (сохранение форматирования)."""
@@ -116,8 +124,31 @@ class RefRewriter(object):
             return line
         return self.pat.sub(lambda m: self._map[m.group(0)], line)
 
+class RefRewriters(object):
+    """22.12: отдельный RefRewriter на тип таблицы — равкоды разных
+    типов совпадают (buff:B000 и destructable:B000)."""
+    __slots__ = ('by_field',)
+    def __init__(self, ref_maps):
+        self.by_field = {
+            f: RefRewriter((ref_maps or {}).get(t, {}))
+            for f, t in _REF_FIELD_TABLES.items()
+        }
+
 def replace_refs_in_body(lines, ref_map):
     """Замена равкодов в полях-списках (abilList, buffList и т.п.)."""
+    if (isinstance(ref_map, dict) and ref_map
+            and any(isinstance(v, dict) for v in ref_map.values())):
+        ref_map = RefRewriters(ref_map)
+    if isinstance(ref_map, RefRewriters):
+        out = []
+        for l in lines:
+            m = _LIST_FIELD_RE.match(l)
+            if m:
+                rw = ref_map.by_field.get(m.group(1))
+                if rw is not None and rw.pat is not None:
+                    l = rw.sub(l)
+            out.append(l)
+        return out
     rw = ref_map if isinstance(ref_map, RefRewriter) else RefRewriter(ref_map)
     if rw.pat is None:
         return list(lines)
@@ -138,17 +169,19 @@ class AssetRenamer(object):
     и объект оставался на РОДНОЙ модели приёмника. Теперь каждая пара
     old->new замещает и родственные расширения (mdl/mdx, blp/tga,
     mp3/wav игнорируем: звук путём ссылается точно).
-    25.10: пары собираются один раз за прогон, а не на каждую секцию."""
+    25.10: пары собираются один раз за прогон, а не на каждую секцию.
+    22.12: сравнение без учёта регистра (пути в ini против ключей
+    assets_renames в нижнем регистре)."""
     __slots__ = ('pairs',)
     SIB = {'mdx': ('mdl', 'mdx'), 'mdl': ('mdl', 'mdx'),
            'blp': ('blp', 'tga'), 'tga': ('blp', 'tga')}
     def __init__(self, renames):
-        pairs = []
+        raw = []
         for old, new in (renames or {}).items():
             new_s = new.replace('\\', '\\\\')
-            pairs.append((old, new_s))
-            pairs.append((old.replace('\\', '\\\\'), new_s))
-            pairs.append((old.replace('/', '\\\\'), new_s))
+            raw.append((old, new_s))
+            raw.append((old.replace('\\', '\\\\'), new_s))
+            raw.append((old.replace('/', '\\\\'), new_s))
             # 24.10: sibling-расширение обеих сторон
             ob, oe = os.path.splitext(old)
             nb, ne = os.path.splitext(new)
@@ -158,8 +191,18 @@ class AssetRenamer(object):
                     if sib == oe_l:
                         continue
                     o2 = ob + '.' + sib
-                    pairs.append((o2, nb + '.' + ne))
-                    pairs.append((o2.replace('\\', '\\\\'), nb.replace('\\', '\\\\') + '.' + ne))
+                    raw.append((o2, nb + '.' + ne))
+                    raw.append((o2.replace('\\', '\\\\'), nb.replace('\\', '\\\\') + '.' + ne))
+        pairs = []
+        seen = set()
+        for old, new in raw:
+            if not old:
+                continue
+            pat = re.compile(re.escape(old), re.IGNORECASE)
+            if pat.pattern.lower() in seen:
+                continue
+            seen.add(pat.pattern.lower())
+            pairs.append((pat, new))
         self.pairs = pairs
     def lines(self, lines):
         pairs = self.pairs
@@ -167,9 +210,8 @@ class AssetRenamer(object):
             return lines
         out = []
         for l in lines:
-            for old, new in pairs:
-                if old and old in l:
-                    l = l.replace(old, new)
+            for pat, new in pairs:
+                l = pat.sub(lambda _m, _n=new: _n, l)
             out.append(l)
         return out
 
@@ -327,24 +369,26 @@ def main():
     # маппинг
     mp_json = cfgwork.file(cfgp, cfg['mapping']['pkl'].replace('.pkl', '.json'))
     mp = json.load(io.open(mp_json, 'rb'))
-    # ref_map для замен в полях: old -> new (только ability/buff/item/unit)
+    # ref_map для замен в полях: тип таблицы -> {old: new}
     ref_map = {}
     for k, new in mp.items():
         t, old = k.split(':', 1)
         if old != new:
-            ref_map[old] = new
+            ref_map.setdefault(t, {})[old] = new
     # 22.10: ремап ссылок только для id, СУЩЕСТВУЮЩИХ в доноре.
     # Записи маппинга для стандартных id (AHtc -> A9K0 и т.п.) соседних
     # прогонов превращали корректные ссылки приёмника в несуществующие
     # id (70 «БИТАЯ ССЫЛКА» verify).
-    donor_ids = set()
+    donor_ids = {}
     for t in cfg['tables']:
         sp2 = os.path.join(src, 'table', t + '.ini')
         secs2, _ = sections(sp2)
-        donor_ids.update(secs2.keys())
-    ref_map = {o: n for o, n in ref_map.items() if o in donor_ids}
+        donor_ids[t] = set(secs2.keys())
+    ref_map = {t: {o: n for o, n in m.items()
+                   if o in donor_ids.get(t, ())}
+               for t, m in ref_map.items()}
     # 25.10: одна альтернация и один набор пар путей на весь прогон
-    rw = RefRewriter(ref_map)
+    rw = RefRewriters(ref_map)
 
     # 20.10: переименованные при импорте ассеты и поля replace_std
     renames = {}

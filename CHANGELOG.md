@@ -1,5 +1,29 @@
 # Список изменений Wc3Transfer
 
+## 22.12 — исправления по итогам прогонов LG и FW
+
+- `stage_tables.py`, `stage_tables_fast.py`: карта замен ссылок
+  типизирована по таблицам (`abilList`/`heroAbilList`/`ResearchList` ->
+  ability, `buffList`/`BuffID`/`buffs` -> buff). Раньше плоский `old->new`
+  смешивал равкоды типов: `destructable:B000` перекрывал `buff:B000`, и
+  `BuffID` способностей LG получали ID деструктиблов (7 битых ссылок
+  verify). Подстановка путей ассетов теперь без учёта регистра
+  (`BTNBlackArrows.blp` против ключа в нижнем регистре, 6 путей оставались
+  на старом имени).
+- `stage_verify.py`: наши секции определяются по новым ID маппинга
+  (`тип:new`, `mapping_own_ids`), а не по ключам `тип:old`; битая ссылка в
+  перенесённой секции теперь ошибка, а не «родной объект».
+- `stage_code.py`: конфликт `InitTrig_` сравнивается по санированному
+  JASS-имени (пробел/не-ASCII -> `_` по байтам UTF-8): `Mark of Fire`
+  и `Mark_of_Fire` коллизируют, наш триггер переименовывается в
+  `SG_Mark_of_Fire` вместе с `InitTrig_`/`gg_trg_`.
+- `tool_preflight.py`: `PF-W6` учитывает и смешанные LF+CRLF `.j`
+  (33 файла LOWWWW раньше не показывались, отчёт писал «все с CRLF»);
+  `_eol_j` возвращает `(lf_only, mixed)`.
+- Тесты: `tests/test_stage_fixes.py` (tables legacy/fast, stage_code,
+  stage_verify, `_eol_j`), `test_jass_eol.py`, `test_then_fix_gui.py`
+  (ожидание CRLF после перевода записи `.j` на CRLF).
+
 ## 22.12 — v6.17.0: нормализация EOL .j (tool_j_eol_fix) с галочкой
 
 - `tool_j_eol_fix.py`: одиночные LF -> CRLF в `.j` (правило 12,

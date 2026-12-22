@@ -1004,6 +1004,16 @@ def main():
         m = re.search(r'\s\d+-', x)
         return x[m.end():] if m else (x.split('-', 1)[-1] if '-' in x else x)
 
+    def _jass_ident(x):
+        """22.12: InitTrig_<x> так, как его строит редактор: каждый байт
+        вне [A-Za-z0-9_] (пробел, кириллица) заменяется на '_' побайтово
+        UTF-8. Нужен для сравнения конфликтов: 'Mark of Fire' и
+        'Mark_of_Fire' дают общий InitTrig_Mark_of_Fire."""
+        b = x.encode('utf-8')
+        return ''.join(chr(c) if (48 <= c <= 57 or 65 <= c <= 90
+                                  or 97 <= c <= 122 or c == 95) else '_'
+                       for c in b)
+
     # 26.10: пара карт (для pair-привязки манифеста)
     _pair = [os.path.normcase(os.path.abspath(src)),
              os.path.normcase(os.path.abspath(tgt))]
@@ -1042,6 +1052,7 @@ def main():
                 continue   # наш предыдущий деплой — перепишется сам
             for v in vals:
                 ext_vals[v] = ext_vals.get(v, 0) + 1
+        ext_ids = set(_jass_ident(v) for v in ext_vals)
         own_vals = set()
         for p_extra in (list(files) + [lp for lp, _t in gui_pairs]
                         + [tp for tp, _hj in orphan_txts if not _hj]):
@@ -1059,32 +1070,24 @@ def main():
                     own_vals.add(_disp_of(d_names))
         # 22.10: коллизия = наше значение УЖЕ существует у приёмника
         # (даже однократно — InitTrig_<значение> сгенерится дважды).
-        # Переименовываем только валидные JASS-имена: dash-«заметки»
-        # типа '-----' редактор сам делает уникальными, не трогаем.
+        # 22.12: сравнение по санированному JASS-имени InitTrig_<x>
+        # (пробел/кириллица -> '_'): 'Mark of Fire' (родной) и
+        # 'Mark_of_Fire' (LG) дают один InitTrig_Mark_of_Fire. Раньше
+        # сырое сравнение пропускало дубль, и редактор не собирал карту.
+        # dash-«заметки» без букв/цифр ('-----') не трогаем: редактор
+        # делает их уникальными сам.
         cnf = sorted(
-            v for v in own_vals if v in ext_vals
-            and re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', v))
-        # 21.11 (TD-25): невалидные JASS-имена в конфликте НЕ
-        # переименовываются (фильтр выше) — раньше МОЛЧА. Печатаем:
-        # мусор в именах должен быть виден в логе, а не спрятан (класс
-        # «парсеры падали, карту не собрали»).
-        # 21.12 (аудит прогонов 20.12): прежний текст «InitTrig_ для
-        # таких имён редактор не соберёт» — ложная тревога. Сборка
-        # донора ForestWarriors2 (map/war3map.j) содержит
-        # InitTrig_Camera_Periodic, InitTrig_Hero_Limit, InitTrig_Init_2
-        # из значений 'Camera Periodic', 'Hero Limit', 'Init 2': редактор
-        # пробелы заменяет на «_» и имя собирает. Настоящий риск —
-        # одинаковое значение у нашей и родной записи (два InitTrig_ с
-        # одним именем); дубли значений чинит tool_lml_catalog_fix (S6,
-        # поздней записи « 2»).
+            v for v in own_vals if _jass_ident(v) in ext_ids
+            and re.search(r'[A-Za-z0-9]', v))
+        # 21.11 (TD-25): имена без ASCII-букв/цифр в конфликте НЕ
+        # переименовываем (фильтр выше) — печатаем, чтобы мусор был виден.
         _bad_cnf = sorted(
-            v for v in own_vals if v in ext_vals
-            and not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', v))
+            v for v in own_vals if _jass_ident(v) in ext_ids
+            and not re.search(r'[A-Za-z0-9]', v))
         if _bad_cnf:
-            print('ВНИМАНИЕ: конфликтов имён с НЕвалидными JASS-именами: '
-                  '%d, не переименованы: %s — родные записи с такими же '
-                  'значениями; InitTrig_<имя> редактор собирает, пробелы '
-                  'заменяет на «_»; дубль значений чинит '
+            print('ВНИМАНИЕ: конфликтов имён без ASCII-букв/цифр: '
+                  '%d, не переименованы: %s — InitTrig_<имя> редактор '
+                  'собирает сам; дубль значений чинит '
                   'tool_lml_catalog_fix (S6: « 2»)'
                   % (len(_bad_cnf),
                      ', '.join(repr(v) for v in _bad_cnf[:8])))
@@ -1102,9 +1105,11 @@ def main():
             fresh = sorted(v for v in cnf if rp + '_' + v not in prev_renamed)
             for v in cnf:
                 nv = rp + '_' + v
+                sv = _jass_ident(v)
+                ns = rp + '_' + sv
                 trig_rename[v] = nv
-                trig_ident_map['InitTrig_' + v] = 'InitTrig_' + nv
-                trig_ident_map['gg_trg_' + v] = 'gg_trg_' + nv
+                trig_ident_map['InitTrig_' + sv] = 'InitTrig_' + ns
+                trig_ident_map['gg_trg_' + sv] = 'gg_trg_' + ns
             if fresh:
                 print('конфликтов имён триггеров: %d — переименовано: %s'
                       % (len(cnf),

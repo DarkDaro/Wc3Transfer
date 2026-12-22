@@ -38,6 +38,9 @@ def main():
     bad = tp._lf_only_j(os.path.join(tmp, 'trigger'))
     check('_lf_only_j: только LF-only (bad.j)',
           bad == ['UFS/bad.j'])
+    lf_only, mixed = tp._eol_j(os.path.join(tmp, 'trigger'))
+    check('_eol_j: bad.j LF-only, mix.j смешанный',
+          lf_only == ['UFS/bad.j'] and mixed == ['UFS/mix.j'])
 
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     ts_src = io.open(os.path.join(root, 'stage_testspawn.py'),

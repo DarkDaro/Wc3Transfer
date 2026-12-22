@@ -47,16 +47,81 @@ def field(body_lines, key):
             return m.group(1)
     return ''
 
+_REF_FIELD_TABLES = {
+    'abilList': 'ability',
+    'heroAbilList': 'ability',
+    'buffList': 'buff',
+    'BuffID': 'buff',
+    'buffs': 'buff',
+    'ResearchList': 'ability',
+}
+
 def replace_refs_in_body(lines, ref_map):
-    """Замена равкодов в полях-списках (abilList, buffList и т.п.)."""
+    """Замена равкодов в полях-списках (abilList, buffList и т.п.).
+    22.12: карта по типам таблиц — равкоды разных типов совпадают
+    (buff:B000 и destructable:B000), раньше плоский ref_map заменял
+    BuffID на ID деструктибла. Плоский dict по-прежнему принимается."""
+    nested = bool(ref_map) and any(isinstance(v, dict)
+                                   for v in ref_map.values())
+    if nested and not any(ref_map.get(t) for t in
+                          set(_REF_FIELD_TABLES.values())):
+        return list(lines)
     out = []
     for l in lines:
         m = re.match(r'^(\w+)\s*=', l)
-        if m and m.group(1) in ('abilList', 'heroAbilList', 'buffList', 'BuffID', 'buffs', 'ResearchList'):
-            for old, new in ref_map.items():
-                l = re.sub(r"(?<![0-9A-Za-z])" + re.escape(old) + r"(?![0-9A-Za-z])", new, l)
+        if m and m.group(1) in _REF_FIELD_TABLES:
+            if nested:
+                rm = ref_map.get(_REF_FIELD_TABLES[m.group(1)]) or {}
+            else:
+                rm = ref_map
+            for old, new in rm.items():
+                l = re.sub(r"(?<![0-9A-Za-z])" + re.escape(old)
+                           + r"(?![0-9A-Za-z])", new, l)
         out.append(l)
     return out
+
+_ASSET_PAIRS_CACHE = {}
+
+def _asset_path_pairs(renames):
+    key = tuple(sorted((renames or {}).items()))
+    got = _ASSET_PAIRS_CACHE.get(key)
+    if got is not None:
+        return got
+    SIB = {'mdx': ('mdl', 'mdx'), 'mdl': ('mdl', 'mdx'),
+           'blp': ('blp', 'tga'), 'tga': ('blp', 'tga')}
+    raw = []
+    for old, new in (renames or {}).items():
+        new_s = new.replace('\\', '\\\\')
+        raw.append((old, new_s))
+        raw.append((old.replace('\\', '\\\\'), new_s))
+        raw.append((old.replace('/', '\\\\'), new_s))
+        # 24.10: sibling-расширение обеих сторон
+        ob, oe = os.path.splitext(old)
+        nb, ne = os.path.splitext(new)
+        oe_l = oe.lower().lstrip('.')
+        if oe_l in SIB:
+            for sib in SIB[oe_l]:
+                if sib == oe_l:
+                    continue
+                o2 = ob + '.' + sib
+                raw.append((o2, nb + '.' + ne))
+                raw.append((o2.replace('\\', '\\\\'),
+                            nb.replace('\\', '\\\\') + '.' + ne))
+    # 22.12: пути в ini приходят в другом регистре (BTNBlackArrows.blp
+    # против ключа replaceabletextures\...\btnblackarrows.blp) —
+    # сравнение без учёта регистра, замена на канонический путь new.
+    got = []
+    seen = set()
+    for old, new in raw:
+        if not old:
+            continue
+        pat = re.compile(re.escape(old), re.IGNORECASE)
+        if pat.pattern.lower() in seen:
+            continue
+        seen.add(pat.pattern.lower())
+        got.append((pat, new))
+    _ASSET_PAIRS_CACHE[key] = got
+    return got
 
 def replace_asset_paths(lines, renames):
     """20.10: пути из deps_result.assets_renames (конфликт -> _v2).
@@ -69,30 +134,11 @@ def replace_asset_paths(lines, renames):
     mp3/wav игнорируем: звук путём ссылается точно)."""
     if not renames:
         return lines
-    SIB = {'mdx': ('mdl', 'mdx'), 'mdl': ('mdl', 'mdx'),
-           'blp': ('blp', 'tga'), 'tga': ('blp', 'tga')}
-    pairs = []
-    for old, new in renames.items():
-        new_s = new.replace('\\', '\\\\')
-        pairs.append((old, new_s))
-        pairs.append((old.replace('\\', '\\\\'), new_s))
-        pairs.append((old.replace('/', '\\\\'), new_s))
-        # 24.10: sibling-расширение обеих сторон
-        ob, oe = os.path.splitext(old)
-        nb, ne = os.path.splitext(new)
-        oe_l = oe.lower().lstrip('.')
-        if oe_l in SIB:
-            for sib in SIB[oe_l]:
-                if sib == oe_l:
-                    continue
-                o2 = ob + '.' + sib
-                pairs.append((o2, nb + '.' + ne))
-                pairs.append((o2.replace('\\', '\\\\'), nb.replace('\\', '\\\\') + '.' + ne))
+    pairs = _asset_path_pairs(renames)
     out = []
     for l in lines:
-        for old, new in pairs:
-            if old and old in l:
-                l = l.replace(old, new)
+        for pat, new in pairs:
+            l = pat.sub(lambda _m, _n=new: _n, l)
         out.append(l)
     return out
 
@@ -204,22 +250,26 @@ def main():
               'этап mapping (или transfer_run.py --remap).')
         sys.exit(2)
     mp = json.load(io.open(mp_json, 'rb'))
-    # ref_map для замен в полях: old -> new (только ability/buff/item/unit)
+    # ref_map для замен в полях: тип таблицы -> {old: new}
+    # (22.12: плоский old->new смешивал равкоды типов: destructable:B000
+    # затирал buff:B000, и BuffID способностей получали ID деструктиблов)
     ref_map = {}
     for k, new in mp.items():
         t, old = k.split(':', 1)
         if old != new:
-            ref_map[old] = new
+            ref_map.setdefault(t, {})[old] = new
     # 22.10: ремап ссылок только для id, СУЩЕСТВУЮЩИХ в доноре.
     # Записи маппинга для стандартных id (AHtc -> A9K0 и т.п.) соседних
     # прогонов превращали корректные ссылки приёмника в несуществующие
     # id (70 «БИТАЯ ССЫЛКА» verify).
-    donor_ids = set()
+    donor_ids = {}
     for t in cfg['tables']:
         sp2 = os.path.join(src, 'table', t + '.ini')
         secs2, _ = parse_sections_raw(sp2)
-        donor_ids.update(secs2.keys())
-    ref_map = {o: n for o, n in ref_map.items() if o in donor_ids}
+        donor_ids[t] = set(secs2.keys())
+    ref_map = {t: {o: n for o, n in m.items()
+                   if o in donor_ids.get(t, ())}
+               for t, m in ref_map.items()}
 
     # 29.10: стандартные slk-ID (prebuilt). _parent на стандартный ID
     # НЕ переписывается по маппингу: updatelni при сборке берёт

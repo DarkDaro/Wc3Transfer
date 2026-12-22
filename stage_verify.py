@@ -88,6 +88,14 @@ def field(lines, key):
             return m.group(1)
     return ''
 
+def mapping_own_ids(mp):
+    """22.12: ID наших секций в приёмнике ('тип:new') из маппинга
+    {'тип:old': 'new'}. Нужен, чтобы битая ссылка в перенесённой секции
+    считалась ошибкой, а не «родным объектом»."""
+    return set('%s:%s' % (k.split(':', 1)[0], v)
+               for k, v in (mp or {}).items())
+
+
 def main():
     cfgp = sys.argv[1]
     # 19.09: --no-map — проверка только приёмника,
@@ -157,7 +165,11 @@ def main():
                 print('  при смене карт пересоздай маппинг: --remap')
     # 26.10: _mapping_ref для различения наших/родных битых ссылок (verify soft)
     # mp: {'unit:Hmkg': 'H100', ...} и обратные значения; родные объекты отсутствуют.
+    # 22.12: наши секции в приёмнике — по НОВЫМ ID ('тип:new'), а не по
+    # ключам маппинга ('тип:old'): из-за этого битые ссылки перенесённых
+    # LG-способностей (BuffID -> ID деструктибла) шли как «родные».
     _mapping_ref = dict(mp)
+    _ours_ids = mapping_own_ids(mp)
     for _k, _v in mp.items():
         _mapping_ref.setdefault(_v, _v)
     errs = warns = 0
@@ -246,7 +258,8 @@ def main():
                         # 26.10: если объект НЕ перенесённый (не в маппинге) — это
                         # родной мусор приёмника: не блокируем прогон (warning).
                         _key_id = '%s:%s' % (t, new)
-                        _is_ours = (_key_id in _mapping_ref
+                        _is_ours = (_key_id in _ours_ids
+                                    or _key_id in _mapping_ref
                                     or _mapping_ref.get(_key_id) == tok)
                         if _is_ours:
                             print('БИТАЯ ССЫЛКА %s:%s поле %s -> %s' % (t, new, key, tok))

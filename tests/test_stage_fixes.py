@@ -1,0 +1,201 @@
+# -*- coding: utf-8 -*-
+# tests/test_stage_fixes.py — 22.12: регрессии по итогам LG/FW-прогонов.
+#   A. stage_tables (legacy/fast): типизированный ref_map — BuffID идёт
+#      по buff-маппингу, а не по destructable с тем же равкодом.
+#   B. stage_tables (legacy/fast): replace_asset_paths без учёта регистра.
+#   C. stage_code: конфликт InitTrig_ по санированному имени
+#      ('Mark of Fire' против 'Mark_of_Fire') переименовывает наш триггер.
+#   D. stage_verify.mapping_own_ids: новые ID маппинга — «наши».
+#   E. tool_preflight._eol_j: смешанные LF+CRLF отделяются от LF-only.
+# Запуск: py -3.14 tests/test_stage_fixes.py. Коды: 0 — ок, 1 — провал.
+import contextlib
+import io
+import json
+import os
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, ROOT)
+os.chdir(ROOT)
+
+import cfgwork  # noqa: E402
+import stage_code  # noqa: E402
+import stage_tables  # noqa: E402
+import stage_tables_fast  # noqa: E402
+import stage_verify  # noqa: E402
+import tool_preflight  # noqa: E402
+
+FAILED = []
+
+
+def check(name, cond, extra=''):
+    print(('ok   ' if cond else 'FAIL ') + name +
+          ((' — ' + extra) if extra and not cond else ''))
+    if not cond:
+        FAILED.append(name)
+
+
+def wr(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with io.open(path, 'w', encoding='utf-8', newline='\n') as f:
+        f.write(text)
+
+
+def rd(path):
+    return io.open(path, encoding='utf-8').read()
+
+
+# ---------- A/B. stage_tables: юнит + интеграция ----------
+RENAMES = {
+    'replaceabletextures\\commandbuttons\\btnblackarrows.blp':
+        'replaceabletextures\\commandbuttons\\BTNBlackArrows_v2.blp',
+}
+NESTED = {
+    'buff': {'B000': 'BaZ0'},
+    'destructable': {'B000': 'Ba01'},
+    'ability': {'A000': 'A100'},
+}
+for mod, label in ((stage_tables, 'legacy'), (stage_tables_fast, 'fast')):
+    out = mod.replace_refs_in_body(
+        ['BuffID = "B000"', 'abilList = "A000"', 'Name = "B000"'],
+        NESTED)
+    check('%s ref_map: BuffID -> BaZ0, abilList -> A100, Name не тронут'
+          % label,
+          out == ['BuffID = "BaZ0"', 'abilList = "A100"',
+                  'Name = "B000"'], repr(out))
+    out2 = mod.replace_refs_in_body(
+        ['BuffID = "B000"'],
+        {'B000': 'Ba01'})
+    check('%s ref_map: плоская карта (совместимость)' % label,
+          out2 == ['BuffID = "Ba01"'], repr(out2))
+    art_in = 'Art = "ReplaceableTextures\\\\CommandButtons\\\\BTNBlackArrows.blp"'
+    art_out = mod.replace_asset_paths([art_in], RENAMES)[0]
+    check('%s asset: регистр пути заменён на _v2' % label,
+          'BTNBlackArrows_v2.blp' in art_out and
+          'ReplaceableTextures\\\\CommandButtons\\\\BTNBlackArrows.blp'
+          not in art_out, art_out)
+
+
+def run_tables(engine):
+    tmp = tempfile.mkdtemp(prefix='stfix_tbl_')
+    src = os.path.join(tmp, 'donor')
+    tgt = os.path.join(tmp, 'target')
+    ab_src = ('[A000]\n_parent = "AHtc"\n'
+              'BuffID = "B000"\n'
+              'Art = "ReplaceableTextures\\\\CommandButtons\\\\BTNBlackArrows.blp"\n')
+    wr(os.path.join(src, 'table', 'ability.ini'), ab_src)
+    wr(os.path.join(src, 'table', 'buff.ini'),
+       '[B000]\nName = "Донорский бафф"\n')
+    wr(os.path.join(src, 'table', 'destructable.ini'),
+       '[B000]\nName = "Донорский деструктабл"\n')
+    wr(os.path.join(tgt, 'table', 'ability.ini'), '[]\n')
+    wr(os.path.join(tgt, 'table', 'buff.ini'), '[]\n')
+    wr(os.path.join(tgt, 'table', 'destructable.ini'), '[]\n')
+    cfgp = os.path.join(tmp, 'c.json')
+    wr(cfgp, json.dumps({
+        'source': src.replace('\\', '/'),
+        'target': tgt.replace('\\', '/'),
+        'tables': ['ability', 'buff', 'destructable'],
+        'mapping': {'pkl': 'transfer_mapping.pkl'},
+        'tables_engine': engine,
+        'tables_fix_quotes': False,
+        'tables_fix_escapes': False,
+    }, ensure_ascii=False))
+    wr(cfgwork.file(cfgp, 'transfer_mapping.json'), json.dumps({
+        'ability:A000': 'A100',
+        'buff:B000': 'BaZ0',
+        'destructable:B000': 'Ba01',
+    }, ensure_ascii=False))
+    wr(cfgwork.file(cfgp, 'deps_result.json'), json.dumps({
+        'assets_renames': RENAMES,
+    }, ensure_ascii=False))
+    mod = stage_tables_fast if engine == 'fast' else stage_tables
+    sys.argv = ['stage_tables.py', cfgp]
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        mod.main()
+    return rd(os.path.join(tgt, 'table', 'ability.ini'))
+
+
+for engine in ('legacy', 'fast'):
+    text = run_tables(engine)
+    check('%s tables: BuffID = BaZ0 (не деструктибл)' % engine,
+          'BuffID = "BaZ0"' in text, text)
+    check('%s tables: путь ассета -> _v2' % engine,
+          'BTNBlackArrows_v2.blp' in text, text)
+    check('%s tables: секция [A100] перенесена' % engine,
+          '[A100]' in text, text)
+
+
+# ---------- C. stage_code: санированный конфликт InitTrig_ ----------
+tmpc = tempfile.mkdtemp(prefix='stfix_code_')
+src = os.path.join(tmpc, 'donor')
+tgt = os.path.join(tmpc, 'target')
+wr(os.path.join(src, 'trigger', 'Cat', '68-Mark_of_Fire.j'),
+   'function InitTrig_Mark_of_Fire takes nothing returns nothing\r\n'
+   '    call TriggerRegisterTimerEvent(GetTriggeringTrigger(), 1.0, false)\r\n'
+   'endfunction\r\n')
+wr(os.path.join(tgt, 'trigger', 'Native', '2-Mark of Fire.j'),
+   'function InitTrig_Mark_of_Fire takes nothing returns nothing\r\n'
+   'endfunction\r\n')
+wr(os.path.join(tgt, 'trigger', 'catalog.lml'),
+   "'SG': 'SG'\nNative: Native\n    '2-Mark of Fire': 'Mark of Fire'\n")
+cfgp = os.path.join(tmpc, 'c.json')
+wr(cfgp, json.dumps({
+    'source': src.replace('\\', '/'),
+    'target': tgt.replace('\\', '/'),
+    'mapping': {'pkl': 'transfer_mapping.pkl'},
+    'code': {
+        'enabled': True,
+        'folders': 'folders_rename',
+        'deploy_to': 'SG',
+        'include_monolith': False,
+        'shift_coords': {'enabled': False, 'dx': 0.0, 'dy': 0.0},
+        'func_prefix': 'SG',
+        'func_prefix_enabled': True,
+        'update_catalog': True,
+        'null_broken_gguits': False,
+        'allow_b': True,
+        'header_mode': 'append',
+    },
+}, ensure_ascii=False))
+wr(cfgwork.file(cfgp, 'transfer_mapping.json'), '{}')
+sys.argv = ['stage_code.py', cfgp]
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf):
+    stage_code.main()
+cat_t = rd(os.path.join(tgt, 'trigger', 'catalog.lml'))
+dep_j = rd(os.path.join(tgt, 'trigger', 'Cat', '68-Mark_of_Fire.j'))
+nat_j = rd(os.path.join(tgt, 'trigger', 'Native', '2-Mark of Fire.j'))
+check('stage_code: конфликт по санированному имени переименован',
+      'SG_Mark_of_Fire' in cat_t and 'InitTrig_SG_Mark_of_Fire' in dep_j
+      and 'InitTrig_Mark_of_Fire' not in dep_j,
+      buf.getvalue()[-500:] + '\n' + cat_t)
+check('stage_code: родной триггер не тронут',
+      'InitTrig_Mark_of_Fire' in nat_j)
+
+
+# ---------- D. stage_verify: свои секции по новым ID ----------
+own = stage_verify.mapping_own_ids(
+    {'ability:A00K': 'A280', 'buff:B000': 'BaZ0'})
+check('stage_verify.mapping_own_ids: новые ID — наши',
+      own == {'ability:A280', 'buff:BaZ0'}, repr(own))
+
+
+# ---------- E. tool_preflight: смешанные EOL ----------
+tmph = tempfile.mkdtemp(prefix='stfix_eol_')
+tr = os.path.join(tmph, 'trigger', 'X')
+os.makedirs(tr)
+io.open(os.path.join(tr, 'lf.j'), 'wb').write(b'a\nb\n')
+io.open(os.path.join(tr, 'mix.j'), 'wb').write(b'a\r\nb\n')
+io.open(os.path.join(tr, 'ok.j'), 'wb').write(b'a\r\nb\r\n')
+lf_only, mixed = tool_preflight._eol_j(os.path.join(tmph, 'trigger'))
+check('tool_preflight._eol_j: LF-only и mixed',
+      lf_only == ['X/lf.j'] and mixed == ['X/mix.j'],
+      '%r %r' % (lf_only, mixed))
+
+print('ВСЕ ПРОВЕРКИ ПРОЙДЕНЫ' if not FAILED
+      else 'ПРОВАЛ: %s' % ', '.join(FAILED))
+sys.exit(0 if not FAILED else 1)

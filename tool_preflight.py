@@ -37,8 +37,9 @@
 #   PF-W4 в папке нет map/ (бинарных данных карты);
 #   PF-W5 база w3x2lni изменилась с прошлого прогона (отпечаток канон-файлов
 #       §7 FORMAT_RESEARCH.md в logs/w3x2lni_base.json) — прогони сверку;
-#   PF-W6 есть .j с LF-концами (без CRLF) — JNGP/редактор выбрасывает
-#       такие триггеры из war3map.j (22.12, LOWWWWEX); нужен CRLF;
+#   PF-W6 есть .j с LF-концами (LF-only или смешанные LF+CRLF) —
+#       JNGP/редактор выбрасывает такие триггеры из war3map.j
+#       (22.12, LOWWWWEX); нужен CRLF (чинит tool_j_eol_fix);
 #   PF-I1 информ: сборка пропущена (база не найдена / --skip-build).
 #
 # Коды выхода: 0 ГОТОВО (в т.ч. «сборка пропущена» без ошибок),
@@ -102,8 +103,9 @@ PF-W3 сборка: предупреждения (report уровня 2);
 PF-W4 в папке нет map/ (бинарных данных карты);
 PF-W5 база w3x2lni изменилась с прошлого прогона (отпечаток канон-файлов
 §7 FORMAT_RESEARCH.md в logs/w3x2lni_base.json) — прогони сверку;
-PF-W6 есть .j с LF-концами (без CRLF) — JNGP/редактор выбрасывает
-такие триггеры из war3map.j (22.12, LOWWWWEX); нужен CRLF;
+PF-W6 есть .j с LF-концами (LF-only или смешанные LF+CRLF) —
+JNGP/редактор выбрасывает такие триггеры из war3map.j
+(22.12, LOWWWWEX); нужен CRLF (чинит tool_j_eol_fix);
 PF-I1 информ: сборка пропущена (база не найдена / --skip-build).
 
 Флаги: --base, --config, --out, --selftest, --skip-build, --timeout
@@ -322,10 +324,13 @@ def _mark_ok(path):
     return len(buf) >= 12 and buf[8:12] == b'W2L\x01'
 
 
-def _lf_only_j(trig_dir):
-    """22.12: .j с LF-концами и без единого CRLF. JNGP/редактор их
-    выбрасывает из war3map.j (LOWWWWEX: 61 файл выпал). -> rel-пути."""
-    bad = []
+def _eol_j(trig_dir):
+    """22.12: .j с одиночными LF -> (lf_only, mixed). Критерий тот же,
+    что у tool_j_eol_fix: LF-концы без CRLF = lf-only; LF вместе с
+    CRLF = mixed. JNGP/редактор выбрасывает такие триггеры из
+    war3map.j (LOWWWWEX: 61 файл выпал)."""
+    lf_only = []
+    mixed = []
     for rp, _ds, fs in os.walk(trig_dir):
         for f in fs:
             if not f.lower().endswith('.j'):
@@ -336,10 +341,20 @@ def _lf_only_j(trig_dir):
                     b = fh.read()
             except OSError:
                 continue
-            if b'\n' in b and b'\r\n' not in b:
-                bad.append(os.path.relpath(p, trig_dir).replace(os.sep, '/'))
-    bad.sort()
-    return bad
+            crlf = b.count(b'\r\n')
+            lf = b.count(b'\n') - crlf
+            if lf <= 0:
+                continue
+            rel = os.path.relpath(p, trig_dir).replace(os.sep, '/')
+            (lf_only if crlf == 0 else mixed).append(rel)
+    lf_only.sort()
+    mixed.sort()
+    return lf_only, mixed
+
+
+def _lf_only_j(trig_dir):
+    """Совместимая обёртка: только LF-only файлы."""
+    return _eol_j(trig_dir)[0]
 
 
 # --------------------------------------------------- канон базы (TD-14)
@@ -537,17 +552,27 @@ def preflight(map_dir, base=None, cfg_path=None, out=None, timeout=None,
             lines.append('шаг 2/3 tool_trigger_check: rc %d%s'
                          % (rc2, ' (нет .j)' if no_j else ''))
 
-        # 22.12: EOL .j — только предупреждение (PF-W6), сборку не блокирует
-        lf_j = _lf_only_j(trig)
-        if lf_j:
+        # 22.12: EOL .j — только предупреждение (PF-W6), сборку не блокирует.
+        # 22.12: теперь и смешанные LF+CRLF (родные файлы LOWWWW: 33 шт.;
+        # PF-W6 раньше видел только LF-only и писал «все с CRLF»).
+        lf_j, mix_j = _eol_j(trig)
+        if lf_j or mix_j:
             warns_all.append(('PF-W6',
-                              'LF-only .j: %d (редактор/JNGP выбрасывает '
-                              'такие триггеры из монолита; нужен CRLF)'
-                              % len(lf_j)))
-            lines.append('--- EOL .j: LF-only (%d) ---' % len(lf_j))
-            lines.extend('  ' + x for x in lf_j[:30])
-            if len(lf_j) > 30:
-                lines.append('  ... ещё %d' % (len(lf_j) - 30))
+                              'EOL .j не CRLF: LF-only %d, смешанных %d '
+                              '(редактор/JNGP выбрасывает такие триггеры из '
+                              'монолита; нужен CRLF — tool_j_eol_fix)'
+                              % (len(lf_j), len(mix_j))))
+            if lf_j:
+                lines.append('--- EOL .j: LF-only (%d) ---' % len(lf_j))
+                lines.extend('  ' + x for x in lf_j[:30])
+                if len(lf_j) > 30:
+                    lines.append('  ... ещё %d' % (len(lf_j) - 30))
+            if mix_j:
+                lines.append('--- EOL .j: смешанные LF+CRLF (%d) ---'
+                             % len(mix_j))
+                lines.extend('  ' + x for x in mix_j[:30])
+                if len(mix_j) > 30:
+                    lines.append('  ... ещё %d' % (len(mix_j) - 30))
         else:
             lines.append('EOL .j: все с CRLF')
 
@@ -735,6 +760,18 @@ def selftest():
     _check('F6b LF-only .j -> PF-W6 rc 0',
            rc == 0 and verdict == 'ГОТОВО'
            and any('PF-W6' in l for l in lines), '\n'.join(lines))
+
+    # F6c: смешанные LF+CRLF .j -> PF-W6 (22.12)
+    d7c = tempfile.mkdtemp(prefix='pf_')
+    _mk_lni(d7c)
+    io.open(os.path.join(d7c, 'trigger', 'UFS', '01-Mix.j'), 'wb').write(
+        b'function InitTrig_Mix takes nothing returns nothing\r\n'
+        b'endfunction\n')
+    rc, verdict, lines = preflight(d7c, cfg_path=os.path.join(d7c, 'нет.json'))
+    _check('F6c mixed .j -> PF-W6 rc 0',
+           rc == 0 and verdict == 'ГОТОВО'
+           and any('PF-W6' in l and 'смешанных 1' in l for l in lines),
+           '\n'.join(lines))
 
     # F7: разбор протокола w2l (report 1 / report 2 / exit failed).
     # Тела сообщений генерируются — длины Content-Length обязаны быть

@@ -163,7 +163,7 @@ def main():
             ba.invoke()
             check('C4 применение завершилось', _wait_normal(app, (bs, ba)))
             got = io.open(j, 'rb').read().decode('utf-8')
-            check('C5 then вставлен', '    if x then\n' in got, repr(got))
+            check('C5 then вставлен', '    if x then\r\n' in got, repr(got))
             check('C6 бэкап .bak_then1 создан',
                   os.path.isfile(j + '.bak_then1')
                   and io.open(j + '.bak_then1', 'rb').read()
