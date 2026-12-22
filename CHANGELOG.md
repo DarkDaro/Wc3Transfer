@@ -1,5 +1,19 @@
 # Список изменений Wc3Transfer
 
+## 22.12 — области LG (SG) переносятся: BossArena без префикса
+
+- `transfer_config2.json`: `geometry.types.regions` включён (было
+  `false`), `geometry.regions.prefix` пустой. Единственная область
+  донора LG `BossArena` не попадала в `LOWWWW/map/war3map.w3r`, а
+  триггер `16-Game Event Fire Boss/1-Upgrade_Summons.j` ссылался на
+  необъявленную `gg_rct_BossArena`. С пустым префиксом имя области даёт
+  ожидаемую `gg_rct_BossArena` (префикс `SG` дал бы
+  `gg_rct_SG_BossArena`).
+- Применено к `LOWWWW`: область перенесена со сдвигом offset
+  (-18944, 7424), координаты (-20768, 9344, -18400, 11296), записей w3r
+  стало 204 (было 203), хвост 42 байта сохранён; бэкап
+  `LOWWWW_geometry_backup/20261222_sg_regions/war3map.w3r`.
+
 ## 22.12 — сдвиг координат: все мировые нативы и таблицы X/Y
 
 - `stage_code._shift_line` переведён с четырёх регексов на разбор

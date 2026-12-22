@@ -79,7 +79,7 @@
     "types": {
       "decor": true,
       "units": true,
-      "regions": false
+      "regions": true
     },
     "w3e": {
       "enabled": true,
@@ -97,7 +97,7 @@
     },
     "auto_offset": false,
     "regions": {
-      "prefix": "SG"
+      "prefix": ""
     }
   },
   "testspawn": {
