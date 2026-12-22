@@ -53,7 +53,7 @@
 | Файл | Роль |
 | --- | --- |
 | `transfer_config.json` | Основной конфиг (пары карт, этапы, таблицы, префиксы, раскладка кода). НЕ заменять на example |
-| `fw_config.json` | 04.11: FW-прогон — тот же донор/приёмник, что у SG, но «только начинка»: tables БЕЗ doodad/destructable, deploy_to=FW, префикс FW_. 23.12: включён перенос ландшафта FW (`geometry.enabled=true`, target `C:/AgentLetta/LOWWWW`, offset `[-5248, -4608]`, левый низ, тайлы `(103, 8)`, поле 129x129 влезает без обрезки); `geometry.types` units=true (перенос юнитов с маппингом типа и защитой от дублей), decor/regions пока false, stage_enabled.geometry=true. Выбирается в GUI (селектор конфига), лог fw_config.log |
+| `fw_config.json` | 04.11: FW-прогон — тот же донор/приёмник, что у SG, но «только начинка»: tables БЕЗ doodad/destructable, deploy_to=FW, префикс FW_. 23.12: перенос геометрии FW выключен (`geometry.enabled=false`, `stage_enabled.geometry=false`): поле 129x129 не вмещается в свободные места `LOWWWW` и ломало рельеф; target `C:/AgentLetta/LOWWWW`, offset `[-5248, -4608]` и `tile_map` оставлены для справки. Выбирается в GUI (селектор конфига), лог fw_config.log |
 | `transfer_config2.json`, `ufs_config.json` | Прочие конфиги в корне: LOWSG — LG_v_0.9112dev → LOWWWWDEMO (07.11, повторный перенос LG, оффсет [-18944, 7424]) и старый UFS10→LOWWWW; селектор GUI берёт любой \*config\*.json с ключами source/target |
 | `transfer_config_set.json` | Личный набор выборочного переноса (include/exclude) рядом с конфигом |
 | `transfer_set.json` / `transfer_set.example.json` | Формат набора выбора: исключения объектов/триггеров |

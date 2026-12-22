@@ -1,5 +1,13 @@
 # Список изменений Wc3Transfer
 
+## 23.12 — геометрия выключена в FW-прогоне
+
+- `fw_config.json`, `transfer_config.json`: `geometry.enabled = false`,
+  `stage_enabled.geometry = false`. Проверка показала: поле FW 129x129 не
+  вмещается в свободные от декораций места `LOWWWW`, а перенос ломает
+  рельеф; offset `[-5248, -4608]` и `tile_map` оставлены для справки.
+- Приёмник откатывается отдельно из бэкапа `%TEMP%/LOWWWW_pre_geometry_20261223`.
+
 ## 23.12 — FW-ландшафт в левый низ `LOWWWW`
 
 - `fw_config.json`: приёмник исправлен на `C:/AgentLetta/LOWWWW` (как в

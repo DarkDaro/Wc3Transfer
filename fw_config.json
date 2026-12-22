@@ -61,8 +61,8 @@
     "func_prefix_enabled": true
   },
   "geometry": {
-    "enabled": true,
-    "_comment_2312": "ландшафт FW: offset [-5248, -4608] - левый низ, тайлы (103,8), отступы 103/121/8/88; в зоне 0 юнитов и 2347 декораций приёмника, максимум клеток FW (14919 из 16641) ложится на свободные клетки; 23.12 units=true — юниты переносятся с маппингом типа и защитой от дублей/конфликтов, decor/regions пока false",
+    "enabled": false,
+    "_comment_2312": "ландшафт FW отключён (23.12): поле 129x129 не вмещается в свободные места LOWWWW, перезапись ломала рельеф; offset [-5248, -4608] и tile_map оставлены для справки, decor/units/regions выключены",
     "offset": [
       -5248.0,
       -4608.0
@@ -146,7 +146,7 @@
     "import": true,
     "code": true,
     "code_cut": false,
-    "geometry": true,
+    "geometry": false,
     "testspawn": false,
     "verify": true,
     "globals": true
