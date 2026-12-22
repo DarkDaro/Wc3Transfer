@@ -1074,23 +1074,11 @@ def main():
         # (пробел/кириллица -> '_'): 'Mark of Fire' (родной) и
         # 'Mark_of_Fire' (LG) дают один InitTrig_Mark_of_Fire. Раньше
         # сырое сравнение пропускало дубль, и редактор не собирал карту.
-        # dash-«заметки» без букв/цифр ('-----') не трогаем: редактор
-        # делает их уникальными сам.
-        cnf = sorted(
-            v for v in own_vals if _jass_ident(v) in ext_ids
-            and re.search(r'[A-Za-z0-9]', v))
-        # 21.11 (TD-25): имена без ASCII-букв/цифр в конфликте НЕ
-        # переименовываем (фильтр выше) — печатаем, чтобы мусор был виден.
-        _bad_cnf = sorted(
-            v for v in own_vals if _jass_ident(v) in ext_ids
-            and not re.search(r'[A-Za-z0-9]', v))
-        if _bad_cnf:
-            print('ВНИМАНИЕ: конфликтов имён без ASCII-букв/цифр: '
-                  '%d, не переименованы: %s — InitTrig_<имя> редактор '
-                  'собирает сам; дубль значений чинит '
-                  'tool_lml_catalog_fix (S6: « 2»)'
-                  % (len(_bad_cnf),
-                     ', '.join(repr(v) for v in _bad_cnf[:8])))
+        # 22.12 (по замечанию прогонов): префикс дописываем ЛЮБОМУ
+        # совпавшему имени, без фильтра по ASCII — тела триггеров могут
+        # различаться при одинаковом имени, и редактор всё равно склеит
+        # InitTrig_<имя>; суффикс « 2» (S6) проблему не решает.
+        cnf = sorted(v for v in own_vals if _jass_ident(v) in ext_ids)
         if cnf:
             rp = (prefix or deploy_to)
             rp = re.sub(r'[^A-Za-z0-9_]', '', rp) or 'XFER'
@@ -1827,7 +1815,10 @@ def main():
                                              ' ...' if len(dups) > 5 else ''))
                     own_vals = {trig_rename.get(disp_of(stem), disp_of(stem))
                                 for sec in groups for stem, _f in groups[sec]}
-                    hits = sorted(v for v in own_vals if v in ext_vals)
+                    # 22.12: 'war3map' — технический файл, не триггер
+                    # (InitTrig_war3map не генерится), ложное совпадение
+                    hits = sorted(v for v in own_vals
+                                  if v in ext_vals and v != 'war3map')
                     if hits:
                         print('ВНИМАНИЕ: наши записи совпадают по значению с '
                               'записями приёмника (InitTrig_<имя>): %s'

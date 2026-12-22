@@ -9,6 +9,7 @@ import io, os, re, sys, json, time, shutil
 import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work
 
 TYPES = ['unit', 'ability', 'buff', 'item', 'upgrade', 'doodad', 'destructable']
+RAWC_RE = re.compile(r'^[A-Za-z][A-Za-z0-9]{3}$')  # 22.12: 4-символьный ID
 DEFAULT_PARENT = {
     'unit': 'hpea',        # пехотинец
     'ability': 'ANcl',     # Channel
@@ -20,9 +21,7 @@ DEFAULT_PARENT = {
 }
 
 
-def load_std_ids(cfgp=None):
-    # 20.10: читаем конфиг, с которым запущены (мультиконфиг), а не
-    # всегда transfer_config.json рядом со скриптом.
+def _prebuilt_dir(cfgp=None):
     here = os.path.dirname(os.path.abspath(__file__))
     if not cfgp:
         cfgp = os.path.join(here, 'transfer_config.json')
@@ -37,23 +36,189 @@ def load_std_ids(cfgp=None):
             if not cand:
                 cand = glob.glob(os.path.join(sd, 'data', '*', 'prebuilt', 'Custom'))
             pb = cand[0] if cand else ''
-    std = set()
+    return pb
+
+
+def load_std_ids_by_type(cfgp=None):
+    """22.12: стандартные ID по типам таблиц (для проверки BuffID и т.п.)."""
+    pb = _prebuilt_dir(cfgp)
+    out = {}
     if pb and os.path.isdir(pb):
         for f in os.listdir(pb):
             if not f.endswith('.ini'):
                 continue
+            t = os.path.splitext(f)[0]
             s = io.open(os.path.join(pb, f), 'rb').read().decode('utf-8', errors='replace')
             in_block = False
             for l in s.splitlines():
                 if not in_block:
                     m = re.match(r'^\[([^\]]+)\]', l)
                     if m:
-                        std.add(m.group(1))
+                        out.setdefault(t, set()).add(m.group(1))
                     if l.rstrip().endswith('[=['):
                         in_block = True
                 elif ']=]' in l:
                     in_block = False
+    return out
+
+
+def load_std_ids(cfgp=None):
+    # 20.10: читаем конфиг, с которым запущены (мультиконфиг), а не
+    # всегда transfer_config.json рядом со скриптом.
+    std = set()
+    for ids in load_std_ids_by_type(cfgp).values():
+        std |= ids
     return std
+
+
+def _load_mapping_repairs(cfgp=None):
+    """22.12: карта починки битых BuffID по итогам прогонов.
+    До фикса stage_tables плоский ref_map подставлял в BuffID ID
+    деструктибла/другого типа (совпал равкод): значение было целью
+    чужого маппинга. Возвращаем {битое: ID баффа}: для цели чужого
+    типа ищем исходный равкод и его buff-маппинг; плюс прямой
+    старый->новый для недозаменённых исходных ID."""
+    if not cfgp:
+        return {}, set()
+    p = cfgwork.file(cfgp, 'transfer_mapping.json')
+    if not os.path.exists(p):
+        return {}, set()
+    try:
+        mp = json.load(io.open(p, 'rb'))
+    except Exception:
+        return {}, set()
+    typed = {}
+    for k, v in mp.items():
+        if isinstance(k, str) and ':' in k:
+            t, sid = k.split(':', 1)
+            typed.setdefault(t, {})[sid] = v
+    fix = {}
+    buffs = typed.get('buff') or {}
+    for old, new in buffs.items():
+        fix.setdefault(old, new)
+    for t, m in typed.items():
+        if t == 'buff':
+            continue
+        for old, new in m.items():
+            good = buffs.get(old)
+            if good:
+                fix.setdefault(new, good)
+    own = set()
+    for t, m in typed.items():
+        for v in m.values():
+            own.add('%s:%s' % (t, v))
+    return fix, own
+
+
+def _load_asset_renames(cfgp=None):
+    """22.12: assets_renames из deps_result.json — чиним пути ассетов
+    в уже перенесённых таблицах (BTNBlackArrows.blp -> _v2 и т.п.)."""
+    if not cfgp:
+        return {}
+    p = cfgwork.file(cfgp, 'deps_result.json')
+    if not os.path.exists(p):
+        return {}
+    try:
+        return json.load(io.open(p, 'rb')).get('assets_renames') or {}
+    except Exception:
+        return {}
+
+
+def _repl_buff_tokens(line, fix, valid):
+    reps = []
+    if '"' not in line:
+        return line, reps
+
+    def sub_val(m):
+        def sub_tok(tm):
+            tok = tm.group(0)
+            if tok in valid:
+                return tok
+            good = fix.get(tok)
+            if good and good in valid and good != tok:
+                reps.append((tok, good))
+                return good
+            return tok
+        return '"' + re.sub(
+            r'(?<![0-9A-Za-z])[A-Za-z][A-Za-z0-9]{3}(?![0-9A-Za-z])',
+            sub_tok, m.group(1)) + '"'
+
+    return re.sub(r'"([^"]*)"', sub_val, line), reps
+
+
+def _fix_buff_refs(lines, fix, valid, own_ids, table):
+    """22.12: битые BuffID (значение — не бафф из buff.ini/prebuilt)
+    заменяются по карте _load_mapping_repairs; inline и блок { }.
+    Только в НАШИХ секциях (по новым ID маппинга): родные не трогаем."""
+    if not fix or not valid or not own_ids:
+        return lines, []
+    out = list(lines)
+    changes = []
+    sec = ''
+    in_buff = False
+    desc_block = False
+    for i, l in enumerate(out):
+        if desc_block:
+            if ']=]' in l:
+                desc_block = False
+            continue
+        ms = re.match(r'^\[([^\]]+)\]', l)
+        if ms:
+            sec = ms.group(1)
+            in_buff = False
+        sec_ok = bool(sec) and ('%s:%s' % (table, sec)) in own_ids
+        mb = re.match(r'^(\s*)(BuffID\d*)\s*=\s*(.*)$', l)
+        if mb:
+            rest = mb.group(3).strip()
+            if rest == '{':
+                in_buff = sec_ok
+                continue
+            if not sec_ok:
+                continue
+            nl, reps = _repl_buff_tokens(l, fix, valid)
+            if reps:
+                out[i] = nl
+                changes.append('%s: BuffID %s (строка %d)' % (
+                    sec, ', '.join('%s -> %s' % r for r in reps), i + 1))
+            continue
+        if in_buff:
+            if l.strip().startswith('}'):
+                in_buff = False
+                continue
+            nl, reps = _repl_buff_tokens(l, fix, valid)
+            if reps:
+                out[i] = nl
+                changes.append('%s: BuffID %s (строка %d)' % (
+                    sec, ', '.join('%s -> %s' % r for r in reps), i + 1))
+            continue
+        if l.rstrip().endswith('[=['):
+            desc_block = True
+    return out, changes
+
+
+def _fix_asset_paths(lines, renames, own_ids, table):
+    """22.12: пути ассетов из deps_result.assets_renames в готовых
+    таблицах (регистр не важен, sibling-расширения — stage_tables).
+    Только в НАШИХ секциях (новые ID маппинга): родные не трогаем."""
+    if not renames or not own_ids:
+        return lines, []
+    import stage_tables
+    new = stage_tables.replace_asset_paths(lines, renames)
+    out = list(lines)
+    changes = []
+    sec = ''
+    for i, (a, b) in enumerate(zip(lines, new)):
+        ms = re.match(r'^\[([^\]]+)\]', a)
+        if ms:
+            sec = ms.group(1)
+        if not sec or ('%s:%s' % (table, sec)) not in own_ids:
+            continue
+        if a != b:
+            out[i] = b
+            fm = re.match(r'\s*(\w+)\s*=', a)
+            changes.append('путь ассета %s (строка %d) -> %s' % (
+                fm.group(1) if fm else '?', i + 1, b.strip()[:90]))
+    return out, changes
 
 
 def collect_ids(tgt):
@@ -90,7 +255,26 @@ def repair(tgt, log_dir, backup_dir, do=True, cfgp=None, progress=None):
                 pass
     stamp = time.strftime('%Y-%m-%d_%H%M%S')
     report = ['# Починка таблиц %s' % time.strftime('%Y-%m-%d %H:%M:%S'), '']
-    std = load_std_ids(cfgp)
+    std_by_type = load_std_ids_by_type(cfgp)
+    std = set()
+    for _ids in std_by_type.values():
+        std |= _ids
+    buff_fix, own_ids = _load_mapping_repairs(cfgp)
+    asset_ren = _load_asset_renames(cfgp)
+    valid_buffs = set(std_by_type.get('buff') or ())
+    bp = os.path.join(tgt, 'table', 'buff.ini')
+    if os.path.exists(bp):
+        _bs = io.open(bp, 'rb').read().decode('utf-8', errors='replace')
+        _bblk = False
+        for _bl in _bs.splitlines():
+            if not _bblk:
+                _bm = re.match(r'^\[([^\]]+)\]', _bl)
+                if _bm:
+                    valid_buffs.add(_bm.group(1))
+                if _bl.rstrip().endswith('[=['):
+                    _bblk = True
+            elif ']=]' in _bl:
+                _bblk = False
     _p('сбор ID...')
     all_ids = collect_ids(tgt)
     total = 0
@@ -192,6 +376,13 @@ def repair(tgt, log_dir, backup_dir, do=True, cfgp=None, progress=None):
                     continue
                 out.append(l)
             i += 1
+        if buff_fix:
+            out, _ch = _fix_buff_refs(out, buff_fix, valid_buffs,
+                                      own_ids, t)
+            fixed.extend(_ch)
+        if asset_ren:
+            out, _ch = _fix_asset_paths(out, asset_ren, own_ids, t)
+            fixed.extend(_ch)
         if fixed:
             total += len(fixed)
             report.append('## %s' % t)

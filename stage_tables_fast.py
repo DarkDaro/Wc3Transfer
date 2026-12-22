@@ -191,8 +191,9 @@ class AssetRenamer(object):
                     if sib == oe_l:
                         continue
                     o2 = ob + '.' + sib
-                    raw.append((o2, nb + '.' + ne))
-                    raw.append((o2.replace('\\', '\\\\'), nb.replace('\\', '\\\\') + '.' + ne))
+                    # 22.12: ne уже с точкой ('.mdx'); '.' + ne давал '_v2..mdx'
+                    raw.append((o2, nb + ne))
+                    raw.append((o2.replace('\\', '\\\\'), nb.replace('\\', '\\\\') + ne))
         pairs = []
         seen = set()
         for old, new in raw:

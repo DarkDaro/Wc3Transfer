@@ -22,6 +22,7 @@ os.chdir(ROOT)
 
 import cfgwork  # noqa: E402
 import stage_code  # noqa: E402
+import stage_repair  # noqa: E402
 import stage_tables  # noqa: E402
 import stage_tables_fast  # noqa: E402
 import stage_verify  # noqa: E402
@@ -76,6 +77,12 @@ for mod, label in ((stage_tables, 'legacy'), (stage_tables_fast, 'fast')):
           'BTNBlackArrows_v2.blp' in art_out and
           'ReplaceableTextures\\\\CommandButtons\\\\BTNBlackArrows.blp'
           not in art_out, art_out)
+    sib_in = 'file = "war3mapImported\\\\dummy.mdl"'
+    sib_out = mod.replace_asset_paths(
+        [sib_in], {'war3mapImported\\dummy.mdx':
+                   'war3mapImported\\dummy_v2.mdx'})[0]
+    check('%s asset: sibling .mdl -> _v2.mdx без двойной точки' % label,
+          'dummy_v2.mdx' in sib_out and '..mdx' not in sib_out, sib_out)
 
 
 def run_tables(engine):
@@ -176,6 +183,54 @@ check('stage_code: конфликт по санированному имени �
 check('stage_code: родной триггер не тронут',
       'InitTrig_Mark_of_Fire' in nat_j)
 
+tmpcy = tempfile.mkdtemp(prefix='stfix_cyr_')
+srcy = os.path.join(tmpcy, 'donor')
+tgty = os.path.join(tmpcy, 'target')
+_cyr_id = '_' * 10   # 'Магия': 5 кириллических символов * 2 байта UTF-8
+wr(os.path.join(srcy, 'trigger', 'Cat', '1-Магия.j'),
+   'function InitTrig_' + _cyr_id + ' takes nothing returns nothing\r\n'
+   'endfunction\r\n')
+wr(os.path.join(tgty, 'trigger', 'Native', '1-Native.j'),
+   'function InitTrig_' + _cyr_id + ' takes nothing returns nothing\r\n'
+   'endfunction\r\n')
+wr(os.path.join(tgty, 'trigger', 'catalog.lml'),
+   "'SG': 'SG'\nNative: Native\n    '1-Native': 'Магия'\n"
+   "Other: Other\n    war3map: war3map\n")
+cfgcy = os.path.join(tmpcy, 'c.json')
+wr(cfgcy, json.dumps({
+    'source': srcy.replace('\\', '/'),
+    'target': tgty.replace('\\', '/'),
+    'mapping': {'pkl': 'transfer_mapping.pkl'},
+    'code': {
+        'enabled': True,
+        'folders': 'folders_rename',
+        'deploy_to': 'SG',
+        'include_monolith': False,
+        'shift_coords': {'enabled': False, 'dx': 0.0, 'dy': 0.0},
+        'func_prefix': 'SG',
+        'func_prefix_enabled': True,
+        'update_catalog': True,
+        'null_broken_gguits': False,
+        'allow_b': True,
+        'header_mode': 'append',
+    },
+}, ensure_ascii=False))
+wr(cfgwork.file(cfgcy, 'transfer_mapping.json'), '{}')
+sys.argv = ['stage_code.py', cfgcy]
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf):
+    stage_code.main()
+catcy = rd(os.path.join(tgty, 'trigger', 'catalog.lml'))
+depcy = rd(os.path.join(tgty, 'trigger', 'Cat', '1-Магия.j'))
+natcy = rd(os.path.join(tgty, 'trigger', 'Native', '1-Native.j'))
+check('stage_code: кириллический конфликт тоже с префиксом',
+      'SG_Магия' in catcy
+      and ('InitTrig_SG_' + _cyr_id) in depcy, catcy + depcy)
+check('stage_code: кириллический родной триггер не тронут',
+      ('InitTrig_' + _cyr_id) in natcy and 'SG_' not in natcy, natcy)
+check('stage_code: war3map не даёт ложного «совпадают по значению»',
+      'совпадают по значению' not in buf.getvalue(), buf.getvalue()[-400:])
+
 
 # ---------- D. stage_verify: свои секции по новым ID ----------
 own = stage_verify.mapping_own_ids(
@@ -230,6 +285,60 @@ _sections = [l for l in catq.splitlines()
 check('stage_code: purge снимает старые секции с апострофом',
       len(_sections) == 1 and 'Old' not in catq and '1-Spell' in catq,
       catq)
+
+
+# ---------- G. stage_repair: BuffID и пути ассетов из артефактов прогона ----------
+tmpr = tempfile.mkdtemp(prefix='stfix_rep_')
+srcr = os.path.join(tmpr, 'donor')
+tgtr = os.path.join(tmpr, 'target')
+wr(os.path.join(tgtr, 'table', 'buff.ini'), '[Bc61]\nName = "Бафф"\n')
+wr(os.path.join(tgtr, 'table', 'ability.ini'),
+   '[A001]\nName = "Spell"\nBuffID = "Bn91"\n'
+   'Art = "ReplaceableTextures\\\\CommandButtons\\\\BTNBlackArrows.blp"\n'
+   '[A002]\nBuffID = {\n  "Bc61",\n  "Bn91",\n}\n'
+   '[A003]\nBuffID = "нет"\n'
+   '[A137]\nBuffID = "Bn91"\n'
+   'Art = "ReplaceableTextures\\\\CommandButtons\\\\BTNBlackArrows.blp"\n')
+cfgr = os.path.join(tmpr, 'c.json')
+wr(cfgr, json.dumps({
+    'source': srcr.replace('\\', '/'),
+    'target': tgtr.replace('\\', '/'),
+    'mapping': {'pkl': 'transfer_mapping.pkl', 'prebuilt_dir': ''},
+    'safety': {'backup_dir': 'transfer_backup'},
+}, ensure_ascii=False))
+wr(cfgwork.file(cfgr, 'transfer_mapping.json'), json.dumps({
+    'ability:A001': 'A001',
+    'ability:A002': 'A002',
+    'ability:A003': 'A003',
+    'buff:B000': 'Bc61',
+    'destructable:B000': 'Bn91',
+}, ensure_ascii=False))
+wr(cfgwork.file(cfgr, 'deps_result.json'), json.dumps({
+    'assets_renames': RENAMES,
+}, ensure_ascii=False))
+bdirr = os.path.join(tmpr, 'bak')
+ap = os.path.join(tgtr, 'table', 'ability.ini')
+before_r = rd(ap)
+lines_r, n_scan = stage_repair.repair(tgtr, None, bdirr, do=False,
+                                     cfgp=cfgr)
+check('stage_repair: скан находит битый BuffID и путь ассета',
+      n_scan >= 3 and rd(ap) == before_r, '\n'.join(lines_r))
+lines_r, n_fix = stage_repair.repair(tgtr, None, bdirr, do=True,
+                                    cfgp=cfgr)
+after_r = rd(ap)
+own_r, nat_r = after_r.split('[A137]', 1)
+check('stage_repair: BuffID -> бафф по маппингу (inline и блок)',
+      'BuffID = "Bc61"' in own_r and '"Bc61"' in own_r
+      and 'Bn91' not in own_r and 'BuffID = "нет"' in own_r,
+      after_r)
+check('stage_repair: путь ассета -> _v2',
+      'BTNBlackArrows_v2.blp' in own_r
+      and 'BTNBlackArrows.blp' not in own_r, after_r)
+check('stage_repair: бэкап записан', os.path.exists(
+    os.path.join(bdirr, 'ability.ini')))
+check('stage_repair: родная секция [A137] не тронута',
+      nat_r.count('Bn91') == 1 and 'BTNBlackArrows.blp' in nat_r
+      and 'BTNBlackArrows_v2' not in nat_r, nat_r)
 
 
 # ---------- E. tool_preflight: смешанные EOL ----------

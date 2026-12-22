@@ -104,9 +104,10 @@ def _asset_path_pairs(renames):
                 if sib == oe_l:
                     continue
                 o2 = ob + '.' + sib
-                raw.append((o2, nb + '.' + ne))
+                # 22.12: ne уже с точкой ('.mdx'); '.' + ne давал '_v2..mdx'
+                raw.append((o2, nb + ne))
                 raw.append((o2.replace('\\', '\\\\'),
-                            nb.replace('\\', '\\\\') + '.' + ne))
+                            nb.replace('\\', '\\\\') + ne))
     # 22.12: пути в ini приходят в другом регистре (BTNBlackArrows.blp
     # против ключа replaceabletextures\...\btnblackarrows.blp) —
     # сравнение без учёта регистра, замена на канонический путь new.
