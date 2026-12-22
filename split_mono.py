@@ -37,7 +37,8 @@
 #     (--no-header отключить, --header включить на полном наборе).
 import io, os, sys, re
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from stage_code import FUNC_END, GLOBAL_DEF, _gmark
+from stage_code import FUNC_END, _gmark
+from tool_cjass_check import parse_global_decl
 
 # шире, чем FUNC_DEF в stage_code: тот не ловит constant function,
 # а распил должен класть каждую функцию в свой файл
@@ -153,7 +154,7 @@ def stats_globals(frag_lines):
         if in_g and mk == 'endglobals':
             in_g = False
             continue
-        if in_g and GLOBAL_DEF.match(l):
+        if in_g and parse_global_decl(l):
             n += 1
     return n
 

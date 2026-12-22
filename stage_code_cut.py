@@ -12,6 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work
 import deploy_manifest
 from stage_triggers import jass_crlf  # 22.12: .j пишем с CRLF
+from tool_cjass_check import parse_global_decl  # 23.12: единый разбор глобалов
 
 def parse_monolith2(s):
     # корректный парсер: function ... endfunction, вне их — globals
@@ -99,9 +100,9 @@ def main():
     # globals, используемые вырезанными функциями
     gnames = {}
     for l in globals_lines:
-        m = re.match(r'^\s*(?:constant\s+)?(\w+)\s+(\w+)', l)
-        if m:
-            gnames[m.group(2)] = l.strip()
+        d = parse_global_decl(l)
+        if d:
+            gnames[d[1]] = l.strip()
     used_g = set()
     for f in seen:
         for l in funcs[f]:

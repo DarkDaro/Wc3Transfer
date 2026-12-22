@@ -183,6 +183,38 @@ def _code_part(line):
     return code, unclosed
 
 
+# 23.12: объявление глобала в globals-блоке — единый разбор для дедупа
+# stage_code, проверок stage_verify/tool_code_check/tool_trigger_check и
+# stage_globals. Учитывает модификаторы vJass (private/public/static/
+# constant) перед типом, array и хвостовой комментарий (его срезает
+# _code_part, строки внутри инициализаторов не мешают).
+GLOBAL_DECL_RE = re.compile(
+    r'^\s*'
+    r'(?P<mods>(?:(?:private|public|protected|static|readonly|constant)\s+)*)'
+    r'(?P<type>[A-Za-z_]\w*)\s+'
+    r'(?P<array>array\s+)?'
+    r'(?P<name>[A-Za-z_]\w*)'
+    r'\s*(?:=.*)?$')
+# Совместимость: группа 1 = тип, 2 = имя (как ждут потребители).
+GLOBAL_DEF = re.compile(
+    r'^\s*(?:(?:private|public|protected|static|readonly|constant)\s+)*'
+    r'([A-Za-z_]\w*)\s+(?:array\s+)?([A-Za-z_]\w*)\s*(?:=.*)?$')
+
+
+def parse_global_decl(line):
+    """(тип, имя, array, private) для строки объявления глобала или None.
+    Комментарии и содержимое строковых литералов не учитываются."""
+    code, _unclosed = _code_part(line)
+    if not code.strip():
+        return None
+    m = GLOBAL_DECL_RE.match(code.strip())
+    if not m:
+        return None
+    mods = m.group('mods').split()
+    return (m.group('type'), m.group('name'),
+            bool(m.group('array')), 'private' in mods)
+
+
 def _then_end(st):
     """Строка заканчивается на ключевое слово then (в т.ч. '0.0then')."""
     return re.search(r'(?<![A-Za-z_])then\s*$', st) is not None

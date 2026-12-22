@@ -11,6 +11,7 @@ import cfgwork  # 03.11: рабочие файлы — в <имя конфига
 import deploy_manifest
 from tool_char_clean import INVIS_ALL, UNI_SPACE, char_desc  # 09.11 v6.4.7
 from stage_triggers import lml_unquote, lml_unescape, jass_crlf, disabled_j_paths  # 21.11 TD-21: разворот '' — единый источник
+from tool_cjass_check import parse_global_decl, GLOBAL_DEF, _code_part, _strip_mods  # 23.12: разбор глобалов — единый источник
 
 
 # 09.11 (v6.4.7): защита каталога при записи. Повод: в записываемых
@@ -91,7 +92,8 @@ def lml_newline(text):
 # режется до одного объявления.
 FUNC_DEF = re.compile(r'^\s*function\s+([A-Za-z_]\w*)\s+takes\b')
 FUNC_END = re.compile(r'^\s*endfunction\b')
-GLOBAL_DEF = re.compile(r'^\s*(?:constant\s+)?(\w+)\s+(?:array\s+)?(\w+)\s*(?:=.*)?(?://.*)?$')
+# GLOBAL_DEF/parse_global_decl импортированы из tool_cjass_check (23.12):
+# единый разбор с модификаторами vJass private/public/constant.
 
 
 def _gmark(st):
@@ -470,9 +472,9 @@ def _globals_names(text):
             in_g = False
             continue
         if in_g:
-            m = GLOBAL_DEF.match(l)
-            if m:
-                out.add(m.group(2))
+            d = parse_global_decl(l)
+            if d:
+                out.add(d[1])
     return out
 
 
@@ -492,8 +494,8 @@ def _strip_globals(lines, other_gvars):
             in_g = False
             continue
         if in_g:
-            m = GLOBAL_DEF.match(l)
-            if m and m.group(2) in other_gvars:
+            d = parse_global_decl(l)
+            if d and d[1] in other_gvars:
                 drop.add(i)
     return drop
 
@@ -604,27 +606,45 @@ def dedup_globals_tree(trig_tgt, protect_rels, stats,
     # (скомпилированный результат) сюда не входит
     seq = [(ow, rel, rels[(ow, rel)])
            for ow, rel in sorted(rels, key=lambda k: (k[0], k[1]))]
-    decls = {}   # name -> [(rank, rel, type), ...] в порядке приоритета
-    file_decls = {}   # rel -> {line_idx: name}
+    decls = {}   # ключ (scope.name или name) -> [(rank, rel, type), ...]
+    file_decls = {}   # rel -> {line_idx: ключ}
     for rank, rel, path in seq:
         t, nl = _read_lines(path)
         in_g = False
+        lib_stack = []   # 23.12: library/scope — область имён vJass
         decls_f = {}
         for i, l in enumerate(nl):
-            st = l.strip()
+            code, _uncl = _code_part(l)
+            st = code.strip()
+            if in_g:
+                if _gmark(st) == 'endglobals':
+                    in_g = False
+                    continue
+                d = parse_global_decl(st)
+                if d:
+                    tp, nm, _arr, is_priv = d
+                    if is_priv:
+                        # 23.12: private — локальное имя vJass, одинаковые
+                        # имена в разных библиотеках не дубли.
+                        continue
+                    scope = lib_stack[-1] if lib_stack else ''
+                    key = (scope + '.' + nm) if scope else nm
+                    decls.setdefault(key, []).append((rank, rel, tp))
+                    decls_f[i] = key
+                continue
             mk = _gmark(st)
-            if not in_g and mk == 'globals':
+            if mk == 'globals':
                 in_g = True
                 continue
-            if in_g and mk == 'endglobals':
-                in_g = False
+            st2 = _strip_mods(st) if st else ''
+            msc = re.match(r'^(?:library|scope)\s+([A-Za-z_]\w*)', st2)
+            if msc:
+                lib_stack.append(msc.group(1))
                 continue
-            if in_g:
-                m = GLOBAL_DEF.match(l)
-                if m:
-                    nm, tp = m.group(2), m.group(1)
-                    decls.setdefault(nm, []).append((rank, rel, tp))
-                    decls_f[i] = nm
+            if re.match(r'^(?:endlibrary|endscope)\b', st2):
+                if lib_stack:
+                    lib_stack.pop()
+                continue
         file_decls[rel] = decls_f
     cuts = {}   # rel -> set(line_idx)
     typ_warn = []
@@ -1719,8 +1739,8 @@ def main():
                         # раньше 'integer x // init' не разбирался и строка
                         # донора не попадала ни в have, ни в добавку.
                         def gname(line):
-                            mm = GLOBAL_DEF.match(line)
-                            return mm.group(2) if mm else None
+                            d = parse_global_decl(line)
+                            return d[1] if d else None
                         have = set()
                         for l in tl[t_start + 1:t_end]:
                             nm = gname(l)

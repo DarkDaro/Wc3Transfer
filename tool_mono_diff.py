@@ -35,6 +35,7 @@ import re
 import sys
 
 from split_mono import parse_segments  # FUNC_DEF2-парсер функций
+from tool_cjass_check import parse_global_decl  # 23.12: модификаторы vJass
 
 # 04.12 (аудит): --help — ранний выход до разбора argv. Гейт
 # tests/test_cli_parity.py сверяет флаги GUI с живым выводом --help
@@ -133,9 +134,9 @@ def collect_globals(lines):
             inb = False
             continue
         if inb:
-            m = GLOBALS_DEF.match(l)
-            if m:
-                out[m.group(2)] = m.group(1)
+            d = parse_global_decl(l)
+            if d:
+                out[d[1]] = d[0]
     return out
 
 

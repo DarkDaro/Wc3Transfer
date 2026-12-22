@@ -2,7 +2,10 @@
 # Вход: cfg['source'], cfg['target'], cfg['code']['deploy_to'], cfg['globals'] (опции).
 # Что делает:
 #   1. Экстрактит блок globals/endglobals из map/war3map.j источника.
-#   2. Собирает имена+типы глобалов приёмника (war3map.j + все .j trigger/).
+#   2. Собирает имена+типы глобалов приёмника: trigger/**/*.j (верхний
+#      уровень, без private/library) + trigger/variable.lml (udg_*).
+#      map/war3map.j приёмника — только фолбэк без дерева trigger/: это
+#      скомпилированный результат сохранения (23.12), не источник.
 #   3. Фильтр: gg_* выкидываются (редакторские); конфликты имён — по правилам:
 #      имя+тип совпали -> пропуск (безопасно, пишем в отчёт);
 #      имя совпало, тип разный -> БЛОКИРОВКА переноса (строгая типизация).
@@ -15,6 +18,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cfgwork  # 04.11: default_deploy — имя записи от имени донора
 import deploy_manifest
 from stage_triggers import jass_crlf  # 22.12: .j пишем с CRLF
+from tool_cjass_check import (parse_global_decl, _code_part,  # 23.12: единый разбор глобалов
+                              _strip_mods)
 
 
 def _read_cat_strict(path):
@@ -41,21 +46,23 @@ def parse_globals_block(text):
     out = []
     a = None
     for i, l in enumerate(lines):
-        if l.strip() == 'globals':
+        s = _code_part(l)[0].strip()
+        if s == 'globals':
             a = i
-        elif l.strip() == 'endglobals' and a is not None:
+        elif s == 'endglobals' and a is not None:
             out.extend(x for x in lines[a + 1:i] if x.strip())
             a = None
     return out
 
 def parse_decl(line):
-    """'constant real X = 1.' / 'unit array Y' -> (type, name, is_array) или None.
+    """'constant real X = 1.' / 'unit array Y' / 'private constant group G'
+    -> (type, name, is_array) или None (разбор единый: tool_cjass_check).
     18.09: is_array возвращается отдельно — 'real array X' и 'real X'
     это РАЗНЫЕ переменные в JASS, сравнивать надо обе части."""
-    m = re.match(r'\s*(?:constant\s+)?(\w+)\s+(array\s+)?(\w+)', line)
-    if not m:
+    d = parse_global_decl(line)
+    if not d:
         return None
-    return (m.group(1), m.group(3), bool(m.group(2)))
+    return (d[0], d[1], d[2])
 
 def vl_parse(text):
     """variable.lml -> {имя: (тип, array_size)}.
@@ -84,36 +91,77 @@ def vl_parse(text):
     return out
 
 def collect_target_globals(tgt, skip_paths=None):
-    """Имя -> тип по всем globals приёмника (war3map.j + trigger/**/*.j).
+    """Имя -> (тип, array) по глобалам приёмника.
+    23.12: приёмник читается из trigger/**/*.j (globals верхнего уровня,
+    не private и не внутри library/scope — у vJass это локальные или
+    переименованные имена) и trigger/variable.lml (udg_*). Монолит
+    map/war3map.j — скомпилированный результат сохранения, его старые
+    глобалы не должны скрывать/блокировать перенос; читаем только как
+    фолбэк, когда дерева trigger/ нет (файловый режим).
     20.10: skip_paths — не считать собственный прошлый <X>-Globals.j
     (иначе повторный прогон видел конфликт с самим собой)."""
     gm = {}
     skip = set(os.path.normcase(os.path.abspath(x)) for x in (skip_paths or []))
-    wj = os.path.join(tgt, 'map', 'war3map.j')
-    if os.path.exists(wj):
-        for l in parse_globals_block(io.open(wj, 'rb').read().decode('utf-8', errors='replace')):
-            d = parse_decl(l)
-            if d:
-                gm[d[1]] = (d[0], d[2])
     trig = os.path.join(tgt, 'trigger')
-    if os.path.isdir(trig):
+    has_tree = os.path.isdir(trig)
+    if not has_tree:
+        wj = os.path.join(tgt, 'map', 'war3map.j')
+        if os.path.exists(wj):
+            for l in parse_globals_block(
+                    io.open(wj, 'rb').read().decode('utf-8', errors='replace')):
+                d = parse_decl(l)
+                if d:
+                    gm[d[1]] = (d[0], d[2])
+    if has_tree:
         for dirpath, dirs, fs in os.walk(trig):
             if '.git' in dirpath:
                 dirs[:] = []
                 continue
             for f in fs:
-                if f.endswith('.j'):
-                    p = os.path.join(dirpath, f)
-                    if os.path.normcase(os.path.abspath(p)) in skip:
-                        continue
-                    try:
-                        s = io.open(p, 'rb').read().decode('utf-8', errors='replace')
-                    except Exception:
-                        continue
-                    for l in parse_globals_block(s):
-                        d = parse_decl(l)
+                if not f.endswith('.j'):
+                    continue
+                p = os.path.join(dirpath, f)
+                if os.path.normcase(os.path.abspath(p)) in skip:
+                    continue
+                try:
+                    s = io.open(p, 'rb').read().decode('utf-8', errors='replace')
+                except Exception:
+                    continue
+                in_g = False
+                lib_stack = []
+                for l in s.split('\n'):
+                    code, _uncl = _code_part(l)
+                    st = code.strip()
+                    if in_g:
+                        if st.split('//', 1)[0].strip() == 'endglobals':
+                            in_g = False
+                            continue
+                        d = parse_global_decl(st)
                         if d:
-                            gm[d[1]] = (d[0], d[2])
+                            tp, nm, arr, is_priv = d
+                            if not is_priv and not lib_stack:
+                                gm[nm] = (tp, arr)
+                        continue
+                    s0 = st.split('//', 1)[0].strip()
+                    if s0 == 'globals':
+                        in_g = True
+                        continue
+                    st2 = _strip_mods(st) if st else ''
+                    msc = re.match(r'^(?:library|scope)\s+([A-Za-z_]\w*)', st2)
+                    if msc:
+                        lib_stack.append(msc.group(1))
+                    elif re.match(r'^(?:endlibrary|endscope)\b', st2):
+                        if lib_stack:
+                            lib_stack.pop()
+        vlp = os.path.join(trig, 'variable.lml')
+        if os.path.isfile(vlp):
+            try:
+                t_vl = io.open(vlp, 'rb').read().decode(
+                    'utf-8-sig', errors='replace')
+            except Exception:
+                t_vl = ''
+            for nm, (tp, arr) in vl_parse(t_vl).items():
+                gm['udg_' + nm] = (tp, bool(arr))
     return gm
 
 def main():

@@ -22,6 +22,7 @@ os.chdir(ROOT)
 
 import cfgwork  # noqa: E402
 import stage_code  # noqa: E402
+import stage_globals  # noqa: E402
 import stage_repair  # noqa: E402
 import stage_tables  # noqa: E402
 import stage_tables_fast  # noqa: E402
@@ -465,6 +466,91 @@ trig_text = rd(os.path.join(mtr, '10-Cat', '1-Damage.j'))
 check('dedup: map/war3map.j не режет глобал из триггера',
       mdn == 0 and 'constant integer PHYSICAL=1' in trig_text,
       '%r %r' % (mdn, trig_text))
+
+# ---------- H. dedup_globals_tree: vJass-модификаторы и области library ----------
+tmph = tempfile.mkdtemp(prefix='stfix_dedup_scope_')
+htr = os.path.join(tmph, 'trigger')
+wr(os.path.join(htr, 'catalog.lml'),
+   "001-====: ====\n"
+   "'10-A': 'A'\n"
+   "    1-A: A\n"
+   "'20-B': 'B'\n"
+   "    1-B: B\n"
+   "'30-C': 'C'\n"
+   "    1-C: C\n"
+   "'40-D': 'D'\n"
+   "    1-D: D\n")
+wr(os.path.join(htr, '10-A', '1-A.j'),
+   'library A\n'
+   'globals\n'
+   '    constant integer PHYSICAL = 1\n'
+   '    private constant group Group = CreateGroup()\n'
+   '    private unit Source\n'
+   'endglobals\n'
+   'endlibrary\n')
+wr(os.path.join(htr, '20-B', '1-B.j'),
+   'library B\n'
+   'globals\n'
+   '    constant integer PHYSICAL = 1\n'
+   '    private constant group Group = CreateGroup()\n'
+   '    private unit Source\n'
+   'endglobals\n'
+   'endlibrary\n')
+wr(os.path.join(htr, '30-C', '1-C.j'),
+   'globals\n    constant integer PHYSICAL = 1\nendglobals\n')
+wr(os.path.join(htr, '40-D', '1-D.j'),
+   'globals\n    constant integer PHYSICAL = 1\nendglobals\n')
+hstats = {}
+hn = stage_code.dedup_globals_tree(htr, {'code.j'}, hstats)
+ha, hb = rd(os.path.join(htr, '10-A', '1-A.j')), rd(os.path.join(htr, '20-B', '1-B.j'))
+hc, hd = rd(os.path.join(htr, '30-C', '1-C.j')), rd(os.path.join(htr, '40-D', '1-D.j'))
+check('dedup: одинаковые имена в разных library не режутся',
+      ('constant integer PHYSICAL = 1' in ha
+       and 'constant integer PHYSICAL = 1' in hb
+       and 'private constant group Group = CreateGroup()' in ha
+       and 'private constant group Group = CreateGroup()' in hb),
+      '%r %r' % (ha, hb))
+check('dedup: private-объявления не режутся',
+      'private unit Source' in ha and 'private unit Source' in hb,
+      '%r %r' % (ha, hb))
+check('dedup: дубль верхнего уровня вырезан только у второго',
+      hn == 1 and 'constant integer PHYSICAL = 1' in hc
+      and 'constant integer PHYSICAL = 1' not in hd,
+      '%d %r %r' % (hn, hc, hd))
+
+# ---------- I. stage_globals: приёмник читается из trigger/, не из монолита ----------
+tmpi = tempfile.mkdtemp(prefix='stfix_glob_tgt_')
+itr = os.path.join(tmpi, 'trigger')
+imap = os.path.join(tmpi, 'map')
+os.makedirs(imap)
+wr(os.path.join(imap, 'war3map.j'),
+   'globals\n'
+   '    integer STALE_MAP = 0\n'
+   'endglobals\n')
+wr(os.path.join(itr, 'variable.lml'), 'Hero: unit\n')
+wr(os.path.join(itr, '10-Cat', '1-A.j'),
+   'library L\n'
+   'globals\n'
+   '    constant integer SCOPED = 1\n'
+   '    private constant group Group = CreateGroup()\n'
+   'endglobals\n'
+   'endlibrary\n'
+   'globals\n'
+   '    constant integer TOP = 2\n'
+   'endglobals\n')
+igm = stage_globals.collect_target_globals(tmpi)
+check('globals: target не берёт глобалы из map/war3map.j',
+      'STALE_MAP' not in igm and 'TOP' in igm,
+      str(sorted(igm)))
+check('globals: target видит udg_ из variable.lml и не видит library/private',
+      igm.get('udg_Hero') == ('unit', False)
+      and 'SCOPED' not in igm and 'Group' not in igm,
+      str(sorted(igm)))
+check('globals: parse_decl понимает модификаторы vJass',
+      stage_globals.parse_decl('private constant group Group = CreateGroup()')
+      == ('group', 'Group', False),
+      str(stage_globals.parse_decl(
+          'private constant group Group = CreateGroup()')))
 
 print('ВСЕ ПРОВЕРКИ ПРОЙДЕНЫ' if not FAILED
       else 'ПРОВАЛ: %s' % ', '.join(FAILED))
