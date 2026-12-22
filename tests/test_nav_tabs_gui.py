@@ -105,7 +105,7 @@ def main():
     # C: Обслуживание
     sv = by_tab['Обслуживание']
     _check('C1 порядок секций Обслуживания',
-           sv.order == ['check', 'code', 'backup', 'reports'],
+           sv.order == ['check', 'fix', 'code', 'backup', 'reports'],
            repr(sv.order))
     sv.go('check')
     app.update()
@@ -155,7 +155,7 @@ def main():
 
     # F: Alt-роутинг по текущей вкладке
     cases = [('Перенос', 'stages', 'objects'),
-             ('Обслуживание', 'check', 'code'),
+             ('Обслуживание', 'check', 'fix'),
              ('Геометрия', 'deco', 'terrain'),
              ('Сравнение', 'maps', 'cats'),
              ('Настройки', 'app', 'dicts')]
