@@ -40,11 +40,12 @@ import stage_repair as sr
 import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work, изоляция конфигов
 import tileset_ref  # 09.11 (v6.4.3): словарь тайлсетов/плиток WC3 (данные игры)
 import appdicts  # 30.11 (v6.9.0): словари приложения в dictionaries/*.yaml (грузчик + страховка + докачка)
+import app_update  # 23.12 (v6.19.0): список файлов пользователя для обновления
 
 # 07.11: версия приложения — в заголовке окна, шапке и на вкладке
 # «Настройки». Правило: любое изменение transfer_gui_ctk.py повышает
 # версию (фича — второй разряд, фикс/правка — третий) в том же коммите.
-APP_VERSION = '6.18.1'
+APP_VERSION = '6.19.0'
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(HERE, 'transfer_config.json')
@@ -7221,11 +7222,11 @@ class App(ctk.CTk):
         top, ti = self._card(win, 'Обновление с GitHub')
         top.pack(fill='x', padx=8, pady=6)
         ctk.CTkLabel(ti, text=(
-            'Обновление из клона репозитория. Конфиги сохраняются в\n'
-            '*.local.bak, локальные правки откатываются, git pull --ff-only,\n'
-            'конфиги возвращаются поверх свежих, ярлык пересоздаётся.\n'
-            'Нужен Git for Windows и сеть. При любом сбое конфиги\n'
-            'остаются в *.local.bak — ничего не теряется.'), font=FONT_MICRO,
+            'Обновление из клона репозитория. Все конфиги (*config*.json)\n'
+            'и оверлеи словарей сохраняются в *.local.bak, локальные правки\n'
+            'откатываются, git pull --ff-only, файлы возвращаются поверх\n'
+            'свежих, ярлык пересоздаётся. Нужен Git for Windows и сеть.\n'
+            'При любом сбое файлы остаются в *.local.bak.'), font=FONT_MICRO,
             justify='left', anchor='w').pack(fill='x', pady=(0, 4))
 
         rb, ri = self._card(win, 'Результат')
@@ -7245,10 +7246,9 @@ class App(ctk.CTk):
         out = ctk.CTkTextbox(ri, font=FONT_MONO)
         out.pack(fill='both', expand=True, pady=(4, 0))
 
-        # тот же список, что в Обновить_утилиту.bat
-        cfg_backup = ('transfer_config.json', 'transfer_config2.json',
-                      'ufs_config.json', 'transfer_config_set.json',
-                      'transfer_set.py')
+        # 23.12 (v6.19.0): список сохраняемых файлов — из app_update
+        # (все *config*.json, transfer_set.py, dictionaries/*.local.yaml),
+        # чтобы новые конфиги не терялись при обновлении.
         flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 
         def _cap(cmd, tmo=180):
@@ -7285,7 +7285,7 @@ class App(ctk.CTk):
                 _line('Обновление с GitHub работает из клона: открой папку')
                 _line('репозитория Wc3Transfer и запусти Обновить_утилиту.bat.')
                 return (1, '\n'.join(lines))
-            _line('шаг 1/6: git fetch origin...')
+            _line('шаг 1/7: git fetch origin...')
             rc, so = _cap(['git', 'fetch', 'origin'])
             if rc != 0:
                 _line(so[:400] or 'нет вывода')
@@ -7304,42 +7304,33 @@ class App(ctk.CTk):
                 _line('копия уже свежая — обновление не нужно.')
                 return (0, '\n'.join(lines))
             _line('на GitHub новее — обновляю...')
-            _line('шаг 2/6: конфиги -> *.local.bak')
-            saved = []
-            for f in cfg_backup:
-                src = os.path.join(HERE, f)
-                if os.path.exists(src):
-                    try:
-                        shutil.copy2(src, src + '.local.bak')
-                        saved.append(f)
-                    except Exception as e:
-                        _line('НЕ сохранил %s (%s) — продолжаю' % (f, e))
+            _line('шаг 2/7: конфиги и оверлеи -> *.local.bak')
+            saved, failed = app_update.backup(HERE, log=_line)
             _line('сохранены: %s' % (', '.join(saved) or 'нет файлов'))
-            _line('шаг 3/6: откат локальных правок (git checkout -- .)')
+            if failed:
+                _line('не сохранились: %s — продолжаю' % ', '.join(failed))
+            _line('шаг 3/7: откат локальных правок (git checkout -- .)')
             if _stream(['git', 'checkout', '--', '.'], lines) != 0:
                 _line('git checkout не прошёл — конфиги остались в *.local.bak.')
                 return (1, '\n'.join(lines))
-            _line('шаг 4/6: git pull --ff-only')
+            _line('шаг 4/7: git pull --ff-only')
             if _stream(['git', 'pull', '--ff-only', 'origin', 'main'],
                        lines) != 0:
                 _line('git pull не прошёл — смотри вывод выше.')
                 _line('Конфиги остались в *.local.bak. Если делал')
                 _line('«Отправить прогон» — запусти его сначала.')
                 return (1, '\n'.join(lines))
-            _line('шаг 5/6: возврат конфигов')
-            for f in saved:
-                src = os.path.join(HERE, f)
-                try:
-                    shutil.copy2(src + '.local.bak', src)
-                    _line('вернул: %s' % f)
-                except Exception as e:
-                    _line('НЕ вернул %s (%s) — лежит в *.local.bak' % (f, e))
+            _line('шаг 5/7: возврат конфигов и оверлеев')
+            restored, failed = app_update.restore(HERE, log=_line)
+            if failed:
+                _line('не вернулись: %s — лежат в *.local.bak'
+                      % ', '.join(failed))
             # 01.12 (v6.12.1): хвост задачи словарей — докачка в механизме
             # обновления. dictionaries/*.yaml трекнутые и приезжают с
             # pull, но битый/потерянный файл чинится здесь же; оверлеи
             # *.local.yaml не трогаются. Шаг НЕ фатальный: GUI живёт
             # на страховочной копии appdicts, сбой виден в выводе.
-            _line('шаг 6/6: докачка словарей (appdicts.py --repair)...')
+            _line('шаг 6/7: докачка словарей (appdicts.py --repair)...')
             rc, so = _cap([sys.executable, 'appdicts.py', '--repair'],
                           tmo=300)
             for ln in (so or '').splitlines()[-6:]:
@@ -7351,6 +7342,19 @@ class App(ctk.CTk):
                       'докачать...» или Докачать_словари.bat.' % rc)
             else:
                 _line('словари: ок (или уже на месте).')
+            # 23.12 (v6.19.0): после pull проверяем, что новые файлы,
+            # скрипты, батники и гейты подключены (регистр tool_integrity).
+            _line('шаг 7/7: проверка целостности (tool_integrity.py)...')
+            rc, so = _cap([sys.executable, 'tool_integrity.py'], tmo=180)
+            for ln in (so or '').splitlines()[-10:]:
+                if ln.strip():
+                    _line('  ' + ln)
+            if rc != 0:
+                _line('целостность: ПРОВАЛЫ (код %d) — см. вывод выше;\n'
+                      'подробно: Проверка целостности.bat или Настройки ->\n'
+                      '«Целостность приложения...».' % rc)
+            else:
+                _line('целостность: ок.')
             if sys.platform == 'win32':
                 _line('ярлык: пересоздаю на рабочем столе...')
                 self._update_shortcut(_line)

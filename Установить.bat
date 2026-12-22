@@ -48,16 +48,12 @@ if errorlevel 1 (
 )
 
 rem --- konfigy i overlei slovariev -> *.local.bak (nichego ne poteryano)
-copy /y transfer_config.json transfer_config.json.local.bak >nul 2>nul
-copy /y transfer_config2.json transfer_config2.json.local.bak >nul 2>nul
-copy /y ufs_config.json ufs_config.json.local.bak >nul 2>nul
-copy /y transfer_config_set.json transfer_config_set.json.local.bak >nul 2>nul
+rem 23.12: vse *config*.json (vklyuchaya fw_config.json i novye) + overlayi
+for %%f in (*config*.json) do copy /y "%%f" "%%f.local.bak" >nul 2>nul
 copy /y transfer_set.py transfer_set.py.local.bak >nul 2>nul
-copy /y dictionaries\defaults.local.yaml dictionaries\defaults.local.yaml.bak >nul 2>nul
-copy /y dictionaries\presets.local.yaml dictionaries\presets.local.yaml.bak >nul 2>nul
-copy /y dictionaries\profiles.local.yaml dictionaries\profiles.local.yaml.bak >nul 2>nul
+for %%f in (dictionaries\*.local.yaml) do copy /y "%%f" "%%f.bak" >nul 2>nul
 
-echo [2/5] Repozitoriy...
+echo [2/6] Repozitoriy...
 if exist .git (
   git pull --ff-only origin main
   if errorlevel 1 (
@@ -84,16 +80,11 @@ if exist .git (
 )
 
 rem --- konfigy vozvrashchayutsya sverkhu svezhey versii
-copy /y transfer_config.json.local.bak transfer_config.json >nul 2>nul
-copy /y transfer_config2.json.local.bak transfer_config2.json >nul 2>nul
-copy /y ufs_config.json.local.bak ufs_config.json >nul 2>nul
-copy /y transfer_config_set.json.local.bak transfer_config_set.json >nul 2>nul
+for %%f in (*config*.json) do if exist "%%f.local.bak" copy /y "%%f.local.bak" "%%f" >nul 2>nul
 copy /y transfer_set.py.local.bak transfer_set.py >nul 2>nul
-copy /y dictionaries\defaults.local.yaml.bak dictionaries\defaults.local.yaml >nul 2>nul
-copy /y dictionaries\presets.local.yaml.bak dictionaries\presets.local.yaml >nul 2>nul
-copy /y dictionaries\profiles.local.yaml.bak dictionaries\profiles.local.yaml >nul 2>nul
+for %%f in (dictionaries\*.local.yaml) do if exist "%%f.bak" copy /y "%%f.bak" "%%f" >nul 2>nul
 
-echo [3/5] Zavisimosti (CustomTkinter, PyYAML)...
+echo [3/6] Zavisimosti (CustomTkinter, PyYAML)...
 %PY% -m pip install -r requirements.txt
 if errorlevel 1 (
   echo [ERROR] pip ne proshel - prover set; tekst oshibki vyshe.
@@ -101,14 +92,18 @@ if errorlevel 1 (
   exit /b 1
 )
 
-echo [4/5] Slovari prilozheniya (dokachka etalona s GitHub)...
+echo [4/6] Slovari prilozheniya (dokachka etalona s GitHub)...
 %PY% appdicts.py --repair
 if errorlevel 1 (
   echo [VNIMANIE] Dokachka slovariej ne do konca: etalony na GitHub,
   rem GUI vsyo ravno startuet na strahovochnoy kopii (appdicts.py).
 )
 
-echo [5/5] Yarlyk na rabochiy stol...
+echo [5/6] Proverka celostnosti (tool_integrity.py)...
+%PY% tool_integrity.py
+if errorlevel 1 echo [VNIMANIE] Celostnost s provalami - smotri vyvod vyshe.
+
+echo [6/6] Yarlyk na rabochiy stol...
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$ws = New-Object -ComObject WScript.Shell; $p = [Environment]::GetFolderPath('Desktop') + '\Wc3Transfer GUI.lnk'; $s = $ws.CreateShortcut($p); $s.TargetPath = '%~dp0Утилита переноса.bat'; $s.WorkingDirectory = '%~dp0'; $s.Description = 'Wc3Transfer GUI (zapusk s proverkoj obnovlenij)'; $s.Save(); Write-Host ('OK: ' + $p)"
 if errorlevel 1 (
   echo [VNIMANIE] PowerShell ne smog sozdat yarlyk - sozdaj ego vrychnuyu

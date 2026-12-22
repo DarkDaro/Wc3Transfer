@@ -55,27 +55,18 @@ if not defined REMOTE goto chk_fail
 if /I "%LOCAL%"=="%REMOTE%" goto fresh
 
 echo Na GitHub est bolee novaya versiya - obnovlyayu...
-copy /y transfer_config.json transfer_config.json.local.bak >nul 2>nul
-copy /y transfer_config2.json transfer_config2.json.local.bak >nul 2>nul
-copy /y ufs_config.json ufs_config.json.local.bak >nul 2>nul
-copy /y transfer_config_set.json transfer_config_set.json.local.bak >nul 2>nul
+rem 23.12: vse *config*.json (vklyuchaya fw_config.json i novye) + overlayi
+for %%f in (*config*.json) do copy /y "%%f" "%%f.local.bak" >nul 2>nul
 copy /y transfer_set.py transfer_set.py.local.bak >nul 2>nul
-copy /y dictionaries\defaults.local.yaml dictionaries\defaults.local.yaml.bak >nul 2>nul
-copy /y dictionaries\presets.local.yaml dictionaries\presets.local.yaml.bak >nul 2>nul
-copy /y dictionaries\profiles.local.yaml dictionaries\profiles.local.yaml.bak >nul 2>nul
+for %%f in (dictionaries\*.local.yaml) do copy /y "%%f" "%%f.bak" >nul 2>nul
 
 git checkout -- .
 git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 pull --ff-only --quiet
 if errorlevel 1 goto upd_fail
 
-copy /y transfer_config.json.local.bak transfer_config.json >nul 2>nul
-copy /y transfer_config2.json.local.bak transfer_config2.json >nul 2>nul
-copy /y ufs_config.json.local.bak ufs_config.json >nul 2>nul
-copy /y transfer_config_set.json.local.bak transfer_config_set.json >nul 2>nul
+for %%f in (*config*.json) do if exist "%%f.local.bak" copy /y "%%f.local.bak" "%%f" >nul 2>nul
 copy /y transfer_set.py.local.bak transfer_set.py >nul 2>nul
-copy /y dictionaries\defaults.local.yaml.bak dictionaries\defaults.local.yaml >nul 2>nul
-copy /y dictionaries\presets.local.yaml.bak dictionaries\presets.local.yaml >nul 2>nul
-copy /y dictionaries\profiles.local.yaml.bak dictionaries\profiles.local.yaml >nul 2>nul
+for %%f in (dictionaries\*.local.yaml) do if exist "%%f.bak" copy /y "%%f.bak" "%%f" >nul 2>nul
 
 set "LOCAL="
 for /f "delims=" %%i in ('git rev-parse HEAD 2^>nul') do set "LOCAL=%%i"

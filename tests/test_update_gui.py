@@ -107,12 +107,18 @@ def main():
         import inspect
         src = inspect.getsource(g.App._update_window)
         _check('F1 GUI-обновитель зовёт appdicts.py --repair',
-               'appdicts.py' in src and '--repair' in src and 'шаг 6/6' in src)
+               'appdicts.py' in src and '--repair' in src and 'шаг 6/7' in src)
+        _check('F1b GUI-обновитель проверяет целостность (шаг 7/7)',
+               'tool_integrity.py' in src and 'шаг 7/7' in src)
+        _check('F1c GUI-обновитель берёт список файлов из app_update',
+               'app_update.backup(' in src and 'app_update.restore(' in src)
         bat = io.open(os.path.join(HERE, 'Обновить_утилиту.bat'),
                       'rb').read().decode('cp1251')
         _check('F2 Обновить_утилиту.bat зовёт appdicts.py --repair',
                'appdicts.py --repair' in bat,
                'ремарка в bat: Dokachat_slovari.bat')
+        _check('F2b Обновить_утилиту.bat зовёт tool_integrity.py',
+               'tool_integrity.py' in bat)
     finally:
         app.destroy()
     if FAILED:
