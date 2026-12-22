@@ -1,5 +1,42 @@
 # Список изменений Wc3Transfer
 
+## 23.12 — разбор глобалов с модификаторами vJass и областями library/scope
+
+- Причина: регексы `GLOBAL_DEF`/`parse_decl`/`GLOB_DEF` понимали только
+  `constant`, мимо шли `private/public/protected/static/readonly constant`
+  (360 из 831 активных объявлений LOWWWW); дедуп не знал `library/scope`
+  и резал одноимённые глобалы из разных библиотек, а `stage_globals`
+  читал глобалы приёмника из старого скомпилированного `map/war3map.j`.
+- `tool_cjass_check.GLOBAL_DECL_RE` + `parse_global_decl(line)` — единый
+  разбор (тип, имя, array, private) с учётом модификаторов и срезанием
+  комментариев/строк; на него переведены `stage_code` (`_globals_names`,
+  `_strip_globals`, `dedup_globals_tree`, шапка), `split_mono`,
+  `stage_code_cut`, `stage_globals`, `stage_verify`, `tool_code_check`
+  (GLOB_DEF), `tool_mono_diff`.
+- `stage_code.dedup_globals_tree`: стек `library`/`scope` — имя ключуется
+  как `область.имя`; `private`-объявления пропускаются (локальные имена
+  vJass); `map/war3map.j` по-прежнему вне дедупа.
+- `stage_globals.collect_target_globals`: приёмник читается из
+  `trigger/**/*.j` (только верхний уровень, без private/library/scope)
+  и `trigger/variable.lml` (`udg_*`); `map/war3map.j` — только фолбэк
+  при отсутствии дерева `trigger/`.
+- `stage_verify`: проверка `JASS` считает `private/public/constant
+  function`, `then` без пробела перед ним (`0.0then` из JNGP) и дубли
+  функций с учётом `library/scope`; проверка `ГЛОБАЛЫ` — по общему
+  разбору и областям.
+- `tool_code_check`: `дубли глобалов` не считают монолит и учитывают
+  области; `необъявленные udg_/gg_` считают `udg_*` из `variable.lml` и
+  `gg_rct_*` из `war3map.w3r`; `gg_*`, которые создаёт редактор
+  (`catalog.lml`, `w3r`), не попадают в «без инициализации».
+- `tool_gg_null.declared_gg`: области из `war3map.w3r` считаются
+  объявленными `gg_rct_*` (новая `BossArena` не считается битой).
+- `LOWWWW`: повторены `code` LG и FW, `verify` LG и FW — 0 ошибок;
+  в `012-DamageSystem/3-DamageSystem.j` 331 строка и 16 `constant integer`;
+  активных объявлений 831, координаты SG сдвинуты; `tool_code_check`
+  и `tool_trigger_check` — дублей и необъявленных нет (остались 9
+  родных ошибок SG: многострочные `if` без `then`).
+- Тесты: `tests/test_stage_fixes.py` (H, I), `tests/test_gg_null.py`.
+
 ## 23.12 — дедуп глобалов не считает map/war3map.j владельцем
 
 - Причина: `map/war3map.j` — скомпилированный файл после сохранения

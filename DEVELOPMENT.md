@@ -355,6 +355,15 @@ Fast-движок меняет внутреннюю обработку, но н�
     `trigger/012-DamageSystem/3-DamageSystem.j`). Дедуп `stage_code` и
     проверка `stage_verify` работают только по активным `trigger/**/*.j`;
     исходники правятся в `trigger/`, `map/war3map.j` не трогается вручную.
+    Разбор глобалов — единый `tool_cjass_check.parse_global_decl`
+    (23.12): понимает модификаторы vJass (`private/public/protected/
+    static/readonly/constant`) перед типом; в `library`/`scope` ключ
+    имени — `область.имя`, `private`-объявления в дедупе не режутся.
+    Глобалы приёмника `stage_globals` и `tool_code_check` берут из
+    `trigger/**/*.j` верхнего уровня и `trigger/variable.lml` (`udg_*`);
+    `map/war3map.j` читается только как фолбэк без дерева `trigger/`.
+    Области из `map/war3map.w3r` считаются объявленными `gg_rct_*`
+    (`tool_gg_null`, `tool_code_check`).
 
 ## 8а. CI: автопрогон тестов на GitHub Actions (22.11)
 
