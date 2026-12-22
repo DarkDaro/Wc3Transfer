@@ -62,7 +62,8 @@ tool_map_audit.py — справка (--help).
   --donor PATH      для units/regions: карта-донор (war3mapUnits.doo / w3r);
   --mapping PATH    для units/codes: transfer_mapping.json;
   --expect DX,DY    для units: ожидаемый offset (сверка с фактом);
-  --trigger PATH    для regions: папка .j для ссылок на области;
+  --trigger PATH    для regions: папка .j для ссылок на области
+                    (определения областей учитываются и из map/war3map.j);
   --find CODE       для codes: где равкод в маппинге и таблицах карт;
   --selftest        самотест на синтетической карте;
   --help            эта справка.
@@ -600,7 +601,8 @@ def cmd_regions(path, donor=None, trigger=None):
         scope = _j_scope(trigger)
         refs = set()
         code_defs = set()
-        for fp in TS._iter_j(scope):
+        scan_files = list(TS._iter_j(scope))
+        for fp in scan_files:
             text = _load_text(fp)
             refs |= set(re.findall(
                 r'(?<![A-Za-z0-9_])((?:udg|gg)_rct_[A-Za-z0-9_]+)', text))
@@ -609,20 +611,33 @@ def cmd_regions(path, donor=None, trigger=None):
             code_defs |= set(re.findall(
                 r'(?<![A-Za-z0-9_])((?:udg|gg)_rct_[A-Za-z0-9_]+)\s*=',
                 text))
+        # 22.12: монолит map/war3map.j тоже определяет gg_rct_* (Rect),
+        # хотя лежит вне trigger/ — определения оттуда учитываем отдельно
+        mono_p = os.path.join(mr, 'map', 'war3map.j')
+        mono_defs = set()
+        if os.path.isfile(mono_p) and not any(
+                os.path.abspath(fp) == os.path.abspath(mono_p)
+                for fp in scan_files):
+            mono_defs = set(re.findall(
+                r'(?<![A-Za-z0-9_])((?:udg|gg)_rct_[A-Za-z0-9_]+)\s*=',
+                _load_text(mono_p)))
+        all_defs = code_defs | mono_defs
         missing = []
         for r in sorted(refs):
             alt = r.replace('udg_', 'gg_') if r.startswith('udg_') \
                 else r.replace('gg_', 'udg_')
             base = r.split('_rct_', 1)[1] if '_rct_' in r else r
-            if (r in code_defs or alt in code_defs
+            if (r in all_defs or alt in all_defs
                     or r in names_set or alt in names_set
                     or base in names_set):
                 continue
             missing.append(r)
         lines.append('--- ссылки из .j: %s' % scope)
         lines.append('уникальных ссылок (?:udg|gg)_rct_: %d, '
-                     'создано кодом: %d, нет ни в w3r, ни в коде: %d'
-                     % (len(refs), len(code_defs), len(missing)))
+                     'создано кодом: %d, в map/war3map.j: %d, '
+                     'нет ни в w3r, ни в коде: %d'
+                     % (len(refs), len(code_defs), len(mono_defs),
+                        len(missing)))
         for r in missing[:25]:
             lines.append('   НЕТ области: %s' % r)
         if missing:
@@ -869,6 +884,15 @@ def selftest():
         check('regions: Rect из кода не пропажа',
               'НЕТ области: udg_rct_CodeOnly' not in t
               and 'создано кодом: 1' in t, t)
+        open(os.path.join(m2, 'map', 'war3map.j'), 'wb').write(
+            b"function Init takes nothing returns nothing\n"
+            b"    set gg_rct_Mono=Rect(0., 0., 10., 10.)\n"
+            b"endfunction\n")
+        open(jp, 'ab').write(b"call foo('gg_rct_Mono')\n")
+        c, t = cmd_regions(m2, trigger=trig)
+        check('regions: Rect из map/war3map.j не пропажа',
+              c == 1 and 'НЕТ области: gg_rct_Mono' not in t
+              and 'в map/war3map.j: 1' in t, t)
 
         # units: донор (100,200) -> приёмник (10100,2200), ожидаем (10000,2000)
         open(os.path.join(m2, 'map', 'war3mapUnits.doo'), 'wb').write(
