@@ -89,11 +89,12 @@ SCHEMA = [
     ('b_baknew',     'Бэкап и восстановление', 0, '_cmd_backup_new'),
     ('b_bakrestore', 'Бэкап и восстановление', 1, '_cmd_backup_restore'),
     ('b_ggfix',      'Бэкап и восстановление', 2, '_cmd_gg_null'),
-    # Триггеры и код (0-3)
+    # Триггеры и код (0-4)
     ('b_rawconv',    'Триггеры и код', 0, '_rawconv_window'),
     ('b_deob',       'Триггеры и код', 1, '_deob_window'),
     ('b_import_trig','Триггеры и код', 2, '_import_trig_window'),
     ('b_split_mono', 'Триггеры и код', 3, '_split_mono_window'),
+    ('b_shift_coords','Триггеры и код', 4, '_shift_coords_window'),
     # Отчёты и прочее (0-1)
     ('b_manifest',   'Отчёты и прочее', 0, '_manifest'),
     ('b_openfolder', 'Отчёты и прочее', 1, '_open_here'),

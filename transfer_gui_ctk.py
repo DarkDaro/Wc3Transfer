@@ -44,7 +44,7 @@ import appdicts  # 30.11 (v6.9.0): словари приложения в dictio
 # 07.11: версия приложения — в заголовке окна, шапке и на вкладке
 # «Настройки». Правило: любое изменение transfer_gui_ctk.py повышает
 # версию (фича — второй разряд, фикс/правка — третий) в том же коммите.
-APP_VERSION = '6.13.0'
+APP_VERSION = '6.14.0'
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(HERE, 'transfer_config.json')
@@ -3621,6 +3621,11 @@ class App(ctk.CTk):
         # 03.11: распил монолита на функции по файлам (split_mono.py)
         self.b_split_mono = ab_svc('Триггеры и код', "Распил монолита...", self._split_mono_window,
            "Распилить .j-монолит на функции по файлам:\nкаждая функция — свой файл NNNNN_Имя.j, порядок\nкомпиляции сохранён номером, дубли не склеиваются.\nПроверить = план без записи; после распила —\nверификация обратной сборки байт в байт.\nОбратная сборка/выборка — split_mono collect (CLI).", pos=3)
+        # 22.12: сдвиг координат в готовых .j (папка/файл), offset dx/dy
+        self.b_shift_coords = ab_svc('Триггеры и код', "Сдвиг координат...",
+           self._shift_coords_window,
+           "Сдвинуть координаты в готовых .j (x+=dx, y+=dy):\nCreateUnit, SetUnitPosition, Rect/SetRect,\nLocation, IssuePointOrder*, камеры, предметы, декор.\nПроверить = dry-run; запись с бэкапом.",
+           color='warn', pos=4)
         # 22.10 (рефактор A): TestSpawn переехал в строку кнопок переноса
         # 03.11: «Открыть папку» и «Манифест» теперь в _svc_btns — в обоих
         # режимах ведут себя как остальные сервисные кнопки
@@ -3663,7 +3668,7 @@ class App(ctk.CTk):
                           self.b_thenfix,
                           self.b_baknew, self.b_bakrestore, self.b_ggfix,
                           self.b_rawconv, self.b_deob, self.b_import_trig,
-                          self.b_split_mono, self.b_manifest,
+                          self.b_split_mono, self.b_shift_coords, self.b_manifest,
                           self.b_openfolder]
 
         # --- 07.11 (v6.2.0): вкладка «Настройки» — настройки ПРОГРАММЫ ---
@@ -6428,6 +6433,26 @@ class App(ctk.CTk):
         if not m:
             raise ValueError('Укажи карту (lni-папку) или файл .j.')
         cmd = [sys.executable, '-u', os.path.join(HERE, 'tool_gg_null.py'), m]
+        if apply_:
+            cmd.append('--apply')
+        return cmd
+
+    def _cmd_shift_coords(self, vals, apply_=False, vars_=False):
+        # 22.12: tool_shift_coords <папка|файл.j> --dx N --dy N [--vars]
+        # [--apply]. Вход: путь, dx, dy (строки из полей окна). Числа
+        # проверяет сам инструмент (коды 0/1/2).
+        d = (vals[0] if vals else '').strip().strip('"')
+        if not d:
+            raise ValueError('Укажи папку .j (или файл .j).')
+        dx = (str(vals[1]).strip() if len(vals) > 1 else '')
+        dy = (str(vals[2]).strip() if len(vals) > 2 else '')
+        if not dx or not dy:
+            raise ValueError('Укажи dx и dy (кнопка «Из конфига» берёт geometry.offset).')
+        cmd = [sys.executable, '-u',
+               os.path.join(HERE, 'tool_shift_coords.py'), d,
+               '--dx', dx, '--dy', dy]
+        if vars_:
+            cmd.append('--vars')
         if apply_:
             cmd.append('--apply')
         return cmd
@@ -9243,6 +9268,194 @@ class App(ctk.CTk):
         ctk.CTkButton(rowb, text='Импортировать (запись)', width=160, height=30,
                       command=lambda: _run_import(False)).pack(side='left', padx=3)
         self._win_reg('import_trig', win)
+        return win
+
+    # 22.12: сдвиг координат в готовых .j (tool_shift_coords.py).
+    # Окно: папка .j, dx/dy (по умолчанию geometry.offset текущего
+    # конфига), галочка «переменные X/Y» (--vars) — пишется в конфиг
+    # shift_coords_tool.vars сразу при клике и передаётся флагом.
+    def _shift_coords_window(self):
+        w0 = self._win_existing('shift_coords')
+        if w0 is not None:
+            return w0
+        win = ctk.CTkToplevel(self)
+        win.title('Сдвиг координат в триггерах')
+
+        def _front():
+            try:
+                win.lift()
+                win.focus_force()
+            except Exception:
+                pass
+        win.after(200, _front)
+
+        st = self.cfg.get('shift_coords_tool') or {}
+        tgt = self.e_tgt.get().strip().strip('"')
+        init_dir = st.get('last_dir', '')
+        if not init_dir and tgt:
+            cand = os.path.join(tgt, 'trigger', '210-UFS')
+            init_dir = cand if os.path.isdir(cand) else os.path.join(tgt, 'trigger')
+
+        def _cfg_offset():
+            off = (self.cfg.get('geometry') or {}).get('offset')
+            if off and len(off) >= 2:
+                return off[0], off[1]
+            sc = (self.cfg.get('code') or {}).get('shift_coords') or {}
+            return sc.get('dx', 0), sc.get('dy', 0)
+
+        dx0 = st.get('dx')
+        dy0 = st.get('dy')
+        if dx0 in (None, '') or dy0 in (None, ''):
+            dx0, dy0 = _cfg_offset()
+
+        top, ti = self._card(win, 'Параметры')
+        top.pack(fill='x', padx=8, pady=6)
+
+        row = ctk.CTkFrame(ti, fg_color="transparent")
+        row.pack(fill="x")
+        ctk.CTkLabel(row, text='Папка .j:', font=FONT_SMALL).pack(side='left')
+        e_dir = ctk.CTkEntry(row, font=FONT_MONO, height=30)
+        e_dir.pack(side='left', fill='x', expand=True, padx=6)
+        e_dir.insert(0, init_dir or '')
+        self._add_hist(e_dir, 'src')
+
+        def _pick_dir():
+            import tkinter.filedialog as fd
+            d = fd.askdirectory(initialdir=e_dir.get().strip() or HERE)
+            if d:
+                e_dir.delete(0, 'end')
+                e_dir.insert(0, d)
+        ctk.CTkButton(row, text='...', width=36, height=30,
+                      command=_pick_dir).pack(side='left')
+        Tooltip(e_dir, 'Папка с .j (например trigger\\210-UFS приёмника)\n'
+                       'или один файл .j. Сдвиг идёт по файлам внутри папки.')
+
+        row2 = ctk.CTkFrame(ti, fg_color="transparent")
+        row2.pack(fill="x", pady=(6, 0))
+        ctk.CTkLabel(row2, text='dx:', font=FONT_SMALL).pack(side='left')
+        e_dx = ctk.CTkEntry(row2, font=FONT_MONO, height=30, width=110)
+        e_dx.pack(side='left', padx=6)
+        e_dx.insert(0, ('%g' % dx0) if dx0 not in (None, '') else '')
+        ctk.CTkLabel(row2, text='dy:', font=FONT_SMALL).pack(side='left')
+        e_dy = ctk.CTkEntry(row2, font=FONT_MONO, height=30, width=110)
+        e_dy.pack(side='left', padx=6)
+        e_dy.insert(0, ('%g' % dy0) if dy0 not in (None, '') else '')
+
+        def _from_cfg():
+            ox, oy = _cfg_offset()
+            e_dx.delete(0, 'end')
+            e_dx.insert(0, '%g' % ox)
+            e_dy.delete(0, 'end')
+            e_dy.insert(0, '%g' % oy)
+        b_cfg = ctk.CTkButton(row2, text='Из конфига', width=100, height=30,
+                              command=_from_cfg)
+        b_cfg.pack(side='left', padx=(6, 0))
+        Tooltip(b_cfg, 'Взять dx/dy из geometry.offset текущего конфига\n'
+                       '(если offset не задан — из code.shift_coords).')
+
+        v_vars = tk.BooleanVar(value=bool(st.get('vars', True)))
+
+        def _save_params(_v=None):
+            c = self.cfg.setdefault('shift_coords_tool', {})
+            c['last_dir'] = e_dir.get().strip()
+            try:
+                c['dx'] = float(e_dx.get().strip().replace(',', '.'))
+                c['dy'] = float(e_dy.get().strip().replace(',', '.'))
+            except ValueError:
+                pass
+            c['vars'] = bool(v_vars.get())
+            self._save_cfg()
+
+        def _vars_save(_v=None):
+            self.cfg.setdefault('shift_coords_tool', {})['vars'] = bool(v_vars.get())
+            self._save_cfg()
+        cb_vars = ctk.CTkCheckBox(
+            ti, text='Сдвигать переменные координат (пары X/Y)', variable=v_vars,
+            font=FONT_SMALL, command=_vars_save,
+            checkbox_width=18, checkbox_height=18)
+        cb_vars.pack(anchor='w', pady=(8, 0))
+        Tooltip(cb_vars, 'Флаг --vars: сдвигает `set ИмяX[i] = число` и `set ИмяY[i] = число`,\n'
+                         'если переменные стоят в координатных позициях вызовов\n'
+                         '(CreateItem, CreateUnit и т.п.). Ноль не сдвигается —\n'
+                         'это обычно инициализация временной (target_x = 0.).')
+        e_dir.bind('<FocusOut>', lambda _e: _save_params())
+        e_dx.bind('<FocusOut>', lambda _e: _save_params())
+        e_dy.bind('<FocusOut>', lambda _e: _save_params())
+
+        out = ctk.CTkTextbox(win, font=FONT_MONO, height=200)
+        out.pack(fill='both', expand=True, padx=8, pady=6)
+        out.insert('1.0',
+            'Сдвиг координат в готовых .j (tool_shift_coords.py)\n\n'
+            'x-литералы += dx, y-литералы += dy в аргументах нативов:\n'
+            'CreateUnit, SetUnitPosition, SetUnitX/Y, Rect/SetRect, Location,\n'
+            'IssuePointOrder*, камеры, предметы, декор, молнии.\n'
+            'Комментарии и строки не трогаются; многострочные вызовы\n'
+            'перечисляются в отчёте и остаются как есть.\n\n'
+            'Проверить = dry-run. Сдвинуть = запись с бэкапом\n'
+            '(<карта>_shift_backup, вне trigger/) и shift_state.json:\n'
+            'повторный запуск с тем же offset уже сдвинутое пропускает.\n')
+        out.configure(state='disabled')
+
+        def _run_shift(dry):
+            vals = [e_dir.get().strip(), e_dx.get().strip(), e_dy.get().strip()]
+            _save_params()
+            try:
+                cmd = self._cmd_shift_coords(vals, apply_=not dry,
+                                             vars_=bool(v_vars.get()))
+            except ValueError as ex:
+                self._toast(str(ex), kind='err')
+                return
+            title = 'Сдвиг координат' + ('' if dry else ' (запись)')
+            if not dry:
+                if not messagebox.askyesno(
+                        title,
+                        'Сдвинуть координаты в файлах .j:\n%s\n\n'
+                        'dx=%s, dy=%s\n\n'
+                        'Перед записью делается бэкап. Продолжить?'
+                        % (e_dir.get().strip(), e_dx.get().strip(),
+                           e_dy.get().strip())):
+                    return
+            out.configure(state='normal')
+            out.delete('1.0', 'end')
+            out.configure(state='disabled')
+
+            def show(msg):
+                out.configure(state='normal')
+                out.insert('end', msg + '\n')
+                out.see('end')
+                out.configure(state='disabled')
+
+            def work():
+                try:
+                    return self._run_streamed(cmd)
+                except Exception as e:
+                    return (1, 'ошибка запуска: %s' % e)
+
+            def done(res):
+                code = res[0] if isinstance(res, tuple) else 1
+                text = res[1] if isinstance(res, tuple) else ''
+                show(text)
+                show('>>> код выхода: %d' % code)
+                self._log('>>> %s (%s): код %d' % (title, e_dir.get().strip(), code), 'ok')
+                if dry:
+                    msg = ('Сдвиг координат: найдено (dry-run)' if code == 1
+                           else 'Сдвиг координат: сдвигать нечего')
+                    self._toast(msg, kind='info' if code in (0, 1) else 'err')
+                else:
+                    msg = ('Сдвиг координат: записано' if code == 0
+                           else 'Сдвиг координат: ошибка %d' % code)
+                    self._toast(msg, kind='ok' if code == 0 else 'err')
+            self._bg(work, done)
+
+        rowb = ctk.CTkFrame(win, fg_color="transparent")
+        rowb.pack(fill='x', padx=8, pady=(6, 0))
+        ctk.CTkButton(rowb, text='Проверить (dry-run)', width=140, height=30,
+                      command=lambda: _run_shift(True)).pack(side='left', padx=3)
+        ctk.CTkButton(rowb, text='Сдвинуть (запись)', width=150, height=30,
+                      fg_color=WARN, hover_color=WARN_H,
+                      command=lambda: _run_shift(False)).pack(side='left', padx=3)
+        self._fit_toplevel(win, min_w=780, min_h=520)
+        self._win_reg('shift_coords', win)
         return win
 
     # 03.11: распил монолита на функции по файлам (split_mono.py)
