@@ -11,6 +11,7 @@ import io, os, sys, json, re, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work
 import deploy_manifest
+from stage_triggers import jass_crlf  # 22.12: .j пишем с CRLF
 
 def parse_monolith2(s):
     # корректный парсер: function ... endfunction, вне их — globals
@@ -178,7 +179,7 @@ def main():
             old_c = m_old.get('cut_file')
             if old_c and old_c != rel_new:
                 deploy_manifest.purge_section_files(cfgp, cfg['target'], 'cut_file', {rel_new})
-        io.open(out_p, 'wb').write(body.encode('utf-8'))
+        io.open(out_p, 'wb').write(jass_crlf(body).encode('utf-8'))
         print('вырезано: %s (%d функций)' % (out_p, len(seen)))
         # отчёт
         rep = []

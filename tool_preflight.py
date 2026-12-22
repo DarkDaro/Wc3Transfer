@@ -37,6 +37,8 @@
 #   PF-W4 в папке нет map/ (бинарных данных карты);
 #   PF-W5 база w3x2lni изменилась с прошлого прогона (отпечаток канон-файлов
 #       §7 FORMAT_RESEARCH.md в logs/w3x2lni_base.json) — прогони сверку;
+#   PF-W6 есть .j с LF-концами (без CRLF) — JNGP/редактор выбрасывает
+#       такие триггеры из war3map.j (22.12, LOWWWWEX); нужен CRLF;
 #   PF-I1 информ: сборка пропущена (база не найдена / --skip-build).
 #
 # Коды выхода: 0 ГОТОВО (в т.ч. «сборка пропущена» без ошибок),
@@ -100,6 +102,8 @@ PF-W3 сборка: предупреждения (report уровня 2);
 PF-W4 в папке нет map/ (бинарных данных карты);
 PF-W5 база w3x2lni изменилась с прошлого прогона (отпечаток канон-файлов
 §7 FORMAT_RESEARCH.md в logs/w3x2lni_base.json) — прогони сверку;
+PF-W6 есть .j с LF-концами (без CRLF) — JNGP/редактор выбрасывает
+такие триггеры из war3map.j (22.12, LOWWWWEX); нужен CRLF;
 PF-I1 информ: сборка пропущена (база не найдена / --skip-build).
 
 Флаги: --base, --config, --out, --selftest, --skip-build, --timeout
@@ -318,6 +322,26 @@ def _mark_ok(path):
     return len(buf) >= 12 and buf[8:12] == b'W2L\x01'
 
 
+def _lf_only_j(trig_dir):
+    """22.12: .j с LF-концами и без единого CRLF. JNGP/редактор их
+    выбрасывает из war3map.j (LOWWWWEX: 61 файл выпал). -> rel-пути."""
+    bad = []
+    for rp, _ds, fs in os.walk(trig_dir):
+        for f in fs:
+            if not f.lower().endswith('.j'):
+                continue
+            p = os.path.join(rp, f)
+            try:
+                with io.open(p, 'rb') as fh:
+                    b = fh.read()
+            except OSError:
+                continue
+            if b'\n' in b and b'\r\n' not in b:
+                bad.append(os.path.relpath(p, trig_dir).replace(os.sep, '/'))
+    bad.sort()
+    return bad
+
+
 # --------------------------------------------------- канон базы (TD-14)
 # 21.11 (TD-14): канонические файлы базы w3x2lni (FORMAT_RESEARCH.md §7).
 # Смена базы/обновление меняет канон lml молча — сверка автоматизирована:
@@ -513,6 +537,20 @@ def preflight(map_dir, base=None, cfg_path=None, out=None, timeout=None,
             lines.append('шаг 2/3 tool_trigger_check: rc %d%s'
                          % (rc2, ' (нет .j)' if no_j else ''))
 
+        # 22.12: EOL .j — только предупреждение (PF-W6), сборку не блокирует
+        lf_j = _lf_only_j(trig)
+        if lf_j:
+            warns_all.append(('PF-W6',
+                              'LF-only .j: %d (редактор/JNGP выбрасывает '
+                              'такие триггеры из монолита; нужен CRLF)'
+                              % len(lf_j)))
+            lines.append('--- EOL .j: LF-only (%d) ---' % len(lf_j))
+            lines.extend('  ' + x for x in lf_j[:30])
+            if len(lf_j) > 30:
+                lines.append('  ... ещё %d' % (len(lf_j) - 30))
+        else:
+            lines.append('EOL .j: все с CRLF')
+
     # шаг 3: сборка
     lines.append('шаг 3/3 сборка lni->w3x:')
     if skip_build:
@@ -621,8 +659,8 @@ def _mk_lni(root, catalog="'Root': 'Root'\nUFS: UFS\n    '01-A': 'A'\n",
     io.open(os.path.join(trig, '01-A.txt'), 'wb').write(
         'описание'.encode('utf-8'))
     io.open(os.path.join(trig, '01-A.j'), 'wb').write(
-        b'function InitTrig_A takes nothing returns nothing\n'
-        b'endfunction\n')
+        b'function InitTrig_A takes nothing returns nothing\r\n'
+        b'endfunction\r\n')
     if mark is not None:
         io.open(os.path.join(root, '.w3x'), 'wb').write(mark)
     return root
@@ -686,6 +724,17 @@ def selftest():
                              cfg_path=os.path.join(d6, 'нет.json'))
     _check('F6 невалидная --base -> PF-E6 rc 1',
            rc == 1 and any('PF-E6' in l for l in lines), '\n'.join(lines))
+
+    # F6b: LF-only .j -> PF-W6 (предупреждение, не блокирует)
+    d7 = tempfile.mkdtemp(prefix='pf_')
+    _mk_lni(d7)
+    io.open(os.path.join(d7, 'trigger', 'UFS', '01-A.j'), 'wb').write(
+        b'function InitTrig_A takes nothing returns nothing\n'
+        b'endfunction\n')
+    rc, verdict, lines = preflight(d7, cfg_path=os.path.join(d7, 'нет.json'))
+    _check('F6b LF-only .j -> PF-W6 rc 0',
+           rc == 0 and verdict == 'ГОТОВО'
+           and any('PF-W6' in l for l in lines), '\n'.join(lines))
 
     # F7: разбор протокола w2l (report 1 / report 2 / exit failed).
     # Тела сообщений генерируются — длины Content-Length обязаны быть

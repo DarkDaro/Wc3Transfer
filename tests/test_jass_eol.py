@@ -1,0 +1,47 @@
+# -*- coding: utf-8 -*-
+"""Тесты EOL .j (22.12): запись триггеров с CRLF и PF-W6 в префлайте.
+
+Запуск: python3 tests/test_jass_eol.py — коды 0/1. Офлайн.
+"""
+import io
+import os
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import stage_triggers as st  # noqa: E402
+import tool_preflight as tp  # noqa: E402
+
+OK = True
+
+
+def check(name, cond):
+    global OK
+    print(('  ok: ' if cond else '  FAIL: ') + name)
+    OK = OK and cond
+
+
+def main():
+    check('jass_crlf: LF -> CRLF',
+          st.jass_crlf('a\nb\n') == 'a\r\nb\r\n')
+    check('jass_crlf: повтор не дублирует CR',
+          st.jass_crlf('a\r\nb\n') == 'a\r\nb\r\n')
+    check('jass_crlf: BOM сохраняется',
+          st.jass_crlf('\ufeffa\n') == '\ufeffa\r\n')
+
+    tmp = tempfile.mkdtemp(prefix='jass_eol_')
+    trig = os.path.join(tmp, 'trigger', 'UFS')
+    os.makedirs(trig)
+    io.open(os.path.join(trig, 'ok.j'), 'wb').write(b'function A takes nothing returns nothing\r\nendfunction\r\n')
+    io.open(os.path.join(trig, 'bad.j'), 'wb').write(b'function B takes nothing returns nothing\nendfunction\n')
+    io.open(os.path.join(trig, 'mix.j'), 'wb').write(b'function C takes nothing returns nothing\r\nendfunction\n')
+    bad = tp._lf_only_j(os.path.join(tmp, 'trigger'))
+    check('_lf_only_j: только LF-only (bad.j)',
+          bad == ['UFS/bad.j'])
+
+    print('ВСЕ ПРОВЕРКИ ПРОЙДЕНЫ' if OK else 'ЕСТЬ ПРОВАЛЫ')
+    return 0 if OK else 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

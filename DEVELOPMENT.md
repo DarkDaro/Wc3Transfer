@@ -337,6 +337,11 @@ Fast-движок меняет внутреннюю обработку, но н�
       (ночь 4), w3rchk pos=8 vs jcheck pos=8 (ночь 4), openfolder без
       pos vs manifest pos=0 (ночь 5), verify pos=2 vs codechk pos=2
       (давний, ночь 5). Класс багов — «кнопка есть в коде, но не видна».
+12. **`.j` — только CRLF** (22.12): редактор/JNGP выбрасывает из
+    `war3map.j` триггеры с LF-концами (LOWWWWEX: 61 LF-файл выпал,
+    после `cjass.exe` vJass не скомпилировался). Все записи `.j` идут
+    через `stage_triggers.jass_crlf`; `tool_preflight` даёт `PF-W6`
+    на LF-only файлы. Проверка: `EOL .j: все с CRLF`.
 
 ## 8а. CI: автопрогон тестов на GitHub Actions (22.11)
 

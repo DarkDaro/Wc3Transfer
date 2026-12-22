@@ -55,6 +55,12 @@ def wp(path, s):
     io.open(path, 'wb').write(s.encode('utf-8'))
 
 
+def jass_crlf(s):
+    """22.12: переводы строк .j — только CRLF. JNGP/редактор выбрасывает
+    из монолита триггеры с LF-концами (LOWWWWEX: 61 LF-файл выпал)."""
+    return s.replace('\r\n', '\n').replace('\n', '\r\n')
+
+
 # ---------- catalog.lml ----------
 
 def parse_catalog(tgt):

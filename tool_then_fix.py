@@ -399,7 +399,8 @@ def process_path(root, do_fix=False, out=print):
                                          reverse=True):
                 eol = '\r' if lines[s].endswith('\r') else ''
                 lines[s:e + 1] = [new_body + eol]
-            new_text = '\n'.join(lines)
+            from stage_triggers import jass_crlf
+            new_text = jass_crlf('\n'.join(lines))
             new_raw = ((BOM if bom else b'')
                        + new_text.encode('utf-8', errors='surrogateescape'))
             bak = _backup_path(p)

@@ -1,5 +1,23 @@
 # Список изменений Wc3Transfer
 
+## 22.12 — `.j` пишутся с CRLF, префлайт ловит LF-only (PF-W6)
+
+- Причина потерь в `LOWWWWEX`: редактор/JNGP выбрасывает из монолита
+  триггеры с LF-концами. Из 1337 активных `.j` выпали 53 целиком и 8
+  частично — ровно 61 файл без CRLF (остальные 1206 с CRLF на месте).
+  После `cjass.exe` в `war3map.j` оставались сырые `library`/`scope`
+  (vJass не скомпилирован), `w3x2lni` падал на строке 1.
+- `stage_triggers.jass_crlf` — единый хелпер CRLF; на него переведены
+  записи `.j` в `stage_code` (перенос, дедуп монолита, дедуп globals,
+  шапка `code.j`/`-header.j`), `stage_globals`, `stage_code_cut`,
+  `tool_then_fix`.
+- `tool_preflight`: `PF-W6` — список `.j` с LF-концами (предупреждение,
+  не блокирует сборку); самотест F6b, тест `tests/test_jass_eol.py`.
+- `C:\AgentLetta\LOWWWW`: нормализовано 296 `.j` (262 LF-only, 34
+  смешанных) в CRLF, содержимое не менялось; бэкап
+  `LOWWWW/_eol_backup_20261222/`. Префлайт `--skip-build`: `EOL .j: все
+  с CRLF`, `ВЕРДИКТ: ГОТОВО`.
+
 ## 22.12 — CI не гоняет тесты на коммитах только с метафайлами
 
 - `.github/workflows/run-tests.yml`: у `push` и `pull_request` в `main`

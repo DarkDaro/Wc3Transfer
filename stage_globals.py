@@ -14,6 +14,7 @@ import io, os, sys, json, re
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cfgwork  # 04.11: default_deploy — имя записи от имени донора
 import deploy_manifest
+from stage_triggers import jass_crlf  # 22.12: .j пишем с CRLF
 
 
 def _read_cat_strict(path):
@@ -306,7 +307,7 @@ def main():
     body = '// 18.09: globals донора %s (стейдж globals утилиты переноса)\n' % deploy_to
     body += '// пропущено (уже в приёмнике): %d, блокировано: %d\n' % (len(skip_same), len(blocked))
     body += 'globals\n' + '\n'.join(keep) + '\nendglobals\n'
-    io.open(dst, 'wb').write(body.encode('utf-8'))
+    io.open(dst, 'wb').write(jass_crlf(body).encode('utf-8'))
     print('записан:', dst, '(%d глобалов)' % len(keep))
 
     # дописка каталога (верхний уровень, в конец)

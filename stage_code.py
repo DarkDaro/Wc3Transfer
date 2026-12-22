@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work
 import deploy_manifest
 from tool_char_clean import INVIS_ALL, UNI_SPACE, char_desc  # 09.11 v6.4.7
-from stage_triggers import lml_unquote, lml_unescape  # 21.11 TD-21: разворот '' — единый источник
+from stage_triggers import lml_unquote, lml_unescape, jass_crlf  # 21.11 TD-21: разворот '' — единый источник
 
 
 # 09.11 (v6.4.7): защита каталога при записи. Повод: в записываемых
@@ -379,7 +379,8 @@ def dedup_monolith_file(dst, other_files, dry=False):
         return 0
     out = '\n'.join(l for i, l in enumerate(lines) if i not in drop_lines)
     if not dry:
-        io.open(dst, 'wb').write(out.encode('utf-8', errors='surrogateescape'))
+        io.open(dst, 'wb').write(
+            jass_crlf(out).encode('utf-8', errors='surrogateescape'))
     print('монолит: дубли удалены — функций %d, globals-строк %d'
           % (len(drop_funcs), removed_globals))
     if body_diff:
@@ -490,7 +491,8 @@ def dedup_globals_tree(trig_tgt, protect_rels, stats,
                 io.open(dst, 'wb').write(io.open(p, 'rb').read())
         t, nl = _read_lines(p)
         out = '\n'.join(l for i, l in enumerate(nl) if i not in idxs)
-        io.open(p, 'wb').write(out.encode('utf-8', errors='surrogateescape'))
+        io.open(p, 'wb').write(
+            jass_crlf(out).encode('utf-8', errors='surrogateescape'))
         stats['globals_dup'] = stats.get('globals_dup', 0) + len(idxs)
         n += len(idxs)
     # 02.11: collect в недry-режиме — только оставшиеся дубли (конфликты
@@ -1319,7 +1321,7 @@ def main():
                 dedup_monolith_file(tmp, mono_others)
                 s2 = io.open(tmp, 'rb').read().decode('utf-8', errors='surrogateescape')
                 s2 = s2.replace('\r\n', '\n')
-            io.open(dst, 'wb').write(s2.encode('utf-8'))
+            io.open(dst, 'wb').write(jass_crlf(s2).encode('utf-8'))
             written.append(os.path.relpath(dst, tgt).replace(os.sep, '/'))
             n += 1
     print('файлов с заменами записано:', n,
@@ -1559,7 +1561,8 @@ def main():
                 else:
                     # донор без globals-секции — старое поведение
                     th2 = th.rstrip() + '\n\n' + beg + '\n' + hs2.rstrip() + '\n' + endm + '\n'
-                io.open(tgt_header, 'wb').write(th2.encode('utf-8'))
+                io.open(tgt_header, 'wb').write(
+                    jass_crlf(th2).encode('utf-8'))
                 print('шапка донора: дописана в code.j приёмника (блок %s)' % beg)
                 header_block_name = deploy_to    # 20.09: в манифест (purge старого блока при смене deploy_to)
             else:
@@ -1568,7 +1571,7 @@ def main():
             # отдельный файл <entry>-header.j + запись в каталоге
             # ПЕРЕД разделителем <entry_name>
             hf = os.path.join(trig_tgt, entry_name + '-header.j')
-            io.open(hf, 'wb').write(hs2.encode('utf-8'))
+            io.open(hf, 'wb').write(jass_crlf(hs2).encode('utf-8'))
             written.append(os.path.relpath(hf, tgt).replace(os.sep, '/'))    # 20.09: манифест
             # 20.09 fix №4: header-файл НЕ должен попадать ребёнком в секцию
             # каталога — его запись уже вставляется top-level перед
