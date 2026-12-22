@@ -192,11 +192,12 @@ def apply_regions(tgt_root, src_root, dx, dy, plan, log=print):
 
 
 def sync_regions(tgt_root, src_root, dx, dy, dry=False, log=print,
-                 quiet=False):
+                 quiet=False, check_units=True):
     """23.12: автосверка после этапа code (и после распаковки).
     Недостающие в w3r приёмника области, на которые ссылается дерево,
     берутся у донора со сдвигом (dx, dy); занятые имена получают _2, _3
-    с переписью ссылок. Возвращает (код, plan, changed): код 0 — всё
+    с переписью ссылок. check_units=False — не сверять gg_unit_* (их
+    вставит этап geometry). Возвращает (код, plan, changed): код 0 — всё
     разрешено, 1 — есть неразрешённые gg_rct_* или gg_unit_*."""
     plan = plan_regions(tgt_root, src_root, dx, dy)
     _log = (lambda *a, **k: None) if quiet else log
@@ -226,6 +227,10 @@ def sync_regions(tgt_root, src_root, dx, dy, dry=False, log=print,
                                     log=_log)
             if changed:
                 _log('region_refs: записано файлов: %d' % len(changed))
+    if not check_units:
+        _log('region_refs: сверка gg_unit_* отложена (юниты перенесёт '
+             'этап geometry)')
+        return (1 if plan['unresolved'] else 0), plan, changed
     types, num, unit_names = doo_unit_types(tgt_root)
     absent = [k for k in sorted(plan['unit_refs']) if k not in unit_names]
     if absent:

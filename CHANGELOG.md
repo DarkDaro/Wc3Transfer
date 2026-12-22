@@ -1,5 +1,19 @@
 # Список изменений Wc3Transfer
 
+## 23.12 — стык region_refs и geometry
+
+- `stage_code.py`: если geometry включена и переносит области
+  (`types.regions`), автосверка в code не делается — области добавит
+  geometry, сверка идёт после неё (`transfer_run.run_stage`). Если
+  geometry включена и переносит юнитов, `sync_regions` вызывается с
+  `check_units=False`: юниты в code ещё не вставлены, и предупреждения
+  «gg_unit_* без пары» были бы ложными. При выключенной geometry всё
+  как раньше: области и юниты сверяются в конце code.
+- `transfer_run.py`: после успешного этапа geometry (не dry-run) —
+  `tool_region_refs.sync_regions` с `geometry.offset`: ловит оставшиеся
+  gg_rct_* и gg_unit_* уже после вставки и переименования geometry.
+- `tool_region_refs.sync_regions(check_units=True)` — новый параметр.
+
 ## 23.12 — геометрия выключена в FW-прогоне
 
 - `fw_config.json`, `transfer_config.json`: `geometry.enabled = false`,

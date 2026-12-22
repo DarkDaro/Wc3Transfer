@@ -2088,13 +2088,22 @@ def main():
     # geometry.offset; занятые имена получают _2 с переписью ссылок.
     # Отключается code.sync_region_refs = false.
     if not dry and cfg.get('code', {}).get('sync_region_refs', True):
-        try:
-            import tool_region_refs as _trr
-            _off = (cfg.get('geometry') or {}).get('offset') or [0.0, 0.0]
-            _trr.sync_regions(tgt, src, float(_off[0]), float(_off[1]),
-                              dry=False, log=print)
-        except Exception as _e:
-            print('ВНИМАНИЕ: region_refs после code не выполнен: %s' % _e)
+        _geo = cfg.get('geometry') or {}
+        _gt = _geo.get('types') or {}
+        if _geo.get('enabled') and _gt.get('regions', True):
+            print('region_refs: области переносит этап geometry — '
+                  'сверка после geometry')
+        else:
+            try:
+                import tool_region_refs as _trr
+                _off = _geo.get('offset') or [0.0, 0.0]
+                _trr.sync_regions(
+                    tgt, src, float(_off[0]), float(_off[1]), dry=False,
+                    log=print,
+                    check_units=not (_geo.get('enabled')
+                                     and _gt.get('units', True)))
+            except Exception as _e:
+                print('ВНИМАНИЕ: region_refs после code не выполнен: %s' % _e)
 
     # 20.09: запись манифеста деплоя (purge следующего прогона).
     # header_block: имя header-блока в code.j (append-режим), если писали.

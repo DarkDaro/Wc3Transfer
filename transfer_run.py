@@ -457,6 +457,19 @@ def run_stage(cfg, stage, dry):
     if p.returncode != 0:
         log(cfg, 'ЭТАП %s: ОШИБКА (код %d)' % (stage, p.returncode))
         return 'fail'
+    # 23.12: после geometry — сверка gg_rct_/gg_unit_: этап уже вставил и
+    # переименовал юнитов/области, поэтому здесь видны реальные пропуски
+    # (в code-этапе юниты ещё не вставлены — предупреждения были бы ложными)
+    if stage == 'geometry' and not dry and cfg.get('geometry', {}).get('enabled'):
+        try:
+            import tool_region_refs as _trr
+            _off = (cfg.get('geometry') or {}).get('offset') or [0.0, 0.0]
+            _trr.sync_regions(
+                cfg['target'], cfg['source'], float(_off[0]),
+                float(_off[1]), dry=False, log=lambda m: log(cfg, m))
+        except Exception as _e:
+            log(cfg, 'ВНИМАНИЕ: region_refs после geometry не выполнен: %s'
+                % _e)
     return 'ok'
 
 # ===== 04.11 (идея 2): дифф приёмника до/после прогона =====
