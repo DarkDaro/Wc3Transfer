@@ -3,7 +3,7 @@
 проект: Wc3Transfer
 ветка: main
 коммит: ac9986f
-статус: второй прогон (LG -> LOWWWW после UFS) выполнен, verify 0 ошибок; разобраны замечания
+статус: второй прогон (LG -> LOWWWW после UFS) выполнен, verify 0 ошибок; замечания закрыты, результат перекатан (0 ошибок / 11 предупреждений)
 ---
 
 # Второй прогон в LOWWWW: LG (SG) после UFS (22.12.2026)
@@ -152,3 +152,50 @@
 4. Нормализовать 33 смешанных `.j` в LOWWWW через `tool_j_eol_fix.py --apply`.
 5. Прогон FW (`transfer_config.json`, `deploy_to=FW`) — после решения по
    замечаниям 1–4.
+
+## Ремонт результата (22.12, после фиксов утилиты)
+
+Коммиты: `80843a2` (типизированные ссылки таблиц, регистр путей ассетов,
+свои секции verify, санированный `InitTrig_`, `PF-W6` для смешанных EOL),
+`e6bd295` (purge секций каталога с апострофом в LML). Конфиги не менялись:
+`tables_update_existing` включался временно и восстановлен из git;
+`tables_upd_key.json` тоже восстановлен.
+
+- **EOL `.j`**: `tool_j_eol_fix.py C:\AgentLetta\LOWWWW --apply` — записано
+  33 смешанных файла, бэкап `C:\AgentLetta\LOWWWW_eol_backup\20261222-184853\`
+  (`manifest.txt`); повторный скан: 2580 `.j`, LF-only 0, смешанных 0.
+- **Таблицы LG**: перекат `--stage tables` с временным
+  `tables_update_existing=true` (288.7 с); бэкап до переката —
+  `transfer_config2_work/transfer_backup/tables_repair_20261222/` (10 `.ini`,
+  9.36 МБ). Обновлено 1611 секций / 22484 поля. Фактический дифф к бэкапу:
+  `ability.ini` — 7 `BuffID`: `A280 -> BcZ0`, `AWA0 -> BdZ0`,
+  `AXA0 -> BeZ0`, `ATB0 -> BbZ0`, `A9G0 -> BdZ0`, `ADG0 -> BeZ0`,
+  `ADK0 -> BaZ0`; пути ассетов (4 поля): `ANM0` `Art`/`ResearchArt`,
+  `AQM0` `Art`, `buff:BNa0` `Buffart` ->
+  `replaceabletextures\\commandbuttons\\BTNBlackArrows_v2.blp`
+  (родная `ability:A137` не тронута).
+- **Код LG**: перекат `--stage code` (14.2 с). Конфликтов имён по
+  санированному `InitTrig_`: 9, из них 4 уже переименованы в первом прогоне
+  (`SG_HeroDeadonEitiArena`, `SG_Hero_Death_On_Duel`, `SG_PortalCheckBot`,
+  `SG_PortalCheckTop`), новых 5: `SG_Energy of Nature`, `SG_Life Chain`,
+  `SG_Mark_of_Fire`, `SG_Nachalo Eiti aren`, `SG_Start Duel`. Записано
+  302 файла, изменено 9, манифест 314 файлов все на диске. Дубль
+  `InitTrig_Mark_of_Fire` ушёл: родной `095-Чародей/2-Mark of Fire.j` —
+  `InitTrig_Mark_of_Fire`, SG `06-Wave Mobs Abilities/68-Mark_of_Fire.j` —
+  `InitTrig_SG_Mark_of_Fire` (вызов в `trigger/SG/war3map.j:1442`), каталог:
+  `68-Mark_of_Fire: SG_Mark_of_Fire`.
+- **Verify LG** (`--stage verify`): **ошибок 0, предупреждений 11** (было 20);
+  Disab-проверок пропущено 2628; манифест 314, все на диске.
+- **Префлайт** (`tool_preflight.py C:\AgentLetta\LOWWWW --skip-build`):
+  rc 1, вердикт «НЕ ГОТОВО»; `EOL .j: все с CRLF` (`PF-W6` нет),
+  `PF-W2` 366 предупреждений lml (0 ошибок), `PF-E4 tool_trigger_check`
+  9 ошибок — родные `if/elseif` без `then`/многострочные условия и скобки
+  в UFS-триггерах (`47-JaggerReturnPass.j:33`, `48-ArmorDecreaseAttack.j:76`,
+  `01-ChainlightningAttack.j:86`, `06-StoneGiantReturnPass.j:20`,
+  `06-WReturnPass.j:30`, `1-BasicBlink.j:16`, `09-RWolfPack.j:76`,
+  `1-WBetlesReturnPass.j:15`, `2-PassSlashC.j:34`; лечится кнопкой
+  «Then в if» в GUI), сборка пропущена (`--skip-build`).
+- **FW-результат** тоже получил эти же баги (таблицы FW до фикса и дубли
+  каталога с апострофом при перекате) — FW перекатан отдельно, см.
+  `docs/run-2026-12-22-fw-third.md`; итог verify FW — 0 ошибок / 11
+  предупреждений.
