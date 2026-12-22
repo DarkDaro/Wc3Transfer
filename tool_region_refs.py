@@ -1,0 +1,286 @@
+# -*- coding: utf-8 -*-
+# tool_region_refs.py — сверка ссылок gg_rct_*/gg_unit_* в дереве триггеров с картой.
+#
+# 23.12: утилита для случая, когда триггеры ссылаются на gg_rct_* области,
+# которых нет в map/war3map.w3r (после переноса с отключённой геометрией),
+# и на gg_unit_* юнитов. Что делает для областей:
+#   1. Сканирует trigger/**/*.j|.lml|.txt, собирает gg_rct_*.
+#   2. Имена переменных редактор строит как gg_rct_ + имя области, где
+#      недопустимые символы заменены на '_' (пробел -> '_').
+#   3. Отсутствующие в приёмнике области ищет у донора (--source) по тому же
+#      gg_rct_ имени и добавляет в war3map.w3r со сдвигом (--dx/--dy).
+#   4. Если имя области в приёмнике занято (свободно/занято), берёт
+#      свободное имя <имя>_2, _3... и переписывает ссылки в дереве триггеров.
+#   5. Области, которых нет ни у приёмника, ни у донора, выводит отдельным
+#      списком (замена на null или создание вручную — решение человека).
+# Для юнитов: считает gg_unit_* по типам и сверяет тип с war3mapUnits.doo
+# приёмника; список нерешённых можно сохранить (--units-list).
+#
+# Режимы:
+#   python tool_region_refs.py <lni-карта> [--source <донор>] [--dx N] [--dy N]
+#   python tool_region_refs.py <lni-карта> --source <донор> --dx N --dy N --apply
+# Флаги: --source, --dx, --dy, --apply, --units-list, --quiet, --selftest.
+# Коды: 0 — всё разрешено, 1 — есть неразрешённые ссылки, 2 — ошибка входа.
+import io, os, re, sys, time, shutil
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import stage_geometry as sg
+import stage_code as sc
+
+REF_RE = re.compile(rb'\bgg_rct_[A-Za-z0-9_]+\b')
+UNIT_RE = re.compile(rb'\bgg_unit_[A-Za-z0-9_]+\b')
+SCAN_EXT = ('.j', '.lml', '.txt')
+
+
+def sanitize(name):
+    return re.sub(r'[^0-9A-Za-z_]', '_', name)
+
+
+def load_regions(map_root):
+    """-> (recs, by_var, raw_names, data, version)."""
+    p = os.path.join(map_root, 'map', 'war3map.w3r')
+    if not os.path.exists(p):
+        raise IOError('нет war3map.w3r: %s' % p)
+    data = io.open(p, 'rb').read()
+    w = sg.parse_w3r(data)
+    recs = w['recs']
+    by_var, raw = {}, set()
+    for r in recs:
+        rawn = r['name'].split(b'\x00', 1)[0].decode('utf-8', 'replace')
+        raw.add(rawn)
+        by_var['gg_rct_' + sanitize(rawn)] = r
+    return recs, by_var, raw, data, w
+
+
+def scan_trigger_refs(map_root):
+    """-> ({ref: set(относительных путей)}, {ref: set(путей)}) для rct/unit."""
+    root = os.path.join(map_root, 'trigger')
+    rct, unit = {}, {}
+    if not os.path.isdir(root):
+        return rct, unit
+    for dp, ds, fs in os.walk(root):
+        for f in fs:
+            if not f.endswith(SCAN_EXT):
+                continue
+            p = os.path.join(dp, f)
+            rel = os.path.relpath(p, map_root).replace(os.sep, '/')
+            b = io.open(p, 'rb').read()
+            for m in REF_RE.finditer(b):
+                rct.setdefault(m.group(0).decode('ascii'), set()).add(rel)
+            for m in UNIT_RE.finditer(b):
+                unit.setdefault(m.group(0).decode('ascii'), set()).add(rel)
+    return rct, unit
+
+
+def doo_unit_types(map_root):
+    p = os.path.join(map_root, 'map', 'war3mapUnits.doo')
+    try:
+        types, num = sc.doo_unit_types(p)
+        return types, num
+    except Exception:
+        return set(), 0
+
+
+def plan_regions(tgt_root, src_root, dx, dy):
+    t_recs, t_by_var, t_raw, _td, _tw = load_regions(tgt_root)
+    rct_refs, unit_refs = scan_trigger_refs(tgt_root)
+    missing = sorted(k for k in rct_refs if k not in t_by_var)
+    resolvable, rename_map = [], {}
+    unresolved = []
+    if src_root:
+        _s_recs, s_by_var, _sraw, _sd, _sw = load_regions(src_root)
+    else:
+        s_by_var = {}
+    have_vars = set(t_by_var)
+    have_raw = set(t_raw)
+    for ref in missing:
+        d = s_by_var.get(ref)
+        if d is None:
+            unresolved.append(ref)
+            continue
+        want = ref[len('gg_rct_'):]
+        cand = want
+        n = 2
+        while ('gg_rct_' + cand) in have_vars or cand in have_raw:
+            cand = '%s_%d' % (want, n)
+            n += 1
+        new_ref = 'gg_rct_' + cand
+        if new_ref != ref:
+            rename_map[ref] = new_ref
+        have_vars.add(new_ref)
+        have_raw.add(cand)
+        resolvable.append((ref, new_ref, cand, d))
+    return {
+        't_recs': t_recs, 't_by_var': t_by_var, 't_data': _td, 't_w': _tw,
+        'rct_refs': rct_refs, 'unit_refs': unit_refs,
+        'missing': missing, 'resolvable': resolvable, 'unresolved': unresolved,
+        'rename_map': rename_map,
+    }
+
+
+def apply_regions(tgt_root, src_root, dx, dy, plan, log=print):
+    recs = plan['t_recs']
+    data = plan['t_data']
+    w = plan['t_w']
+    max_id = max([r['id'] for r in recs] or [0])
+    new_recs = []
+    tail_warn = 0
+    for ref, new_ref, cand, d in plan['resolvable']:
+        max_id += 1
+        if d['tail'][:4] != b'\x00' * 4:
+            tail_warn += 1
+        nm = cand.encode('utf-8') + b'\x00'
+        new_recs.append(sg._w3r_rec_bytes(
+            d['left'] + dx, d['bottom'] + dy,
+            d['right'] + dx, d['top'] + dy, nm, max_id, d['tail']))
+    changed = []
+    if new_recs:
+        tail = data[w['consumed']:]
+        nb = bytearray(data[:w['consumed']] + b''.join(new_recs) + tail)
+        nb[4:8] = (w['count'] + len(new_recs)).to_bytes(4, 'little')
+        chk = sg.parse_w3r(bytes(nb))
+        if chk['count'] != w['count'] + len(new_recs):
+            raise AssertionError('w3r перечитан неверно')
+        wp = os.path.join(tgt_root, 'map', 'war3map.w3r')
+        changed.append((wp, bytes(nb)))
+    # переписываем только переименованные ссылки в дереве триггеров
+    if plan['rename_map']:
+        trig = os.path.join(tgt_root, 'trigger')
+        pats = [(re.compile(rb'\b' + re.escape(a.encode()) + rb'\b'),
+                 b.encode()) for a, b in plan['rename_map'].items()]
+        for dp, ds, fs in os.walk(trig):
+            for f in fs:
+                if not f.endswith(SCAN_EXT):
+                    continue
+                p = os.path.join(dp, f)
+                b = io.open(p, 'rb').read()
+                b2 = b
+                for pat, rep in pats:
+                    b2 = pat.sub(rep, b2)
+                if b2 != b:
+                    changed.append((p, b2))
+    if not changed:
+        log('region_refs: изменений нет')
+        return []
+    stamp = time.strftime('%Y%m%d_%H%M%S')
+    bdir = os.path.join(os.path.dirname(os.path.abspath(tgt_root)), os.path.basename(os.path.abspath(tgt_root)) + '_region_refs_backup', stamp)
+    for p, b in changed:
+        rel = os.path.relpath(p, tgt_root)
+        bp = os.path.join(bdir, rel)
+        os.makedirs(os.path.dirname(bp), exist_ok=True)
+        if not os.path.exists(bp):
+            shutil.copy2(p, bp)
+    for p, b in changed:
+        io.open(p, 'wb').write(b)
+    if tail_warn:
+        log('region_refs ВНИМАНИЕ: %d областей донора с ненулевым хвостом '
+            '(ссылка на погоду/звук) — хвост скопирован как есть' % tail_warn)
+    return changed
+
+
+def main(argv):
+    args = argv[1:]
+    if not args or '--help' in args:
+        print(__doc__ if __doc__ else 'tool_region_refs.py — сверка gg_rct_/gg_unit_')
+        return 0
+    if '--selftest' in args:
+        return selftest()
+    tgt = args[0]
+    src = None
+    dx = dy = 0.0
+    apply = '--apply' in args
+    quiet = '--quiet' in args
+    units_list = None
+    i = 1
+    while i < len(args):
+        a = args[i]
+        if a == '--source' and i + 1 < len(args):
+            src = args[i + 1]; i += 2
+        elif a == '--dx' and i + 1 < len(args):
+            dx = float(args[i + 1]); i += 2
+        elif a == '--dy' and i + 1 < len(args):
+            dy = float(args[i + 1]); i += 2
+        elif a == '--units-list' and i + 1 < len(args):
+            units_list = args[i + 1]; i += 2
+        else:
+            i += 1
+    if not os.path.isdir(tgt):
+        print('нет папки карты: %s' % tgt)
+        return 2
+    plan = plan_regions(tgt, src, dx, dy)
+    log = (lambda *a, **k: None) if quiet else print
+    log('области: ссылок gg_rct_* %d, отсутствуют в w3r %d, '
+        'берутся у донора %d, неразрешённых %d'
+        % (len(plan['rct_refs']), len(plan['missing']),
+           len(plan['resolvable']), len(plan['unresolved'])))
+    if plan['rename_map']:
+        log('переименования (имя занято): %d' % len(plan['rename_map']))
+        for a, b in sorted(plan['rename_map'].items()):
+            log('  %s -> %s' % (a, b))
+    if plan['resolvable'] and not quiet:
+        for ref, new_ref, cand, d in plan['resolvable']:
+            log('  + %s (%.0f, %.0f)-(%.0f, %.0f)%s'
+                % (ref, d['left'] + dx, d['bottom'] + dy,
+                   d['right'] + dx, d['top'] + dy,
+                   '' if new_ref == ref else ' -> ' + new_ref))
+    if plan['unresolved'] and not quiet:
+        log('-- неразрешённые gg_rct_* (нет ни в приёмнике, ни у донора):')
+        for ref in plan['unresolved']:
+            log('  %s <- %s' % (ref, ', '.join(sorted(plan['rct_refs'][ref]))))
+    if apply:
+        changed = apply_regions(tgt, src, dx, dy, plan, log=log)
+        if changed:
+            log('region_refs записано файлов: %d' % len(changed))
+    # юниты
+    types, num = doo_unit_types(tgt)
+    absent = sorted(k for k in plan['unit_refs']
+                    if k.split('_')[2] not in types if len(k.split('_')) >= 4)
+    log('юниты: ссылок gg_unit_* %d, типов в war3mapUnits.doo %d '
+        '(записей %d), ссылок на отсутствующий тип %d'
+        % (len(plan['unit_refs']), len(types), num, len(absent)))
+    if units_list:
+        io.open(units_list, 'w', encoding='utf-8').write(
+            '\n'.join(sorted(k for k in plan['unit_refs'])) + '\n')
+        log('список gg_unit_* сохранён: %s' % units_list)
+    if not quiet and absent:
+        for k in absent:
+            log('  ? %s <- %s' % (k, ', '.join(sorted(plan['unit_refs'][k])[:3])))
+    return 1 if (plan['unresolved'] or absent) else 0
+
+
+def selftest():
+    import tempfile
+    root = tempfile.mkdtemp(prefix='region_refs_')
+    tgt = os.path.join(root, 'tgt')
+    src = os.path.join(root, 'src')
+    for d in (tgt, src):
+        os.makedirs(os.path.join(d, 'map'))
+        os.makedirs(os.path.join(d, 'trigger'))
+    os.makedirs(os.path.join(tgt, 'trigger', '251-Init'))
+    def w3r(path, recs):
+        b = bytearray(b'')
+        b += (5).to_bytes(4, 'little') + len(recs).to_bytes(4, 'little')
+        for (nm, l, bo, r, t, rid) in recs:
+            b += sg._w3r_rec_bytes(l, bo, r, t, nm.encode() + b'\x00', rid, b'\x00' * 9)
+        io.open(path, 'wb').write(bytes(b))
+    w3r(os.path.join(tgt, 'map', 'war3map.w3r'),
+        [('Busy', 0, 0, 10, 10, 1)])
+    w3r(os.path.join(src, 'map', 'war3map.w3r'),
+        [('Bot 1', 10, 20, 30, 40, 7), ('Busy', 1, 2, 3, 4, 8)])
+    io.open(os.path.join(tgt, 'trigger', '251-Init', 'a.lml'), 'wb').write(
+        b'Var : gg_rct_Bot_1\nVar : gg_rct_Busy\n')
+    plan = plan_regions(tgt, src, 100.0, 200.0)
+    assert [x[0] for x in plan['resolvable']] == ['gg_rct_Bot_1'], plan['resolvable']
+    assert not plan['unresolved'], plan['unresolved']
+    assert not plan['rename_map'], plan['rename_map']
+    apply_regions(tgt, src, 100.0, 200.0, plan, log=lambda *a, **k: None)
+    recs, by_var, _raw, _d, _w = load_regions(tgt)
+    assert 'gg_rct_Bot_1' in by_var and len(recs) == 2
+    r = by_var['gg_rct_Bot_1']
+    assert (r['left'], r['bottom'], r['right'], r['top']) == (110.0, 220.0, 130.0, 240.0)
+    print('selftest ok')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))
