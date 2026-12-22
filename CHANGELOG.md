@@ -1,5 +1,18 @@
 # Список изменений Wc3Transfer
 
+## 22.12 — мета: кросс-платформенный раннер тестов
+
+- `scripts/run_tests.py` (stdlib, Windows/Linux/macOS) и
+  `scripts/run_tests.bat` (ASCII+CRLF, `py -3`/`python`): тот же набор
+  `tests/test_*.py`, фильтр по подстроке, `--list`, лимиты из
+  `RUN_TESTS_TIMEOUT`/`RUN_TESTS_GUI_AUDITS_TIMEOUT` (180/900 с),
+  в Linux без DISPLAY — `xvfb-run` или SKIP, не-GUI тесты без DISPLAY.
+  Можно гонять тесты на любой машине без bash и без временных скриптов.
+- `scripts/run_tests.sh`: общий лимит обёртки GUI-аудитов 720 -> 900 с
+  (внутренний таймаут аудитов 600 с).
+- Документация: README (локальный запуск), DEVELOPMENT 8/8а,
+  PROJECT_MAP (строка раннеров).
+
 ## 22.12 — v6.18.0: починка таблиц из GUI
 
 - GUI v6.18.0: обновлена подсказка «Починить таблицы» (битые BuffID и

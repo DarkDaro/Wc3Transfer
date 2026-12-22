@@ -10,6 +10,9 @@
 #   bash scripts/run_tests.sh            # все тесты
 #   bash scripts/run_tests.sh <подстрока>  # один тест (по имени файла)
 #
+# 22.12: кросс-платформенный двойник на stdlib Python (Windows без bash,
+# Linux, macOS): `python scripts/run_tests.py` или `scripts\run_tests.bat`.
+#
 # GUI-тесты, создающие окна (список GUI_DISPLAY_TESTS), при пустом DISPLAY
 # в Linux поднимают Xvfb на свободном номере дисплея; если Xvfb нет —
 # тест пропускается (SKIP) с подсказкой. В Windows (MINGW/MSYS/CYGWIN)
@@ -110,7 +113,7 @@ for t in tests/test_*.py; do
     # Windows), общий таймаут 180 с её резал — для неё отдельный лимит.
     _lim="$TIMEOUT_SECS"
     if [ "$name" = "test_gui_audits" ]; then
-        _lim="${RUN_TESTS_GUI_AUDITS_TIMEOUT:-720}"
+        _lim="${RUN_TESTS_GUI_AUDITS_TIMEOUT:-900}"
     fi
     _start=$(date +%s)
     if timeout "$_lim" $_py "$t" >"$_last" 2>&1; then

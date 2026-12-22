@@ -379,6 +379,13 @@ Fast-движок меняет внутреннюю обработку, но н�
 - 21.12: набор вырос до 37 файлов `tests/test_*.py` (в т.ч.
   `test_zones_parity`, `test_then_fix`, `test_then_fix_gui`,
   `e2e_gui_preflight`); GUI-аудиты и e2e-драйверы идут через Xvfb.
+- 22.12: `scripts/run_tests.py` — кросс-платформенный двойник раннера
+  на stdlib Python (тот же набор, фильтр по подстроке, лимиты из
+  `RUN_TESTS_TIMEOUT`/`RUN_TESTS_GUI_AUDITS_TIMEOUT`, в Linux без
+  DISPLAY сам зовёт `xvfb-run`, иначе SKIP). Запуск на любой машине без
+  bash: `python scripts/run_tests.py` или `scripts\run_tests.bat`.
+  Обёртка `test_gui_audits` получила общий лимит 900 с (внутренний
+  таймаут аудитов 300 -> 600 с: автоклик кнопок на Windows ~4 мин).
 - Ограничение (TD-26): CI покрывает только Linux. Windows-батники
   (ASCII+CRLF гейт ловит содержимое, но не исполнение) и Parser/pjass.exe
   на CI не запускаются — боевые прогоны на машине с картами.
@@ -419,6 +426,8 @@ Fast-движок меняет внутреннюю обработку, но н�
   битые окна и вкладку «Сравнение» (E2E). С 19.11 автономные тесты
   гонятся одной командой — `bash scripts/run_tests.sh` (GUI-тесты сами
   поднимают Xvfb; `--tests`-ступень pipeline.sh — опционально).
+  22.12: без bash (Windows/cmd) — `python scripts/run_tests.py` или
+  `scripts\run_tests.bat`; фильтр по имени теста — лишний аргумент.
   Регрессионного прогона
   ВСЕГО пайплайна на тестовой паре карт одной командой по-прежнему нет.
 

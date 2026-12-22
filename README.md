@@ -269,7 +269,9 @@ GUI: `python transfer_gui_ctk.py` либо лаунчер `.bat`. Пошагов
 - новый тест `tests/test_*.py` подхватывается автоматически,
   править воркфлоу не нужно;
 - локально то же самое: `pip install -r requirements.txt`, затем
-  `bash scripts/run_tests.sh`.
+  `bash scripts/run_tests.sh` (Linux/macOS/Git Bash) или
+  `python scripts/run_tests.py` / `scripts\run_tests.bat` (Windows без
+  bash; подстрока имени — `python scripts/run_tests.py stage`).
 
 ## Ограничения
 
