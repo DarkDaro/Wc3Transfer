@@ -79,14 +79,20 @@
       "corridors": [],
       "cliff_perimeter": false,
       "tile_map": {
+        "Adrt": "Ydrt",
+        "Agrs": "Agrd",
         "Cdrd": "Ydrt",
         "Cdrt": "Ydrt",
         "Cgrs": "Ygsb",
         "Clvg": "Alvd",
+        "Cpos": "Agrd",
         "Cvin": "Avin",
         "Vrck": "Arck",
         "Zbks": "Xwmb",
-        "Zvin": "Avin"
+        "Ztil": "Yrtl",
+        "Zvin": "Avin",
+        "cCc1": "cVc1",
+        "cZc1": "Ysqd"
       }
     },
     "auto_offset": false,
