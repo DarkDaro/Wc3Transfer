@@ -1,5 +1,20 @@
 # Список изменений Wc3Transfer
 
+## 23.12 — аудит распаковки `tool_map_audit.py unpack`
+
+- `tool_map_audit.py`: новый режим `unpack <карта> [--donor <донор>]
+  [--shift DX,DY] [--repair]` — проверка распакованной lni-карты перед
+  сборкой: mark-файл `.w3x` (W2L\x01), EOL `.j` (LF-only/смешанные),
+  дубли и не-ASCII секции `table/*.ini`, ссылки `gg_rct_*`/`gg_unit_*`
+  через `tool_region_refs.sync_regions`, файлы `map/` вне `table/imp.ini`.
+  `--repair` чинит EOL `.j` (CRLF с бэкапом) и добирает недостающие
+  области у донора (`--donor`, `--shift`). Самотест дополнен проверками
+  режима.
+- Повод: после распаковки LOWWWWEX4 руками запускались `tool_region_refs
+  --apply` и чистки; теперь аудит одним запуском показывает, что осталось
+  и что из этого чинится автоматически.
+- `PROJECT_MAP.md`: режим `unpack` в описании `tool_map_audit.py`.
+
 ## 23.12 — region_refs встроен в этап code
 
 - `tool_region_refs.py`: `sync_regions(tgt, src, dx, dy, dry, log)` — сверка

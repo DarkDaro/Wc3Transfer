@@ -53,6 +53,12 @@ tool_map_audit.py — справка (--help).
   tool_map_audit.py regions <карта> [--donor <карта>] [--trigger <папка>]
   tool_map_audit.py codes   <папка .j> <карта> [<карта> ...] [--mapping <json>] [--find CODE]
   tool_map_audit.py config  <json> [<json> ...]
+  tool_map_audit.py unpack  <карта> [--donor <донор>] [--shift DX,DY]
+                            [--repair]
+                                        аудит распакованной lni-карты
+                                        перед сборкой; --repair чинит
+                                        EOL .j и добирает области от
+                                        донора (нужен --donor)
 
 Флаги:
   --map PATH        корень lni-карты для bounds (иначе ищется вверх от пути);
@@ -65,6 +71,8 @@ tool_map_audit.py — справка (--help).
   --trigger PATH    для regions: папка .j для ссылок на области
                     (определения областей учитываются и из map/war3map.j);
   --find CODE       для codes: где равкод в маппинге и таблицах карт;
+  --repair          для unpack: починить EOL .j (CRLF) и ссылки
+                    областей (с --donor и --shift DX,DY);
   --selftest        самотест на синтетической карте;
   --help            эта справка.
 
@@ -932,6 +940,24 @@ def selftest():
               and 'EXTRA: zzz' in t, t)
         c, t = cmd_config([os.path.join(tmp, 'нет.json')])
         check('config: нет файла -> код 2', c == 2)
+        # unpack (23.12): LF-only .j, дубль секции, mark .w3x без W2L
+        up = os.path.join(tmp, 'unp')
+        os.makedirs(os.path.join(up, 'map'))
+        os.makedirs(os.path.join(up, 'trigger', '001-A'))
+        os.makedirs(os.path.join(up, 'table'))
+        open(os.path.join(up, '.w3x'), 'wb').write(b'HM3W' + b'\0' * 4 + b'W2L\x01' + b'\0' * 8)
+        open(os.path.join(up, 'map', 'war3map.w3r'), 'wb').write(_mk_w3r([]))
+        open(os.path.join(up, 'table', 'unit.ini'), 'wb').write(
+            b'[hpea]\r\n\r\n[hpea]\r\n')
+        open(os.path.join(up, 'trigger', '001-A', 'a.j'), 'wb').write(
+            b'function a takes nothing returns nothing\nendfunction\n')
+        c, t = cmd_unpack(up)
+        check('unpack: LF .j и дубль секции -> код 1',
+              c == 1 and 'LF' in t and 'дублей секций 1' in t and
+              'W2L\\x01' in t, t)
+        c2, t2 = cmd_unpack(up, repair=True)
+        check('unpack --repair: EOL починен',
+              'все CRLF' in t2 or 'починено' in t2, t2)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print('\nИТОГ: %s' % ('PASS' if ok else 'FAIL'))
@@ -942,6 +968,117 @@ def selftest():
 
 _OPT_FLAGS = ('--map', '--shift', '--backup-dir', '--diff', '--donor',
               '--mapping', '--expect', '--trigger', '--find')
+
+
+
+# ---------- режим unpack (23.12) ----------
+
+def cmd_unpack(path, donor=None, shift=(0.0, 0.0), repair=False):
+    """Аудит/ремонт распакованной lni-карты после w3x2lni lni.
+    Ловит то, что мешает сборке и работе редактора и что правилось руками:
+    LF-концы .j, дубли и не-ASCII секции table/*.ini, области gg_rct_* без
+    записи в w3r, юнитов gg_unit_* без пары в war3mapUnits.doo, импортные
+    файлы map/ без строки в table/imp.ini. С --repair чинит EOL .j и
+    добирает недостающие области у донора (--donor, --shift DX,DY)."""
+    import tool_j_eol_fix as _eol
+    import tool_region_refs as _trr
+    mr = os.path.abspath(path)
+    if not os.path.isdir(mr):
+        return 2, 'ОШИБКА: нет папки карты %s' % mr
+    lines = ['=== Аудит распаковки: %s ===' % mr]
+    problems = 0
+    if not os.path.isdir(os.path.join(mr, 'trigger')):
+        lines.append('НЕТ trigger/ — это не lni-карта')
+        problems += 1
+    # 1) mark-файл .w3x: без W2L\x01 w3x2lni отвергает lni-папку
+    marks = [f for f in os.listdir(mr) if f.lower().endswith('.w3x')
+             and os.path.isfile(os.path.join(mr, f))]
+    if not marks:
+        lines.append('ВНИМАНИЕ: mark-файла .w3x нет — w3x2lni пойдёт без lni')
+    else:
+        mb = open(os.path.join(mr, marks[0]), 'rb').read(16)
+        if len(mb) < 12 or mb[8:12] != b'W2L\x01':
+            lines.append('ОШИБКА: mark .w3x без W2L\\x01 — w3x2lni отвергнет папку')
+            problems += 1
+        else:
+            lines.append('mark .w3x: %s (W2L\\x01) OK' % marks[0])
+    # 2) EOL .j
+    eol_out = []
+    rc = _eol.run(mr, apply=repair, lf_only=True, quiet=True,
+                  log=eol_out.append)
+    if any('записано .j: 0' not in x and 'записано .j:' in x for x in eol_out):
+        lines.append('EOL .j: починено (%s)' % '; '.join(
+            x for x in eol_out if 'записано .j:' in x or 'бэкап:' in x))
+    elif rc == 1:
+        lines.append('EOL .j: есть файлы с одиночным LF (нужен CRLF) — '
+                     'чинит --repair или кнопка «EOL .j (CRLF)»')
+        problems += 1
+    else:
+        lines.append('EOL .j: все CRLF OK')
+    # 3) table/*.ini: дубли [секций] и не-ASCII ID (артефакт распаковки)
+    tdir = os.path.join(mr, 'table')
+    dup_n = ascii_n = 0
+    if os.path.isdir(tdir):
+        for f in sorted(os.listdir(tdir)):
+            if not f.endswith('.ini'):
+                continue
+            try:
+                txt = io.open(os.path.join(tdir, f), 'rb').read().decode(
+                    'utf-8', 'replace')
+            except OSError:
+                continue
+            seen = set()
+            for m in re.finditer(r'^\[([^\]\r\n]+)\]', txt, re.M):
+                sec = m.group(1).strip().strip('"')
+                if any(ord(ch) > 127 for ch in sec):
+                    ascii_n += 1
+                if sec in seen:
+                    dup_n += 1
+                seen.add(sec)
+    if dup_n or ascii_n:
+        lines.append('table/*.ini: дублей секций %d, не-ASCII ID %d — '
+                     'чинит «Починить таблицы» (stage_repair)' % (dup_n, ascii_n))
+        problems += 1
+    else:
+        lines.append('table/*.ini: дублей и не-ASCII ID нет OK')
+    # 4) области и юниты: без --repair только план (dry-run)
+    pcode = 0
+    try:
+        pcode, _plan, _ch = _trr.sync_regions(
+            mr, donor, shift[0], shift[1], dry=not repair,
+            log=lines.append)
+        if not repair and (_plan['resolvable'] or _plan['rename_map']):
+            lines.append('области: есть что добавить/переименовать — '
+                         'запусти с --repair (и --donor, если нужно)')
+    except Exception as e:
+        lines.append('ВНИМАНИЕ: сверка gg_rct_/gg_unit_ не выполнена: %s' % e)
+        pcode = 1
+    # 5) импортные файлы map/ не из (listfile) imp.ini
+    imp_p = os.path.join(tdir, 'imp.ini')
+    imp_names = set()
+    if os.path.isfile(imp_p):
+        txt = io.open(imp_p, 'rb').read().decode('utf-8', 'replace')
+        imp_names = set(x.replace('\\\\', '/').lower()
+                        for x in re.findall(r'"([^"]+)"', txt))
+    mdir = os.path.join(mr, 'map')
+    stray = []
+    if os.path.isdir(mdir):
+        for dp, _ds, fs in os.walk(mdir):
+            for f in fs:
+                rel = os.path.relpath(os.path.join(dp, f), mdir).replace(
+                    '\\', '/')
+                if rel.startswith('war3map') or rel.lower() in imp_names:
+                    continue
+                if rel.startswith('Scripts/') or rel.startswith('w3x2lni/'):
+                    continue
+                stray.append(rel)
+    if stray:
+        lines.append('map/: файлов вне imp.ini %d: %s%s'
+                     % (len(stray), ', '.join(sorted(stray)[:8]),
+                        ' ...' if len(stray) > 8 else ''))
+    lines.append('ИТОГ: %s' % ('есть замечания' if (problems or pcode)
+                                else 'ок'))
+    return (1 if (problems or pcode) else 0), '\n'.join(lines)
 
 
 def main(argv=None):
@@ -968,6 +1105,9 @@ def main(argv=None):
         if a.startswith('--') and '=' in a and a.split('=', 1)[0] in _OPT_FLAGS:
             k, v = a.split('=', 1)
             opts[k] = v
+            i += 1
+            continue
+        if a == '--repair':
             i += 1
             continue
         if a.startswith('-'):
@@ -1028,6 +1168,15 @@ def main(argv=None):
         if not need_pos(1):
             return 2
         code, text = cmd_config(pos)
+    elif mode == 'unpack':
+        if not need_pos(1):
+            return 2
+        sh = _shift_pair(opts.get('--shift', ''))
+        if sh is None:
+            print('ОШИБКА: --shift ждёт DX,DY (например 0,0)')
+            return 2
+        code, text = cmd_unpack(pos[0], opts.get('--donor'), sh,
+                                '--repair' in args)
     else:
         print('ОШИБКА: неизвестный режим %s (см. --help)' % mode)
         return 2
