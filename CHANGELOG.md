@@ -1,5 +1,25 @@
 # Список изменений Wc3Transfer
 
+## 22.12 — первый прогон UFS в чистый пересобранный LOWWWW
+
+- Импорт `CODE-UFS` в `trigger/210-UFS` (`stage_import_trig
+  --deploy-to 210-UFS --disabled`, 53 файла, `Disab`), LF-only `.j`
+  нормализованы в CRLF; сдвиг координат: 7 файлов × `(640, 544)`
+  (116 литералов), `42-UFS RunesLib.j` × `(14080, 512) --vars`
+  (4 переменные).
+- Прогон `ufs_config.json`: `--reset` -> `deps` -> `--remap` (531
+  запись) -> `--all --allow-naked-donor`; verify ошибок 0,
+  предупреждений 20; таблиц 531, geometry 4225 клеток, doo +3583,
+  units +31; дедуп импорта вырезал 1650 дублей глобалов в 204 файлах
+  приёмника. Отчёт: `docs/run-2026-12-22-ufs-first.md`.
+
+## 22.12 — testspawn пишет `90-TestSpawn.j` с CRLF
+
+- `stage_testspawn` переведён на `stage_triggers.jass_crlf` (пропущен
+  в 8fd3e2a): первый прогон UFS в чистый `LOWWWW` дал LF-only
+  `trigger/UFS/90-TestSpawn.j`, `tool_preflight` — `PF-W6`. Файл
+  нормализован, `EOL .j: все с CRLF`; тест в `tests/test_jass_eol.py`.
+
 ## 22.12 — `.j` пишутся с CRLF, префлайт ловит LF-only (PF-W6)
 
 - Причина потерь в `LOWWWWEX`: редактор/JNGP выбрасывает из монолита

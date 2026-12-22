@@ -39,6 +39,12 @@ def main():
     check('_lf_only_j: только LF-only (bad.j)',
           bad == ['UFS/bad.j'])
 
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    ts_src = io.open(os.path.join(root, 'stage_testspawn.py'),
+                     encoding='utf-8').read()
+    check('stage_testspawn пишет .j через jass_crlf',
+          'jass_crlf(body)' in ts_src)
+
     print('ВСЕ ПРОВЕРКИ ПРОЙДЕНЫ' if OK else 'ЕСТЬ ПРОВАЛЫ')
     return 0 if OK else 1
 

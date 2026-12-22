@@ -13,6 +13,7 @@
 import io, os, sys, json, re
 
 import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work
+from stage_triggers import jass_crlf  # 22.12: .j пишем с CRLF
 
 
 def _num(ts, key, dflt, cast=float):
@@ -154,7 +155,7 @@ def main():
         print('(dry-run) TestSpawn: %d героев, %d предметов -> %s' % (len(hmap), len(items), out))
     else:
         os.makedirs(os.path.dirname(out), exist_ok=True)
-        io.open(out, 'wb').write(body.encode('utf-8'))
+        io.open(out, 'wb').write(jass_crlf(body).encode('utf-8'))
         print('TestSpawn записан: %s (%d героев, %d предметов)' % (out, len(hmap), len(items)))
 
 if __name__ == '__main__':
