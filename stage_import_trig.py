@@ -9,7 +9,9 @@
 # Запуск из CLI:
 #   python stage_import_trig.py <src> <tgt> --deploy-to IMP [--dry-run]
 # Вызов из GUI: copy_trigger_set(src, tgt, deploy_to, dry=False)
-import io, os, sys, re, shutil
+import io, os, sys, re, shutil, time
+
+from stage_triggers import jass_crlf  # 22.12: .j пишем с CRLF
 
 # 20.09 fix №10: значение записи = ИМЯ ТРИГГЕРА (после номера файла).
 # Редактор генерит InitTrig_<значение>: '2-InicHero' -> 'InicHero'.
@@ -46,7 +48,7 @@ def list_j_files(src):
 
 
 def copy_trigger_set(src, tgt, deploy_to='IMP', dry=False, dedup=True,
-                     log=print, disabled=False):
+                     log=print, disabled=False, backup_dir=None):
     """Копирует .j из src в tgt/trigger/<deploy_to>/ и пишет секцию
     каталога. Возвращает (число скопированных, список записей каталога).
     Идемпотентно: секция заменяется целиком, дублей не создаёт.
@@ -59,6 +61,10 @@ def copy_trigger_set(src, tgt, deploy_to='IMP', dry=False, dedup=True,
     dedup=True вызывает глобальный дедуп (dedup_globals_tree из
     stage_code) после копирования — имена, объявленные в нескольких
     .j, вырезаются у не-первого владельца (code.j защищён).
+    22.12: копируемые .j пишутся с CRLF (правило 12); перед изменением
+    сохраняются копии catalog.lml и всех файлов, изменяемых дедупом
+    (относительные пути от trigger/) — по умолчанию в
+    <tgt>_import_trig_backup/<штамп>/, либо в backup_dir.
 
     04.11: disabled=True пишет под каждой записью флаг Disab
     (8-индент, как у донора в stage_code — фикс C 21.09):
@@ -105,7 +111,10 @@ def copy_trigger_set(src, tgt, deploy_to='IMP', dry=False, dedup=True,
         if dry:
             log('dry-run: копия %s -> %s' % (rel, os.path.relpath(dst, tgt)))
         else:
-            shutil.copy2(os.path.join(src, rel), dst)
+            raw = io.open(os.path.join(src, rel), 'rb').read().decode(
+                'utf-8', errors='surrogateescape')
+            io.open(dst, 'wb').write(jass_crlf(raw).encode(
+                'utf-8', errors='surrogateescape'))
             log('копия: %s -> %s' % (rel, os.path.relpath(dst, tgt)))
         stems.append(stem)
         n += 1
@@ -170,7 +179,27 @@ def copy_trigger_set(src, tgt, deploy_to='IMP', dry=False, dedup=True,
     if dry:
         log('dry-run: catalog.lml не записан (секция %d записей)' % len(stems))
         return n, stems
-    io.open(cat_p, 'wb').write(cat2.encode('utf-8', errors='surrogateescape'))
+    if not backup_dir:
+        bdir = os.path.join(
+            os.path.dirname(tgt),
+            os.path.basename(tgt) + '_import_trig_backup',
+            time.strftime('%Y%m%d-%H%M%S'))
+        if os.path.exists(bdir):
+            k = 1
+            while os.path.exists(bdir + '_%d' % k):
+                k += 1
+            bdir = bdir + '_%d' % k
+    else:
+        bdir = backup_dir
+    cat_bytes = cat2.encode('utf-8', errors='surrogateescape')
+    old_cat = io.open(cat_p, 'rb').read() if os.path.exists(cat_p) else None
+    if old_cat is not None and old_cat != cat_bytes:
+        os.makedirs(bdir, exist_ok=True)
+        bp = os.path.join(bdir, 'catalog.lml')
+        if not os.path.exists(bp):
+            io.open(bp, 'wb').write(old_cat)
+        log('бэкап каталога: %s' % bp)
+    io.open(cat_p, 'wb').write(cat_bytes)
     log('catalog.lml: секция %s записана (%d записей)' % (deploy_to, len(stems)))
 
     # 5. Дедуп глобалов (имена, объявленные в нескольких .j)
@@ -179,9 +208,11 @@ def copy_trigger_set(src, tgt, deploy_to='IMP', dry=False, dedup=True,
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
             import stage_code as sc
             gd_stats = {}
-            gd_n = sc.dedup_globals_tree(trig_tgt, {'code.j'}, gd_stats)
+            gd_n = sc.dedup_globals_tree(trig_tgt, {'code.j'}, gd_stats,
+                                         backup_dir=bdir)
             if gd_n:
                 log('дедуп глобалов: вырезано %d объявлений' % gd_n)
+                log('дедуп глобалов: бэкап файлов %s' % bdir)
         except Exception as e:
             log('ВНИМАНИЕ: дедуп глобалов пропущен (%s)' % e)
 
@@ -203,12 +234,16 @@ def main():
     # 04.11: импорт отключёнными — флаг Disab под каждой записью
     ap.add_argument('--disabled', action='store_true',
                     help='импортировать триггеры отключёнными (Disab)')
+    ap.add_argument('--backup-dir', default=None,
+                    help='куда сохранять копии изменяемых файлов и catalog.lml '
+                         '(по умолчанию <приёмник>_import_trig_backup/<штамп>)')
     args = ap.parse_args()
     try:
         n, stems = copy_trigger_set(args.src, args.tgt, args.deploy_to,
                                     dry=args.dry_run,
                                     dedup=not args.no_dedup,
-                                    disabled=args.disabled)
+                                    disabled=args.disabled,
+                                    backup_dir=args.backup_dir)
         print('Импорт: %d файлов, записей каталога %d' % (n, len(stems)))
         if args.dry_run:
             print('dry-run: запись не выполнена')

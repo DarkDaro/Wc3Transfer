@@ -1,5 +1,18 @@
 # Список изменений Wc3Transfer
 
+## 22.12 — импорт триггеров: бэкап изменяемых файлов, CRLF, `--backup-dir`
+
+- `stage_import_trig.copy_trigger_set` (CLI и GUI «Импорт триггеров...»):
+  22.12: перед изменением сохраняются копии `catalog.lml` и всех файлов,
+  изменяемых дедупом глобалов (относительные пути от `trigger/`).
+  По умолчанию `<приёмник>_import_trig_backup/<штамп>/` рядом с картой
+  (вне `trigger/`), можно задать `backup_dir` / `--backup-dir`; путь
+  печатается в лог. В dry-run папка не создаётся.
+- `stage_import_trig`: копируемые `.j` сразу пишутся с CRLF через
+  `stage_triggers.jass_crlf` (правило 12; раньше LF-only источник
+  давал LF-only файлы в приёмнике). Тест
+  `tests/test_import_trig_backup.py`.
+
 ## 22.12 — первый прогон UFS в чистый пересобранный LOWWWW
 
 - Импорт `CODE-UFS` в `trigger/210-UFS` (`stage_import_trig
