@@ -83,7 +83,9 @@ check('один файл: rc 0 и координаты сдвинуты',
 check('один файл: ключ состояния — имя файла',
       list(stf.get('files', {})) == ['one.j'], repr(stf))
 check('один файл: бэкап one.j записан',
-      os.path.isfile(os.path.join(bakf, 'one.j')))
+      any(os.path.isfile(os.path.join(bakf, d, 'one.j'))
+          for d in os.listdir(bakf)
+          if os.path.isdir(os.path.join(bakf, d))))
 
 print('\nИТОГ: %s' % ('PASS' if not fails else 'FAIL: ' + ', '.join(fails)))
 sys.exit(0 if not fails else 1)
