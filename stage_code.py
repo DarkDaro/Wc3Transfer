@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work
 import deploy_manifest
 from tool_char_clean import INVIS_ALL, UNI_SPACE, char_desc  # 09.11 v6.4.7
-from stage_triggers import lml_unquote, lml_unescape, jass_crlf  # 21.11 TD-21: разворот '' — единый источник
+from stage_triggers import lml_unquote, lml_unescape, jass_crlf, disabled_j_paths  # 21.11 TD-21: разворот '' — единый источник
 
 
 # 09.11 (v6.4.7): защита каталога при записи. Повод: в записываемых
@@ -396,8 +396,9 @@ def dedup_globals_tree(trig_tgt, protect_rels, stats,
     файле. Редактор компилирует всё дерево, даёт 'multiply defined' даже
     на отключенных (Disab) триггерах-копиях. Первым владельцем считаем
     файл из protect_rels (code.j приёмника и перенесённые шапки), потом
-    алфавитный порядок; из дублирующих экземпляров (не защищённых)
-    объявление вырезается. Расхождение типа у имени — не трогаем,
+    включённые файлы (алфавит), потом отключённые Disab (алфавит); из
+    дублирующих экземпляров (не защищённых) объявление вырезается.
+    Расхождение типа у имени — не трогаем,
     лог ВНИМАНИЕ (компилятор покажет). Возвращает число вырезанных.
     02.11 (GUI): dry=True — файлы не пишет, дубли (имя, [(rank, rel,
     тип)...]) складывает в collect, возвращает число имён-дублей.
@@ -410,13 +411,33 @@ def dedup_globals_tree(trig_tgt, protect_rels, stats,
     collect кладутся только имена-дубли, которые НЕ были вырезаны (то
     есть конфликты типов); это позволяет GUI показать «остаток после
     фикса» без второго обхода дерева."""
+    # 22.12: отключённые (Disab/Disab,Closed) триггеры НЕ компилируются
+    # редактором/w3x2lni, но их globals-блоки участвовали в дедупе и, идя
+    # по алфавиту первыми (имена файлов 'Disab'...), становились
+    # «владельцами» — объявление вырезалось из включённого файла и
+    # пропадало из собранного скрипта. Ранжируем: скрипт приёмника (-1),
+    # защищённые (0), включённые (1), отключённые (2).
+    tgt_root = os.path.dirname(os.path.abspath(trig_tgt))
+    try:
+        _dis = set()
+        for _r in disabled_j_paths(tgt_root):
+            _r = _r.replace(os.sep, '/')
+            if _r.startswith('trigger/'):
+                _dis.add(_r[len('trigger/'):])
+    except Exception:
+        _dis = set()
     rels = {}
     for rp, ds, fs in os.walk(trig_tgt):
         for f in fs:
             if f.endswith('.j'):
                 p = os.path.join(rp, f)
                 rel = os.path.relpath(p, trig_tgt).replace(os.sep, '/')
-                owner = 0 if rel in protect_rels else 1
+                if rel in protect_rels:
+                    owner = 0
+                elif rel in _dis:
+                    owner = 2
+                else:
+                    owner = 1
                 rels.setdefault((owner, rel), p)
     # порядок защиты: скрипт приёмника, code.j, потом алфавит
     seq = []

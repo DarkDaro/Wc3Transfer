@@ -411,6 +411,33 @@ check('tool_preflight._eol_j: LF-only и mixed',
       lf_only == ['X/lf.j'] and mixed == ['X/mix.j'],
       '%r %r' % (lf_only, mixed))
 
+# ---------- F. dedup_globals_tree: включённый файл важнее Disab ----------
+tmpd = tempfile.mkdtemp(prefix='stfix_dedup_')
+dtr = os.path.join(tmpd, 'trigger')
+dcat = os.path.join(dtr, '10-Cat')
+wr(os.path.join(dtr, 'catalog.lml'),
+   "001-====: ====\n"
+   "'10-Cat': 'Cat'\n"
+   "    1-Disabled: Disabled\n"
+   "        Disab\n"
+   "    2-Enabled: Enabled\n")
+wr(os.path.join(dcat, '1-Disabled.j'),
+   'globals\n    integer lost_one = 0\nendglobals\n')
+wr(os.path.join(dcat, '2-Enabled.j'),
+   'globals\n    integer lost_one = 0\nendglobals\n'
+   'function UseLost takes nothing returns nothing\n'
+   '    set lost_one = 1\nendfunction\n')
+dstats = {}
+dn = stage_code.dedup_globals_tree(dtr, {'code.j'}, dstats)
+en_text = rd(os.path.join(dcat, '2-Enabled.j'))
+dis_text = rd(os.path.join(dcat, '1-Disabled.j'))
+check('dedup: объявление осталось во включённом файле',
+      'integer lost_one' in en_text, en_text)
+check('dedup: копия вырезана из Disab-файла',
+      'integer lost_one' not in dis_text, dis_text)
+check('dedup: счётчик вырезанных = 1',
+      dstats.get('globals_dup') == 1, str(dstats))
+
 print('ВСЕ ПРОВЕРКИ ПРОЙДЕНЫ' if not FAILED
       else 'ПРОВАЛ: %s' % ', '.join(FAILED))
 sys.exit(0 if not FAILED else 1)
