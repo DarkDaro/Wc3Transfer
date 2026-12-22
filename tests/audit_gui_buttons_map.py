@@ -81,6 +81,8 @@ SCHEMA = [
     ('b_escfix',     'Чистка и ремонт', 9, '_escape_fix_window'),
     # 20.12 (v6.13.0): ремонт if/elseif без then
     ('b_thenfix',    'Чистка и ремонт', 10, '_then_fix_window'),
+    # 22.12 (v6.17.0): нормализация EOL .j (LF -> CRLF)
+    ('b_eolfix',     'Чистка и ремонт', 11, '_eol_fix_window'),
     # 07.11: валидатор целостности переехал на вкладку «Настройки»
     # (карточка «Программа», pack-ряд st_row_prog)
     ('b_openprog',   'Настройки', None, '_open_here'),

@@ -70,6 +70,9 @@ English version: [README_EN.md](README_EN.md).
   - `tool_then_fix` — поиск и ремонт `if`/`elseif` без `then` и
     многострочных условий в `.j`, бэкап `<имя>.bak_thenN` («Then в if:
     починить...»);
+  - `tool_j_eol_fix` — нормализация концов строк `.j` (одиночные LF →
+    CRLF), отчёт/запись с бэкапом `<база>_eol_backup/<штамп>/`,
+    `--lf-only` («EOL .j (CRLF): починить...»);
   - `tool_gg_null` — точечный конверт битых `gg_*` в `null` только в
     кодовой зоне, с бэкапом («gg_ null: починить...»);
   - `tool_char_clean` — чистка мусорных/невидимых символов в `.j`

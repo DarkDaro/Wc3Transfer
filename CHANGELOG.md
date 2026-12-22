@@ -1,5 +1,19 @@
 # Список изменений Wc3Transfer
 
+## 22.12 — v6.17.0: нормализация EOL .j (tool_j_eol_fix) с галочкой
+
+- `tool_j_eol_fix.py`: одиночные LF -> CRLF в `.j` (правило 12,
+  эталон `stage_triggers.jass_crlf`). Цель — карта-lni (`trigger/**/*.j`),
+  папка `.j` или файл `.j`; монолит `map/war3map.j` не сканируется.
+  Без флагов — отчёт (код 1 = есть что чинить), `--apply` — запись с
+  бэкапом `<база>_eol_backup/<штамп>/` + `manifest.txt` вне `trigger/`,
+  `--lf-only` — только LF-only (смешанные не трогать), `--backup-dir`,
+  `--quiet`, `--selftest`. Тест `tests/test_tool_j_eol_fix.py`.
+- GUI v6.17.0: кнопка «EOL .j (CRLF): починить...» (`b_eolfix`,
+  «Чистка и ремонт» поз. 11, окно `_eol_fix_window`): карта/папка/файл,
+  галочка «только LF-only» (`j_eol_fix.lf_only`), Проверить/Починить
+  (`_cmd_j_eol_fix`). Схема кнопок и гейт обновлены.
+
 ## 22.12 — импорт триггеров: бэкап изменяемых файлов, CRLF, `--backup-dir`
 
 - `stage_import_trig.copy_trigger_set` (CLI и GUI «Импорт триггеров...»):

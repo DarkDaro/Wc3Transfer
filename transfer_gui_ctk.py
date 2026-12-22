@@ -44,7 +44,7 @@ import appdicts  # 30.11 (v6.9.0): словари приложения в dictio
 # 07.11: версия приложения — в заголовке окна, шапке и на вкладке
 # «Настройки». Правило: любое изменение transfer_gui_ctk.py повышает
 # версию (фича — второй разряд, фикс/правка — третий) в том же коммите.
-APP_VERSION = '6.16.0'
+APP_VERSION = '6.17.0'
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(HERE, 'transfer_config.json')
@@ -3551,6 +3551,21 @@ class App(ctk.CTk):
            "(Disab) и монолит map/war3map.j не трогаются.\n"
            "Цель: карта-lni, папка trigger ИЛИ один файл .j.",
            color='warn', pos=10)
+        # 22.12 (v6.17.0): нормализация EOL .j — только CRLF
+        # (tool_j_eol_fix): правило 12 DEVELOPMENT (LF-only .j редактор
+        # выбрасывает из монолита). Галочка «только LF-only».
+        self.b_eolfix = ab_svc('Чистка и ремонт',
+           "EOL .j (CRLF): починить...",
+           self._eol_fix_window,
+           "НОРМАЛИЗАЦИЯ EOL .j (tool_j_eol_fix). Окно: Проверить\n"
+           "(отчёт без записи) -> Починить (запись с бэкапом\n"
+           "<база>_eol_backup/<штамп>/ вне trigger/).\n"
+           "Одиночные LF -> CRLF (эталон stage_triggers.jass_crlf):\n"
+           "JNGP/редактор выбрасывает LF-only триггеры из war3map.j.\n"
+           "Галочка «только LF-only» — не трогать смешанные файлы.\n"
+           "Цель: карта-lni, папка .j или один файл .j; монолит\n"
+           "map/war3map.j не сканируется.",
+           color='warn', pos=11)
         # 06.11: валидатор целостности приложения (tool_integrity.py,
         # по образцу doctor из TextTools) — 07.11 переехал на вкладку
         # «Настройки» (карточка «Программа»)
@@ -3676,7 +3691,7 @@ class App(ctk.CTk):
                           # 21-22 — новые ремкомплекты
                           self.b_lmlchk, self.b_catfix, self.b_varfix,
                           self.b_preflight, self.b_parenfix, self.b_escfix,
-                          self.b_thenfix,
+                          self.b_thenfix, self.b_eolfix,
                           self.b_baknew, self.b_bakrestore, self.b_ggfix,
                           self.b_rawconv, self.b_deob, self.b_import_trig,
                           self.b_split_mono, self.b_shift_coords, self.b_manifest,
@@ -6612,6 +6627,19 @@ class App(ctk.CTk):
                '--dx', dx, '--dy', dy]
         if vars_:
             cmd.append('--vars')
+        if apply_:
+            cmd.append('--apply')
+        return cmd
+
+    def _cmd_j_eol_fix(self, vals, apply_=False, lf_only=False):
+        # 22.12: tool_j_eol_fix <карта|папка|файл.j> [--lf-only] [--apply]
+        d = (vals[0] if vals else '').strip().strip('"')
+        if not d:
+            raise ValueError('Укажи карту, папку .j или файл .j.')
+        cmd = [sys.executable, '-u',
+               os.path.join(HERE, 'tool_j_eol_fix.py'), d]
+        if lf_only:
+            cmd.append('--lf-only')
         if apply_:
             cmd.append('--apply')
         return cmd
@@ -9720,6 +9748,156 @@ class App(ctk.CTk):
                       command=lambda: _run_shift(False)).pack(side='left', padx=3)
         self._fit_toplevel(win, min_w=780, min_h=520)
         self._win_reg('shift_coords', win)
+        return win
+
+    # 22.12 (v6.17.0): нормализация EOL .j — только CRLF (tool_j_eol_fix).
+    # Окно: цель (карта/папка/файл .j), галочка «только LF-only»
+    # (--lf-only, j_eol_fix.lf_only в конфиге), Проверить/Починить.
+    def _eol_fix_window(self):
+        w0 = self._win_existing('j_eol_fix')
+        if w0 is not None:
+            return w0
+        win = ctk.CTkToplevel(self)
+        win.title('EOL .j: нормализация (только CRLF)')
+
+        def _front():
+            try:
+                win.lift()
+                win.focus_force()
+            except Exception:
+                pass
+        win.after(200, _front)
+
+        st = self.cfg.get('j_eol_fix') or {}
+        init = st.get('last_dir', '') or self.e_tgt.get().strip()
+
+        top, ti = self._card(win, 'Цель')
+        top.pack(fill='x', padx=8, pady=6)
+        row = ctk.CTkFrame(ti, fg_color="transparent")
+        row.pack(fill='x')
+        ctk.CTkLabel(row, text='Карта / папка .j / файл .j:',
+                     font=FONT_SMALL).pack(side='left')
+        e_dir = ctk.CTkEntry(row, font=FONT_MONO, height=30)
+        e_dir.pack(side='left', fill='x', expand=True, padx=6)
+        if init:
+            e_dir.insert(0, init)
+        Tooltip(e_dir, 'lni-карта (сканируется trigger\\**\\*.j),\n'
+                       'папка с .j (рекурсивно) или один файл .j.\n'
+                       'Монолит map\\war3map.j не сканируется.')
+        self._add_hist(e_dir, 'map')
+        self._bind_cfg_path(e_dir, 'j_eol_fix', 'last_dir')
+
+        def _pick_dir():
+            import tkinter.filedialog as fd
+            d = fd.askdirectory(initialdir=e_dir.get().strip() or HERE)
+            if d:
+                e_dir.delete(0, 'end')
+                e_dir.insert(0, d.replace('/', '\\'))
+
+        def _pick_file():
+            import tkinter.filedialog as fd
+            d = fd.askopenfilename(initialdir=e_dir.get().strip() or HERE,
+                                   filetypes=[('JASS', '*.j'),
+                                              ('Все файлы', '*.*')])
+            if d:
+                e_dir.delete(0, 'end')
+                e_dir.insert(0, d.replace('/', '\\'))
+
+        ctk.CTkButton(row, text='папка', width=58, height=30,
+                      command=_pick_dir).pack(side='left', padx=(0, 2))
+        ctk.CTkButton(row, text='файл', width=48, height=30,
+                      command=_pick_file).pack(side='left')
+
+        v_lf = tk.BooleanVar(value=bool(st.get('lf_only', False)))
+
+        def _lf_save(_v=None):
+            self.cfg.setdefault('j_eol_fix', {})['lf_only'] = bool(v_lf.get())
+            self._save_cfg()
+        cb_lf = ctk.CTkCheckBox(
+            ti, text='Только LF-only (не трогать смешанные LF+CRLF)',
+            variable=v_lf, font=FONT_SMALL, command=_lf_save,
+            checkbox_width=18, checkbox_height=18)
+        cb_lf.pack(anchor='w', pady=(8, 0))
+        Tooltip(cb_lf, 'Выкл: чинить все .j, где есть хотя бы один одиночный LF\n'
+                       '(LF-only и смешанные LF+CRLF).\n'
+                       'Вкл: только LF-only — файлы без единого CRLF\n'
+                       '(как предупреждение PF-W6 префлайта); смешанные\n'
+                       'остаются как есть. Флаг --lf-only.')
+
+        out = ctk.CTkTextbox(win, font=FONT_MONO, height=220)
+        out.pack(fill='both', expand=True, padx=8, pady=6)
+        out.insert('1.0',
+            'Нормализация EOL .j: одиночные LF -> CRLF (tool_j_eol_fix.py)\n\n'
+            'JNGP/редактор выбрасывает из war3map.j триггеры с LF-концами\n'
+            '(LOWWWWEX: 61 LF-файл выпал). Правило 12: все .j — только CRLF\n'
+            '(эталон stage_triggers.jass_crlf).\n\n'
+            '  Проверить — отчёт без записи (код 1 = есть что чинить).\n'
+            '  Починить  — запись с бэкапом <база>_eol_backup\\<штамп>\\\n'
+            '  (вне trigger/) и manifest.txt.\n'
+            '  Монолит map\\war3map.j и не-.j файлы не трогаются.\n')
+        out.configure(state='disabled')
+
+        def _run_fix(dry):
+            d = e_dir.get().strip().strip('"')
+            self.cfg.setdefault('j_eol_fix', {})['last_dir'] = d
+            lf_only = bool(v_lf.get())
+            self.cfg.setdefault('j_eol_fix', {})['lf_only'] = lf_only
+            self._save_cfg()
+            try:
+                cmd = self._cmd_j_eol_fix([d], apply_=not dry,
+                                          lf_only=lf_only)
+            except ValueError as ex:
+                self._toast(str(ex), kind='err')
+                return
+            title = 'EOL .j' + ('' if dry else ' (запись)')
+            if not dry:
+                if not messagebox.askyesno(
+                        title,
+                        'Нормализовать переводы строк .j в CRLF:\n%s\n\n'
+                        'Перед записью делается бэкап вне trigger/.\n'
+                        'Продолжить?' % d):
+                    return
+            out.configure(state='normal')
+            out.delete('1.0', 'end')
+            out.configure(state='disabled')
+
+            def show(msg):
+                out.configure(state='normal')
+                out.insert('end', msg + '\n')
+                out.see('end')
+                out.configure(state='disabled')
+
+            def work():
+                try:
+                    return self._run_streamed(cmd)
+                except Exception as e:
+                    return (1, 'ошибка запуска: %s' % e)
+
+            def done(res):
+                code = res[0] if isinstance(res, tuple) else 1
+                text = res[1] if isinstance(res, tuple) else ''
+                show(text)
+                show('>>> код выхода: %d' % code)
+                self._log('>>> %s (%s): код %d' % (title, d, code), 'ok')
+                if dry:
+                    msg = ('EOL .j: найдено (dry-run)' if code == 1
+                           else 'EOL .j: все с CRLF')
+                    self._toast(msg, kind='info' if code in (0, 1) else 'err')
+                else:
+                    msg = ('EOL .j: готово' if code == 0
+                           else 'EOL .j: ошибка %d' % code)
+                    self._toast(msg, kind='ok' if code == 0 else 'err')
+            self._bg(work, done)
+
+        rowb = ctk.CTkFrame(win, fg_color="transparent")
+        rowb.pack(fill='x', padx=8, pady=(6, 0))
+        ctk.CTkButton(rowb, text='Проверить (dry-run)', width=140, height=30,
+                      command=lambda: _run_fix(True)).pack(side='left', padx=3)
+        ctk.CTkButton(rowb, text='Починить (запись)', width=150, height=30,
+                      fg_color=WARN, hover_color=WARN_H,
+                      command=lambda: _run_fix(False)).pack(side='left', padx=3)
+        self._fit_toplevel(win, min_w=780, min_h=520)
+        self._win_reg('j_eol_fix', win)
         return win
 
     # 03.11: распил монолита на функции по файлам (split_mono.py)

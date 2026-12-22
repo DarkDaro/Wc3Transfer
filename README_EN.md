@@ -70,6 +70,9 @@ require confirmation):
   - `tool_then_fix` — search and repair of `if`/`elseif` without `then`
     and multi-line conditions in `.j`, backup `<name>.bak_thenN`
     ("Then в if: починить..." button);
+  - `tool_j_eol_fix` — `.j` line-ending normalisation (lone LF to
+    CRLF), report/apply with backup `<base>_eol_backup/<stamp>/`,
+    `--lf-only` ("EOL .j (CRLF): починить..." button);
   - `tool_gg_null` — targeted conversion of broken `gg_*` to `null`
     in code zones only, with backup;
   - `tool_char_clean` — junk/invisible character cleanup in `.j`
