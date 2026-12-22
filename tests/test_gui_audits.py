@@ -36,11 +36,13 @@ fails = []
 for _a in AUDITS:
     _t0 = time.time()
     try:
+        # 22.12: audit_gui_clicks обходит все кнопки главного окна
+        # (164 шт.) и на Windows идёт ~4 мин; 300с давало ложный таймаут
         _r = subprocess.run([sys.executable, os.path.join(HERE, _a)],
-                            capture_output=True, text=True, timeout=300)
+                            capture_output=True, text=True, timeout=600)
     except subprocess.TimeoutExpired:
         fails.append(_a)
-        print('FAIL  %s (таймаут 300с)' % _a, flush=True)
+        print('FAIL  %s (таймаут 600с)' % _a, flush=True)
         continue
     _dur = int(time.time() - _t0)
     if _r.returncode == 0:

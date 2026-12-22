@@ -239,6 +239,59 @@ try:
     win4.destroy()
     pump(app, 2)
 
+    # --- 5) «Починить таблицы»: битый BuffID и путь ассета (v6.18.0) ---
+    print('=== кнопка «Починить таблицы» ===')
+    wr_ab = os.path.join(TMP, 'transfer_config_work')
+    os.makedirs(wr_ab, exist_ok=True)
+    io.open(os.path.join(wr_ab, 'transfer_mapping.json'), 'w',
+            encoding='utf-8').write(json.dumps({
+                'ability:A001': 'A001',
+                'buff:B000': 'Bc61',
+                'destructable:B000': 'Bn91',
+            }, ensure_ascii=False))
+    io.open(os.path.join(wr_ab, 'deps_result.json'), 'w',
+            encoding='utf-8').write(json.dumps({
+                'assets_renames': {
+                    'replaceabletextures\\commandbuttons\\btnblackarrows.blp':
+                        'replaceabletextures\\commandbuttons\\BTNBlackArrows_v2.blp',
+                }}, ensure_ascii=False))
+    io.open(os.path.join(MAP, 'table', 'buff.ini'), 'wb').write(
+        b'[Bc61]\nName = "Buff"\n')
+    ab_p = os.path.join(MAP, 'table', 'ability.ini')
+    io.open(ab_p, 'wb').write(
+        ('[A001]\nBuffID = "Bn91"\n'
+         'Art = "ReplaceableTextures\\\\CommandButtons\\\\BTNBlackArrows.blp"\n')
+        .encode('utf-8'))
+    orig_yes = tg.messagebox.askyesno
+    tg.messagebox.askyesno = lambda *a, **k: True
+    try:
+        app.b_repair.cget('command')()
+        dl = time.time() + 15.0
+        while time.time() < dl and not getattr(app, '_repair_ran', False):
+            pump(app, 1)
+            time.sleep(0.05)
+        check(getattr(app, '_repair_ran', False),
+              'b_repair: первый клик — скан завершился')
+        app.b_repair.cget('command')()
+        dl = time.time() + 15.0
+        ab_now = ''
+        while time.time() < dl:
+            pump(app, 1)
+            ab_now = io.open(ab_p, encoding='utf-8').read()
+            if 'Bc61' in ab_now and 'BTNBlackArrows_v2.blp' in ab_now:
+                break
+            time.sleep(0.05)
+    finally:
+        tg.messagebox.askyesno = orig_yes
+    check('BuffID = "Bc61"' in ab_now and 'Bn91' not in ab_now,
+          'b_repair: BuffID -> бафф по маппингу (%r)' % ab_now)
+    check('BTNBlackArrows_v2.blp' in ab_now,
+          'b_repair: путь ассета -> _v2 (%r)' % ab_now)
+    bak_ab = glob.glob(os.path.join(TMP, 'transfer_config_work',
+                                    'transfer_backup', 'repair',
+                                    '*ability*.ini'))
+    check(bool(bak_ab), 'b_repair: бэкап ability.ini создан')
+
     quiesce(app)
     app.destroy()
 finally:
