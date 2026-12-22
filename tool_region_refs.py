@@ -127,7 +127,7 @@ def apply_regions(tgt_root, src_root, dx, dy, plan, log=print):
     tail_warn = 0
     for ref, new_ref, cand, d in plan['resolvable']:
         max_id += 1
-        if d['tail'][:4] != b'\x00' * 4:
+        if d['weather'] != b'\x00' * 4 or d['sound'] != b'\x00':
             tail_warn += 1
         nm = cand.encode('utf-8') + b'\x00'
         new_recs.append(sg._w3r_rec_bytes(

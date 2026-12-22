@@ -64,24 +64,33 @@ def write_doo(recs, out_path, tail=None):
 
 # 03.11: области (war3map.w3r). Формат разобран эмпирически
 # (docs/session-2026-11-02-dedup-shift-coords.md; проверено на LG 1 запись
-# и LOWSTOUFS/LOWWWW 203 записи): int version, int count;
-# запись = float left,bottom,right,top (16 байт) + C-имя (байты до и
-# включая NUL, поля nameLen в файле НЕТ) + int32 id + 9 байт хвоста.
-# Длина записи переменная (зависит от имени) — только последовательный разбор.
-W3R_TAIL = 9  # байт хвоста записи после id
+# и LOWSTOUFS/LOWWWW 203 записи). 23.12 уточнён по картам EX4/FW/LOWWWW:
+# int version, int count; запись =
+#   float left,bottom,right,top (16 байт)
+#   + C-имя области (байты до и включая NUL; поля nameLen НЕТ)
+#   + int32 creation_number (id)
+#   + 4 байта кода погоды (нули = нет; иначе ASCII вроде 'WOcw')
+#   + C-имя звука (обычно один NUL; бывает 'gg_snd_...' переменной длины)
+#   + 4 байта цвета (как есть).
+# Длина записи переменная (имя + звук) — только последовательный разбор.
+# Раньше считали хвост фиксированными 9 байтами: при непустом звуке
+# разбор съезжал и следующие записи ломались. W3R_TAIL оставлен как
+# длина минимального (пустого) хвоста для старых конструкторов фикстур.
+W3R_TAIL = 9  # weather(4) + пустая строка звука (1) + color(4)
 
 def parse_w3r(b):
-    """Последовательный разбор war3map.w3r. Имя и хвост возвращаются
-    байтами как есть (merge их не интерпретирует). consumed — смещение
-    за последней записью: если != len(b), в файле есть мусорный хвост —
-    merge печатает ВНИМАНИЕ, verify считает ошибкой."""
+    """Последовательный разбор war3map.w3r. Имя, погода, звук и цвет
+    возвращаются байтами как есть (merge их не интерпретирует; в словаре
+    есть и склеенный tail = weather + sound + color). consumed — смещение
+    за последней записью: если != len(b), в файле действительно лишние
+    байты — merge печатает ВНИМАНИЕ, verify считает ошибкой."""
     if len(b) < 8:
         raise ValueError('короче заголовка (%d байт)' % len(b))
     ver, cnt = struct.unpack_from('<2I', b, 0)
     off = 8
     recs = []
     for k in range(cnt):
-        if off + 16 + 4 + 1 > len(b):
+        if off + 16 + 4 + W3R_TAIL > len(b):
             raise ValueError('запись %d обрывается на границах (смещение %d)' % (k, off))
         left, bottom, right, top = struct.unpack_from('<4f', b, off)
         off += 16
@@ -90,19 +99,31 @@ def parse_w3r(b):
             raise ValueError('запись %d: имя не найдено или длиннее 500' % k)
         name = b[off:e + 1]
         off = e + 1
-        if off + 4 + W3R_TAIL > len(b):
-            raise ValueError('запись %d: имя/хвост за концом файла' % k)
+        if off + 4 + 4 + 1 + 4 > len(b):
+            raise ValueError('запись %d: id/хвост за концом файла' % k)
         rid = struct.unpack_from('<i', b, off)[0]
         off += 4
-        tail = b[off:off + W3R_TAIL]
-        off += W3R_TAIL
+        weather = b[off:off + 4]
+        off += 4
+        e = b.find(b'\x00', off)
+        if e < 0 or e - off > 499:
+            raise ValueError('запись %d: имя звука не найдено или длиннее 500' % k)
+        sound = b[off:e + 1]
+        off = e + 1
+        if off + 4 > len(b):
+            raise ValueError('запись %d: цвет за концом файла' % k)
+        color = b[off:off + 4]
+        off += 4
         recs.append({'left': left, 'bottom': bottom, 'right': right,
-                     'top': top, 'name': name, 'id': rid, 'tail': tail})
+                     'top': top, 'name': name, 'id': rid,
+                     'weather': weather, 'sound': sound, 'color': color,
+                     'tail': weather + sound + color})
     return {'version': ver, 'count': cnt, 'recs': recs, 'consumed': off}
 
 
 def _w3r_rec_bytes(left, bottom, right, top, name, rid, tail):
-    """Сборка записи w3r: границы + C-имя (с NUL) + id + хвост."""
+    """Сборка записи w3r: границы + C-имя (с NUL) + id + хвост
+    (tail = weather(4) + C-имя звука + color(4), как отдаёт parse_w3r)."""
     return (struct.pack('<4f', left, bottom, right, top)
             + name + struct.pack('<i', rid) + tail)
 
@@ -778,12 +799,9 @@ def merge_w3r(src_map, tgt_map, dx, dy, prefix, dry, bounds=None, log=None):
         if bx0 is not None and (x1 < bx0 or x0 > bx1 or y1 < by0 or y0 > by1):
             out_side += 1
             continue
-        # 03.11: у стандартного 9-байтового хвоста первые 4 байта нули,
-        # ненулевые — ссылка на погоду/звук (уедет как есть).
-        # Было tail[:8] != 8 нулей — под старую эмпирику 13-байтового хвоста,
-        # стандартный цветной хвост (4 нуля + ff 80 80 ff + флаг) ложно попадал
-        # в предупреждение.
-        if r['tail'][:4] != b'\x00' * 4:
+        # 03.11/23.12: у стандартного хвоста weather = 4 нуля и пустой
+        # звук (один NUL); иначе ссылка на погоду/звук уедет как есть.
+        if r['weather'] != b'\x00' * 4 or r['sound'] != b'\x00':
             tail_warn += 1  # ссылка на погоду/звук уедет как есть
         max_id += 1
         new_recs.append(_w3r_rec_bytes(r['left'] + dx, r['bottom'] + dy,
