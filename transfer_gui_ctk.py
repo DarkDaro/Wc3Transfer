@@ -45,7 +45,7 @@ import app_update  # 23.12 (v6.19.0): список файлов пользова
 # 07.11: версия приложения — в заголовке окна, шапке и на вкладке
 # «Настройки». Правило: любое изменение transfer_gui_ctk.py повышает
 # версию (фича — второй разряд, фикс/правка — третий) в том же коммите.
-APP_VERSION = '6.19.2'
+APP_VERSION = '6.19.3'
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(HERE, 'transfer_config.json')
@@ -9550,7 +9550,7 @@ class App(ctk.CTk):
                     import stage_import_trig as sit
                     n, stems = sit.copy_trigger_set(
                         src, tgt, dep, dry=dry, dedup=True,
-                        disabled=_dis,
+                        disabled=_dis, config=self._cfg_path(),
                         log=lambda m: self.after(0, _log_line, m))
                     # 03.11: %d раньше был только в ветке записи — тост
                     # проверки показывал сырой «%d файлов»

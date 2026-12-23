@@ -1,5 +1,15 @@
 # Список изменений Wc3Transfer
 
+## 23.12 — GUI: импорт триггеров читает конфиг карты — v6.19.3
+
+- `transfer_gui_ctk.py` (v6.19.3): окно «Импорт триггеров...» передаёт
+  в `stage_import_trig.copy_trigger_set` путь текущего конфига карты
+  (`config=self._cfg_path()`), поэтому секция `import_trig` из JSON
+  (`map_units`, `use_geometry_map`, `null_broken_gguits`, `unit_ref_map`)
+  и карта юнитов geometry из work-каталога работают и в GUI; в лог окна
+  выводятся настройки юнитов и счётчики маппинга/null.
+- `docs/gui_buttons_map.md`, `PROJECT_MAP.md`: v6.19.3.
+
 ## 23.12 — обслуживание: импорт триггеров — маппинг gg_unit и свой конфиг карты
 
 - `stage_geometry.py`: после переноса юнитов сохраняет карту
