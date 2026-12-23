@@ -109,6 +109,24 @@
 - `verify` (`ufs_config.json --stage verify --allow-naked-donor`):
   ошибок 0, предупреждений 9 (те же штатные); изменений карты 0.
 
+## Подготовка к чистому повторному прогону
+
+- `stage_code.py`: битые `gg_unit_*` -> `null` теперь и в теле GUI `.lml`
+  (общий `_gg_null_text` для `.j`, `.lml`, шапки), `.lml` проходит
+  `prefix_sub` (см. выше). `stage_import_trig.py`: при импорте `.j`
+  битые `gg_unit_*` -> `null` по `map/war3mapUnits.doo` приёмника
+  (`tool_unit_null.null_code_text`, только кодовая зона). Значит, чистый
+  прогон закрывает обе находки без ручного вмешательства.
+- `%TEMP%/opencode/run3_clean.ps1` обновлён (старая версия —
+  `run3_clean_20261223.ps1`): UFS -> SG -> FW (`--reset`, `deps`,
+  `--remap`, `--all`), импорт `CODE-UFS` в `210-UFS` (`--disabled`),
+  сдвиги `(640, 544)` и `RunesLib (14080, 512) --vars`, финальный
+  `tool_unit_null.py LOWWWW --apply` (остаточные Disab-ссылки базы),
+  `verify` UFS. Логи `clean4_{ufs,sg,fw,service}.log`, статус
+  `clean4_status.txt`.
+- Перед запуском LOWWWW должен быть чистой базой (4863 файла, без
+  `UFS`/`SG`/`FW`/`210-UFS`); скрипт базу не восстанавливает.
+
 ## Общие замечания
 
 - Во всех трёх verify одни и те же штатные предупреждения: сырой
