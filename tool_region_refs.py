@@ -38,8 +38,29 @@ def sanitize(name):
     return re.sub(r'[^0-9A-Za-z_]', '_', name)
 
 
+W3R_CODE_TAIL = b'\x00' * 4 + b'\x00' + b'\xff\x80\x80\xff'
+
+
+def _code_regions(map_root):
+    """23.12: области, которые есть только в map/war3map.j (CreateRegions),
+    без записи в war3map.w3r (у доноров бывает: UFS10 MR/OBEL).
+    -> {gg_rct_имя: (left, bottom, right, top)}."""
+    p = os.path.join(map_root, 'map', 'war3map.j')
+    if not os.path.isfile(p):
+        return {}
+    try:
+        import tool_mapj_sync as tms
+        lines, _nl, _tr, _data = tms._read_text(p)
+        funcs = tms.parse_functions(lines)
+        return tms._parse_code_regions(lines, funcs)
+    except Exception:
+        return {}
+
+
 def load_regions(map_root):
-    """-> (recs, by_var, raw_names, data, version)."""
+    """-> (recs, by_var, raw_names, data, version).
+    23.12: после w3r добавляются code-only области из CreateRegions
+    map/war3map.j — w3r имеет приоритет, дубли по gg_rct_ пропускаются."""
     p = os.path.join(map_root, 'map', 'war3map.w3r')
     if not os.path.exists(p):
         raise IOError('нет war3map.w3r: %s' % p)
@@ -51,6 +72,19 @@ def load_regions(map_root):
         rawn = r['name'].split(b'\x00', 1)[0].decode('utf-8', 'replace')
         raw.add(rawn)
         by_var['gg_rct_' + sanitize(rawn)] = r
+    for var, (left, bottom, right, top) in _code_regions(map_root).items():
+        if var in by_var:
+            continue
+        nm = var[len('gg_rct_'):]
+        if nm in raw:
+            continue
+        raw.add(nm)
+        by_var[var] = {
+            'left': left, 'bottom': bottom, 'right': right, 'top': top,
+            'name': nm.encode('utf-8') + b'\x00', 'id': 0,
+            'weather': b'\x00' * 4, 'sound': b'\x00',
+            'color': b'\xff\x80\x80\xff', 'tail': W3R_CODE_TAIL,
+        }
     return recs, by_var, raw, data, w
 
 
@@ -191,6 +225,17 @@ def apply_regions(tgt_root, src_root, dx, dy, plan, log=print):
     return changed
 
 
+def run_mapj_sync(tgt_root, src_root, dx, dy, dry=False, log=print):
+    """23.12: синхронизация map/war3map.j с w3r/doo после правок областей
+    и триггеров (tool_mapj_sync). Ошибка не валит вызывающий этап."""
+    try:
+        import tool_mapj_sync as tms
+        return tms.sync_mapj(tgt_root, src_root, dx, dy, dry=dry, log=log)
+    except Exception as e:
+        log('ВНИМАНИЕ: синхронизация war3map.j не выполнена: %s' % e)
+        return None
+
+
 def sync_regions(tgt_root, src_root, dx, dy, dry=False, log=print,
                  quiet=False, check_units=True):
     """23.12: автосверка после этапа code (и после распаковки).
@@ -227,6 +272,8 @@ def sync_regions(tgt_root, src_root, dx, dy, dry=False, log=print,
                                     log=_log)
             if changed:
                 _log('region_refs: записано файлов: %d' % len(changed))
+    if not dry:
+        run_mapj_sync(tgt_root, src_root, dx, dy, dry=False, log=_log)
     if not check_units:
         _log('region_refs: сверка gg_unit_* отложена (юниты перенесёт '
              'этап geometry)')
@@ -296,6 +343,7 @@ def main(argv):
         changed = apply_regions(tgt, src, dx, dy, plan, log=log)
         if changed:
             log('region_refs записано файлов: %d' % len(changed))
+        run_mapj_sync(tgt, src, dx, dy, dry=False, log=log)
     # юниты
     types, num, unit_names = doo_unit_types(tgt)
     absent_type = []
@@ -347,17 +395,50 @@ def selftest():
         [('Busy', 0, 0, 10, 10, 1)])
     w3r(os.path.join(src, 'map', 'war3map.w3r'),
         [('Bot 1', 10, 20, 30, 40, 7), ('Busy', 1, 2, 3, 4, 8)])
+    # 23.12: code-only область донора (CreateRegions, без записи в w3r)
+    io.open(os.path.join(src, 'map', 'war3map.j'), 'wb').write('\r\n'.join([
+        'function CreateRegions takes nothing returns nothing',
+        'local weathereffect we',
+        'set gg_rct_CodeOnly=Rect(50.0,60.0,70.0,80.0)',
+        'endfunction', '']).encode('utf-8'))
+    io.open(os.path.join(tgt, 'map', 'war3map.j'), 'wb').write('\r\n'.join([
+        'globals',
+        'rect gg_rct_Busy=null',
+        'endglobals',
+        'function CreatePlayerBuildings takes nothing returns nothing',
+        'endfunction',
+        'function CreatePlayerUnits takes nothing returns nothing',
+        'endfunction',
+        'function CreateAllUnits takes nothing returns nothing',
+        'call CreatePlayerBuildings()',
+        'call CreatePlayerUnits()',
+        'endfunction',
+        'function CreateRegions takes nothing returns nothing',
+        'local weathereffect we',
+        'set gg_rct_Busy=Rect(0.0,0.0,10.0,10.0)',
+        'endfunction', '']).encode('utf-8'))
     io.open(os.path.join(tgt, 'trigger', '251-Init', 'a.lml'), 'wb').write(
-        b'Var : gg_rct_Bot_1\nVar : gg_rct_Busy\n')
+        b'Var : gg_rct_Bot_1\nVar : gg_rct_Busy\n'
+        b'Var : gg_rct_CodeOnly\n')
     plan = plan_regions(tgt, src, 100.0, 200.0)
-    assert [x[0] for x in plan['resolvable']] == ['gg_rct_Bot_1'], plan['resolvable']
+    assert [x[0] for x in plan['resolvable']] == ['gg_rct_Bot_1',
+                                                 'gg_rct_CodeOnly'], plan['resolvable']
     assert not plan['unresolved'], plan['unresolved']
     assert not plan['rename_map'], plan['rename_map']
-    apply_regions(tgt, src, 100.0, 200.0, plan, log=lambda *a, **k: None)
+    code, _plan, _changed = sync_regions(tgt, src, 100.0, 200.0,
+                                        log=lambda *a, **k: None)
+    assert code == 0, code
     recs, by_var, _raw, _d, _w = load_regions(tgt)
-    assert 'gg_rct_Bot_1' in by_var and len(recs) == 2
+    assert 'gg_rct_Bot_1' in by_var and 'gg_rct_CodeOnly' in by_var, by_var
+    assert len(recs) == 3, len(recs)
     r = by_var['gg_rct_Bot_1']
     assert (r['left'], r['bottom'], r['right'], r['top']) == (110.0, 220.0, 130.0, 240.0)
+    r2 = by_var['gg_rct_CodeOnly']
+    assert (r2['left'], r2['bottom'], r2['right'], r2['top']) == (150.0, 260.0, 170.0, 280.0), r2
+    jtxt = io.open(os.path.join(tgt, 'map', 'war3map.j'), encoding='utf-8').read()
+    assert 'rect gg_rct_CodeOnly=null' in jtxt, jtxt
+    assert 'set gg_rct_CodeOnly=Rect(150.0,260.0,170.0,280.0)' in jtxt, jtxt
+    assert 'rect gg_rct_Bot_1=null' in jtxt, jtxt
     print('selftest ok')
     return 0
 

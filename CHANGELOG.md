@@ -1,5 +1,19 @@
 # Список изменений Wc3Transfer
 
+## 23.12 — обслуживание: `tool_region_refs` + `war3map.j`
+
+- `tool_region_refs.py`: `load_regions` после `war3map.w3r` читает
+  code-only области из `CreateRegions` `map/war3map.j` (у донора UFS10
+  MR/OBEL без w3r); w3r в приоритете, дубли по `gg_rct_` пропускаются,
+  новой записи w3r даётся пустой хвост и цвет `ff8080ff`.
+- `tool_region_refs.py`: после записи w3r и переименования ссылок
+  (`sync_regions` не в dry и `--apply` в CLI) вызывается
+  `tool_mapj_sync.sync_mapj` — области и юниты в `map/war3map.j` догоняют
+  w3r и `war3mapUnits.doo`, а ссылки `gg_unit_*` получают переменные.
+  Покрывает хук после этапа geometry, конец этапа code и ручной прогон.
+- `tool_region_refs.py`: самотест проверяет code-only область донора и
+  синхронизацию `war3map.j`.
+
 ## 23.12 — обслуживание: синхронизация `war3map.j` с w3r и doo
 
 - `tool_mapj_sync.py` (новый): дописывает в `map/war3map.j` то, что
