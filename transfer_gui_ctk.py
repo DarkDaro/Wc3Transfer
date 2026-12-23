@@ -45,7 +45,7 @@ import app_update  # 23.12 (v6.19.0): список файлов пользова
 # 07.11: версия приложения — в заголовке окна, шапке и на вкладке
 # «Настройки». Правило: любое изменение transfer_gui_ctk.py повышает
 # версию (фича — второй разряд, фикс/правка — третий) в том же коммите.
-APP_VERSION = '6.19.3'
+APP_VERSION = '6.20.0'
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(HERE, 'transfer_config.json')
@@ -1612,11 +1612,14 @@ class App(ctk.CTk):
         cmpf2.pack(fill="x", pady=4)
         cmp_row2 = ctk.CTkFrame(cmpi2, fg_color="transparent")
         cmp_row2.pack(fill="x")
+        # 23.12: галочки сравнения карт живут в конфиге (compare.*)
+        _cmpc = self.cfg.get('compare', {})
+        _cmpc_cats = _cmpc.get('cats') if isinstance(_cmpc.get('cats'), dict) else {}
         self.v_cmp_cats = {}
         for _cat, _lbl in (("unit", "Юниты"), ("ability", "Способности"),
                            ("item", "Предметы"), ("buff", "Баффы"),
                            ("upgrade", "Улучшения")):
-            v = tk.BooleanVar(value=True)
+            v = tk.BooleanVar(value=bool(_cmpc_cats.get(_cat, True)))
             self.v_cmp_cats[_cat] = v
             cb = ctk.CTkCheckBox(cmp_row2, text=_lbl, variable=v, font=FONT_SMALL,
                                  checkbox_width=18, checkbox_height=18)
@@ -1625,13 +1628,13 @@ class App(ctk.CTk):
                         "изменённые секции с полями (было -> стало)." % _cat)
         cmp_row3 = ctk.CTkFrame(cmpi2, fg_color="transparent")
         cmp_row3.pack(fill="x", pady=(4, 0))
-        self.v_cmp_all = tk.BooleanVar(value=False)
+        self.v_cmp_all = tk.BooleanVar(value=bool(_cmpc.get('all_tables', False)))
         cb_all = ctk.CTkCheckBox(cmp_row3, text="Все таблицы (включая misc/txt/doodad...)",
                                  variable=self.v_cmp_all, font=FONT_SMALL,
                                  checkbox_width=18, checkbox_height=18)
         cb_all.pack(side="left")
         Tooltip(cb_all, "Сравнить ВСЕ table/*.ini обеих карт — без списка категорий.")
-        self.v_cmp_files = tk.BooleanVar(value=False)
+        self.v_cmp_files = tk.BooleanVar(value=bool(_cmpc.get('files', False)))
         cb_files = ctk.CTkCheckBox(cmp_row3, text="Файлы map/ и trigger/ (только списки)",
                                    variable=self.v_cmp_files, font=FONT_SMALL,
                                    checkbox_width=18, checkbox_height=18)
@@ -1942,7 +1945,16 @@ class App(ctk.CTk):
         Tooltip(c4wc, "Переносить клифы донора.\n"
                       "Выключено: в зоне переноса клифы остаются приёмниковые\n"
                       "(стык границы донора и приёмника остаётся ровным).")
+
+        # 23.12: галочка «Текстуры» и режим tile_mode — одна настройка:
+        # снятая галочка = off, выбор off в меню снимает галочку.
+        def _w3e_tex_toggled():
+            if not self.v_w3e_tex.get():
+                self.v_w3e_tmode.set('off')
+            elif self.v_w3e_tmode.get() == 'off':
+                self.v_w3e_tmode.set('keep')
         c4wt = ctk.CTkCheckBox(w3fr, text="Текстуры", variable=self.v_w3e_tex,
+                               command=_w3e_tex_toggled,
                                font=FONT_SMALL, checkbox_width=18, checkbox_height=18,
                                width=130)
         c4wt.pack(side="left")
@@ -1966,8 +1978,12 @@ class App(ctk.CTk):
         tmfr.pack(anchor="w", padx=(24, 0), pady=(2, 0))
         ctk.CTkLabel(tmfr, text="Режим текстур при разных тайлсетах:",
                      font=FONT_SMALL).pack(side="left")
+
+        def _w3e_tmode_changed(_val=None):
+            self.v_w3e_tex.set(self.v_w3e_tmode.get() != 'off')
         c4tm = ctk.CTkOptionMenu(tmfr, width=290, font=FONT_SMALL,
                                  variable=self.v_w3e_tmode,
+                                 command=_w3e_tmode_changed,
                                  values=['keep', 'force', 'off'])
         c4tm.pack(side="left", padx=(8, 0))
         Tooltip(c4tm, "keep — общие текстуры переадресуются по именам,\n"
@@ -5210,16 +5226,10 @@ class App(ctk.CTk):
         # стираются — раньше секция перезаписывалась/pop целиком, и
         # regions=false или decor_oncliffs=false молча возвращались в True
         _types_old = dict((self.cfg.get('geometry', {}).get('types') or {}))
-        _types_old.pop('decor', None)
-        _types_old.pop('units', None)
-        _types_old.pop('regions', None)
         _types_old['decor'] = bool(self.v_decor.get())
         _types_old['units'] = bool(self.v_units.get())
         _types_old['regions'] = bool(self.v_regions.get())
-        if any(v is not True for v in _types_old.values()):
-            cfg['geometry']['types'] = _types_old
-        else:
-            cfg['geometry'].pop('types', None)
+        cfg['geometry']['types'] = _types_old
         # 22.10: ландшафт (w3e)
         if self.v_w3e.get():
             # 26.10: категорийные галочки (вода/клифы/текстуры) — конфиг↔UI вместе.
@@ -5237,21 +5247,21 @@ class App(ctk.CTk):
                                   'cliff_perimeter', 'tile_map',
                                   'extend_tiles'):
                         _w3e[_k] = _v
-            _wm, _wc = self.v_w3e_water.get(), self.v_w3e_cliffs.get()
-            _wt, _tm = self.v_w3e_tex.get(), self.v_w3e_tmode.get()
-            if _tm != 'keep':
-                _w3e['tile_mode'] = _tm
-            elif not _wt:
-                # 26.10: галочка «Текстуры» снята = режим off (сообщение в журнал этапа)
+            _wm, _wc = bool(self.v_w3e_water.get()), bool(self.v_w3e_cliffs.get())
+            _wt, _tm = bool(self.v_w3e_tex.get()), self.v_w3e_tmode.get()
+            # 23.12: всё пишется явно (галочки в конфиге видны и round-trip);
+            # снятая «Текстуры» = off, иначе режим из меню.
+            if not _wt or _tm == 'off':
                 _w3e['tile_mode'] = 'off'
+            elif _tm == 'force':
+                _w3e['tile_mode'] = 'force'
+            else:
+                _w3e['tile_mode'] = 'keep'
             # 03.11 (аудит): ключ textures рядом больше не пишется — движок
             # его не читает (текстуры управляются tile_mode; тот же случай,
             # что w3e.force)
-            if _wm and _wc:
-                pass  # оба True = ключи категорий не пишем («переносить всё»)
-            else:
-                _w3e['water'] = _wm
-                _w3e['cliffs'] = _wc
+            _w3e['water'] = _wm
+            _w3e['cliffs'] = _wc
             # 26.10: клиф-периметр (сглаживание стыка уклона)
             _w3e['cliff_perimeter'] = bool(self.v_w3e_cliff_perim.get())
             # 26.10: неименованные текстуры: skip или дефолт-текстура
@@ -5288,7 +5298,15 @@ class App(ctk.CTk):
                 _w3e['extend_tiles'] = _ext
             cfg['geometry']['w3e'] = _w3e
         else:
-            cfg['geometry'].pop('w3e', None)
+            # 23.12: выключение рельефа не стирает ручные ключи (corridors,
+            # allow_clip, tile_map) — только enabled=false
+            _old_w3e = self.cfg.get('geometry', {}).get('w3e')
+            if isinstance(_old_w3e, dict) and _old_w3e:
+                _off = dict(_old_w3e)
+                _off['enabled'] = False
+                cfg['geometry']['w3e'] = _off
+            else:
+                cfg['geometry'].pop('w3e', None)
         cfg['testspawn']['enabled'] = self.v_ts.get()
         cfg['testspawn']['heroes'] = [t.strip() for t in self.e_ts.get().split(',') if t.strip()]
         # 03.11: предметы спавна — конфиг↔UI вместе. Пусто = ВСЕ из deps
@@ -5415,11 +5433,8 @@ class App(ctk.CTk):
             cfg['code']['folders'] = 'flat'
         # 21.09: null-конверт битых gg_unit — конфиг↔UI вместе
         cfg.setdefault('code', {})['null_broken_gguits'] = self.v_ggnul.get()
-        # 03.11: globals.report_conflicts (True = ключ не пишем)
-        if not self.v_grep.get():
-            cfg.setdefault('globals', {})['report_conflicts'] = False
-        elif isinstance(cfg.get('globals'), dict):
-            cfg['globals'].pop('report_conflicts', None)
+        # 03.11: globals.report_conflicts — 23.12: пишем явно (round-trip)
+        cfg.setdefault('globals', {})['report_conflicts'] = bool(self.v_grep.get())
         # 25.10 (T5): видимое ограничение only_dirs; пусто = ключа нет
         _od = [t.strip() for t in self.e_onlydirs.get().split(',') if t.strip()]
         if _od:
@@ -5507,23 +5522,20 @@ class App(ctk.CTk):
                 _c[_key] = int(_v)
             except ValueError:
                 self._log('safety.%s: «%s» — не число, ключ оставлен прежним' % (_key, _v), 'warn')
-        # 03.11: группы проверок верификации (нет ключа = проверять)
-        _vc = {}
-        if not self.v_vc_jass.get():
-            _vc['jass'] = False
-        if not self.v_vc_globals.get():
-            _vc['globals'] = False
-        if not self.v_vc_regions.get():
-            _vc['regions'] = False
-        if not self.v_vc_trig.get():
-            _vc['trig'] = False
-        # 04.11: фильтр родных предупреждений (нет ключа/False = выключен)
-        if self.v_vc_native.get():
-            _vc['native_warn'] = True
-        if _vc:
-            cfg['verify_check'] = _vc
-        else:
-            cfg.pop('verify_check', None)
+        # 03.11: группы проверок верификации (нет ключа = проверять).
+        # 23.12: все пять галочек пишутся явно (round-trip без потерь).
+        cfg['verify_check'] = {
+            'jass': bool(self.v_vc_jass.get()),
+            'globals': bool(self.v_vc_globals.get()),
+            'regions': bool(self.v_vc_regions.get()),
+            'trig': bool(self.v_vc_trig.get()),
+            'native_warn': bool(self.v_vc_native.get()),
+        }
+        # 23.12: галочки сравнения карт — в конфиг
+        _cmp = cfg.setdefault('compare', {})
+        _cmp['cats'] = {c: bool(v.get()) for c, v in self.v_cmp_cats.items()}
+        _cmp['all_tables'] = bool(self.v_cmp_all.get())
+        _cmp['files'] = bool(self.v_cmp_files.get())
         return cfg
 
     def _save_cfg(self, force=False):
@@ -5590,6 +5602,13 @@ class App(ctk.CTk):
         self.v_tstd.set(bool(self.cfg.get('tables_skip_std', False)))
         # 05.11: санитайзер кавычек — восстановление
         self.v_tfix.set(bool(self.cfg.get('tables_fix_quotes', True)))
+        # 23.12: галочки сравнения карт — восстановление
+        _cmpc = self.cfg.get('compare', {})
+        _cmpc_cats = _cmpc.get('cats') if isinstance(_cmpc.get('cats'), dict) else {}
+        for _cat, _cv in self.v_cmp_cats.items():
+            _cv.set(bool(_cmpc_cats.get(_cat, True)))
+        self.v_cmp_all.set(bool(_cmpc.get('all_tables', False)))
+        self.v_cmp_files.set(bool(_cmpc.get('files', False)))
         # 03.11: движок таблиц — восстановление
         self.engine_seg.set('fast (эксперимент)'
                             if self.cfg.get('tables_engine', 'legacy') == 'fast'
@@ -7512,10 +7531,17 @@ class App(ctk.CTk):
         # 04.11: каскадный режим + откат + лог
         rowb2 = ctk.CTkFrame(ti, fg_color="transparent")
         rowb2.pack(fill="x", pady=(2, 0))
-        v_cascade = tk.BooleanVar(value=False)
+        # 23.12: галочка каскада живёт в конфиге (unused_models.cascade)
+        v_cascade = tk.BooleanVar(
+            value=bool(self.cfg.get('unused_models', {}).get('cascade', False)))
+
+        def _casc_save(_v=None):
+            self.cfg.setdefault('unused_models', {})['cascade'] = \
+                bool(v_cascade.get())
+            self._save_cfg()
         cb_casc = ctk.CTkCheckBox(
             rowb2, text='Каскадный поиск текстур (imp — не ссылка)',
-            variable=v_cascade, font=FONT_SMALL,
+            variable=v_cascade, command=_casc_save, font=FONT_SMALL,
             checkbox_width=18, checkbox_height=18)
         cb_casc.pack(side='left')
         Tooltip(cb_casc,
@@ -8292,6 +8318,23 @@ class App(ctk.CTk):
         v_casc = tk.BooleanVar(value=tc.get('cascade', True))
         v_codej = tk.BooleanVar(value=tc.get('include_codej', False))
         v_com = tk.BooleanVar(value=tc.get('comments', False))
+
+        # 23.12: клик по галочке сразу пишет её в конфиг (раньше — только
+        # при скане, и переключение терялось при сохранении/смене конфига)
+        def _tc_save(_v=None):
+            self.cfg['trigclean'] = {
+                'empty_dirs': bool(v_dirs.get()),
+                'del_empty_txt': bool(v_txt.get()),
+                'disabled': bool(v_dis.get()),
+                'closed': bool(v_clo.get()),
+                'del_notes': bool(v_notes.get()),
+                'globals': bool(v_glob.get()),
+                'dead_funcs': bool(v_func.get()),
+                'cascade': bool(v_casc.get()),
+                'include_codej': bool(v_codej.get()),
+                'comments': bool(v_com.get()),
+            }
+            self._save_cfg()
         # 07.11 (v6.3, редизайн): сетка 2 колонки вместо хаотичных pack-рядов —
         # связанные опции в строке, пустых дыр нет. Сетка — во внутреннем
         # поле карточки (oi), не в самой карточке (там head/inner на pack)
@@ -8300,43 +8343,53 @@ class App(ctk.CTk):
         def _tc_grid(cb, row, col):
             cb.grid(row=row, column=col, sticky='w', padx=2, pady=2)
 
-        cb = ctk.CTkCheckBox(oi, text='Пустые папки', variable=v_dirs, font=FONT_SMALL,
+        cb = ctk.CTkCheckBox(oi, text='Пустые папки', variable=v_dirs,
+                             command=_tc_save, font=FONT_SMALL,
                              checkbox_width=18, checkbox_height=18)
         _tc_grid(cb, 0, 0)
         Tooltip(cb, 'Папки без файлов и с только пустыми подпапками (рекурсивно).\nЗаписи о них убираются из catalog.lml.')
         cb2 = ctk.CTkCheckBox(oi, text='удалять пустые .txt-заметки (0 байт)', variable=v_txt,
+                              command=_tc_save,
                               font=FONT_SMALL, checkbox_width=18, checkbox_height=18)
         _tc_grid(cb2, 0, 1)
         Tooltip(cb2, 'Только ПОЛНОСТЬЮ пустые .txt. Заметки с текстом не трогаются.')
-        cb3 = ctk.CTkCheckBox(oi, text='Отключённые триггеры (Disab)', variable=v_dis, font=FONT_SMALL,
+        cb3 = ctk.CTkCheckBox(oi, text='Отключённые триггеры (Disab)', variable=v_dis,
+                              command=_tc_save, font=FONT_SMALL,
                               checkbox_width=18, checkbox_height=18)
         _tc_grid(cb3, 1, 0)
         Tooltip(cb3, 'Триггеры с флагом Disab в catalog.lml.\nТриггер, чьи функции вызываются из живого кода, НЕ удаляется (защита).')
         cb5 = ctk.CTkCheckBox(oi, text='удалять их заметки (.txt с текстом)', variable=v_notes,
+                              command=_tc_save,
                               font=FONT_SMALL, checkbox_width=18, checkbox_height=18)
         _tc_grid(cb5, 1, 1)
         Tooltip(cb5, 'По умолчанию заметки отключённых триггеров остаются.')
-        cb4 = ctk.CTkCheckBox(oi, text='Закрытые (Closed) — ОСТОРОЖНО!', variable=v_clo, font=FONT_SMALL,
+        cb4 = ctk.CTkCheckBox(oi, text='Закрытые (Closed) — ОСТОРОЖНО!', variable=v_clo,
+                              command=_tc_save, font=FONT_SMALL,
                               checkbox_width=18, checkbox_height=18)
         _tc_grid(cb4, 2, 0)
         Tooltip(cb4, 'ОПАСНО: Closed = «закрыт» в редакторе, НЕ «мёртвый»!\nВ этой карте Closed помечены ЖИВЫЕ триггеры\n(MoveRight, CodeBot и др.). Включай только если\nточно знаешь, что закрытые триггеры не нужны.')
         cb10 = ctk.CTkCheckBox(oi, text='Comment-заглушки (разделители, заметки без кода)', variable=v_com,
+                               command=_tc_save,
                                font=FONT_SMALL, checkbox_width=18, checkbox_height=18)
         _tc_grid(cb10, 2, 1)
         Tooltip(cb10, 'Триггеры с флагом Comment БЕЗ .j-кода: разделители\n«--------», заметки-файлы. Триггеры с .j-кодом НЕ трогаются.\nПапки, освободившиеся после удаления, сносятся тем же прогоном.')
         cb6 = ctk.CTkCheckBox(oi, text='Неиспользуемые глобалки (variable.lml)', variable=v_glob,
+                              command=_tc_save,
                               font=FONT_SMALL, checkbox_width=18, checkbox_height=18)
         _tc_grid(cb6, 3, 0)
         Tooltip(cb6, 'Переменные редактора без упоминаний udg_Имя в коде.\nvJass-глобалы внутри библиотек не трогаются.')
         cb7 = ctk.CTkCheckBox(oi, text='Мёртвые функции (trigger/ + корневые .j)', variable=v_func,
+                              command=_tc_save,
                               font=FONT_SMALL, checkbox_width=18, checkbox_height=18)
         _tc_grid(cb7, 4, 0)
         Tooltip(cb7, 'Функции без вызовов (включая ExecuteFunc-строки).\nmap/war3map.j (скомпилированный) не трогается.')
-        cb8 = ctk.CTkCheckBox(oi, text='каскад', variable=v_casc, font=FONT_SMALL,
+        cb8 = ctk.CTkCheckBox(oi, text='каскад', variable=v_casc,
+                              command=_tc_save, font=FONT_SMALL,
                               checkbox_width=18, checkbox_height=18)
         _tc_grid(cb8, 5, 0)
         Tooltip(cb8, 'Функция, вызываемая только из мёртвых, тоже мёртвая.')
         cb9 = ctk.CTkCheckBox(oi, text='включая code.j (кастом-код)', variable=v_codej,
+                              command=_tc_save,
                               font=FONT_SMALL, checkbox_width=18, checkbox_height=18)
         _tc_grid(cb9, 5, 1)
         Tooltip(cb9, 'По умолчанию code.j только как источник вызовов,\nсам не чистится.')
@@ -8862,19 +8915,39 @@ class App(ctk.CTk):
 
         opts, oi = self._card(win, 'Что чистим')
         opts.pack(fill='x', padx=8, pady=4)
-        v_unused = tk.BooleanVar(value=False)
-        v_bad = tk.BooleanVar(value=False)
-        v_suf = tk.BooleanVar(value=False)
-        v_casc = tk.BooleanVar(value=True)
+        # 23.12: галочки чистки живут в конфиге (cleanup.*), клик сразу пишет
+        _cl = self.cfg.get('cleanup', {})
+        _cl_types = _cl.get('types') if isinstance(_cl.get('types'), dict) else {}
+        v_unused = tk.BooleanVar(value=bool(_cl.get('unused', False)))
+        v_bad = tk.BooleanVar(value=bool(_cl.get('bad', False)))
+        v_suf = tk.BooleanVar(value=bool(_cl.get('suffix', False)))
+        v_casc = tk.BooleanVar(value=bool(_cl.get('cascade', True)))
+
+        def _cl_save(_v=None):
+            c = self.cfg.setdefault('cleanup', {})
+            c['unused'] = bool(v_unused.get())
+            c['bad'] = bool(v_bad.get())
+            c['suffix'] = bool(v_suf.get())
+            c['cascade'] = bool(v_casc.get())
+            c['protect'] = bool(v_prot.get())
+            c['types'] = {tid: bool(tv.get())
+                          for tid, tv in self._type_vars.items()}
+            c['suffix_patterns'] = [x.strip() for x in e_suf.get().split(',')
+                                    if x.strip()]
+            self._save_cfg()
+
         cb1 = ctk.CTkCheckBox(oi, text='Неиспользуемые объекты', variable=v_unused,
+                              command=_cl_save,
                               font=FONT_SMALL, checkbox_width=18, checkbox_height=18)
         cb1.pack(anchor='w', pady=2)
         Tooltip(cb1, 'Объекты без ссылок из кода и других объектов.\nСтандартные WC3 и mustuse (Avul, Amov...) не трогаются.')
         cb2 = ctk.CTkCheckBox(oi, text='Битые равкоды', variable=v_bad,
+                              command=_cl_save,
                               font=FONT_SMALL, checkbox_width=18, checkbox_height=18)
         cb2.pack(anchor='w', pady=2)
         Tooltip(cb2, 'Равкод не 4 символа или неверный префикс типа\n(юнит E/H/N/O/U, способность A, бафф B/X, предмет I, улучшение R).')
         cb3 = ctk.CTkCheckBox(oi, text='По суффиксу редактора', variable=v_suf,
+                              command=_cl_save,
                               font=FONT_SMALL, checkbox_width=18, checkbox_height=18)
         cb3.pack(anchor='w', pady=2)
         Tooltip(cb3, 'Способности с суффиксом (убрано)/(Убрано)/не используется\n+ ручной список равкодов в конфиге (cleanup.manual_ids).')
@@ -8884,14 +8957,17 @@ class App(ctk.CTk):
         ctk.CTkLabel(sr, text='Суффиксы (через запятую):', font=FONT_SMALL).pack(side='left', padx=(0, 6))
         e_suf = ctk.CTkEntry(sr, font=FONT_MONO, height=28)
         e_suf.pack(side='left', fill='x', expand=True)
-        suf_cfg = self.cfg.get('cleanup', {}).get('suffix_patterns', sc.DEFAULT_SUFFIX_PATTERNS)
+        suf_cfg = _cl.get('suffix_patterns', sc.DEFAULT_SUFFIX_PATTERNS)
         e_suf.insert(0, ', '.join(suf_cfg))
+        e_suf.bind('<FocusOut>', _cl_save)
+        e_suf.bind('<Return>', _cl_save)
         Tooltip(e_suf, 'Подстроки в названии объекта, по которым он считается\n«убранным» (например: (убрано), не используется, Копировать).\nСохраняется в конфиг (cleanup.suffix_patterns).')
         cr = ctk.CTkFrame(oi, fg_color="transparent")
         cr.pack(fill="x", pady=2)
         ctk.CTkLabel(cr, text='Каскад:', font=FONT_SMALL).pack(side='left', padx=(0, 6))
         ctk.CTkCheckBox(cr, text='удалять и то, что держалось только на мёртвых (волнами, видно до подтверждения)',
-                        variable=v_casc, font=FONT_SMALL,
+                        variable=v_casc, command=_cl_save,
+                        font=FONT_SMALL,
                         checkbox_width=18, checkbox_height=18).pack(side='left')
         tr = ctk.CTkFrame(oi, fg_color="transparent")
         tr.pack(fill="x", pady=2)
@@ -8900,8 +8976,9 @@ class App(ctk.CTk):
         for tid, tname in [('unit', 'Юниты'), ('ability', 'Способности'), ('item', 'Предметы'),
                            ('buff', 'Баффы'), ('upgrade', 'Улучшения'), ('doodad', 'Декорации'),
                            ('destructable', 'Разрушаемые')]:
-            v = tk.BooleanVar(value=True)
-            cb = ctk.CTkCheckBox(tr, text=tname, variable=v, font=FONT_SMALL,
+            v = tk.BooleanVar(value=bool(_cl_types.get(tid, True)))
+            cb = ctk.CTkCheckBox(tr, text=tname, variable=v, command=_cl_save,
+                                 font=FONT_SMALL,
                                  checkbox_width=18, checkbox_height=18)
             cb.pack(side='left', padx=4)
             self._type_vars[tid] = v
@@ -8986,6 +9063,7 @@ class App(ctk.CTk):
         # 25.10 (T7): переменная своя у этого окна (была общей с тригклином)
         v_prot = tk.BooleanVar(value=self.cfg.get('cleanup', {}).get('protect', True))
         cb_prot = ctk.CTkCheckBox(btns2, text='Защитный список', variable=v_prot,
+                                  command=_cl_save,
                                   font=FONT_SMALL, height=28)
         cb_prot.pack(side='left', padx=(10, 3), pady=2)
         Tooltip(cb_prot, 'НЕ помечать неиспользуемыми объекты из внешнего списка\ncleanup_protect.json (рядом с конфигом): {тип: [равкоды]}\nЖивые дамми-абилки и их баффы, которые сканер может спутать с мусором.\nФормат: {"buff": ["B00C", "B023"], "ability": ["A066"]}')
@@ -9023,6 +9101,17 @@ class App(ctk.CTk):
             messagebox.showwarning('Путь', 'Укажи папку карты.')
             return
         self._cleanup_remember(tgt)
+        # 23.12: все галочки окна чистки — в конфиг (cleanup.*)
+        _clc = self.cfg.setdefault('cleanup', {})
+        _clc['unused'] = bool(v_unused.get())
+        _clc['bad'] = bool(v_bad.get())
+        _clc['suffix'] = bool(v_suf.get())
+        _clc['cascade'] = bool(v_casc.get())
+        if v_prot is not None:
+            _clc['protect'] = bool(v_prot.get())
+        if getattr(self, '_type_vars', None):
+            _clc['types'] = {tid: bool(tv.get())
+                             for tid, tv in self._type_vars.items()}
         # 19.09 (вечер): суффиксы — конфиг↔UI (поле в окне)
         if e_suf is not None:
             suf = [x.strip() for x in e_suf.get().split(',') if x.strip()]
@@ -9472,20 +9561,35 @@ class App(ctk.CTk):
         ctk.CTkLabel(row3, text='Папка деплоя:', font=FONT_SMALL).pack(side='left')
         e_dep = ctk.CTkEntry(row3, font=FONT_MONO, height=30, width=120)
         e_dep.pack(side='left', padx=6)
-        e_dep.insert(0, 'IMP')
+        # 23.12: папка деплоя живёт в конфиге (import_trig.deploy_to)
+        e_dep.insert(0, self.cfg.get('import_trig', {}).get('deploy_to', 'IMP') or 'IMP')
+        self._bind_cfg_path(e_dep, 'import_trig', 'deploy_to')
         Tooltip(e_dep, 'Имя папки в trigger/ приёмника, куда влить\nфайлы донора (как deploy_to в этапе code).')
 
         # 04.11: импорт отключёнными — флаг Disab под каждой записью
-        # каталога (конф↔UI: значение сразу в import_trig.disabled)
-        v_disab = tk.BooleanVar(
-            value=bool(self.cfg.get('import_trig', {}).get('disabled', False)))
+        # каталога (конф↔UI: значение сразу в import_trig.disabled).
+        # 23.12: map_units / use_geometry_map / null_broken_gguits — те же
+        # настройки секции import_trig, что читает stage_import_trig.
+        _it = self.cfg.get('import_trig', {})
+        v_disab = tk.BooleanVar(value=bool(_it.get('disabled', False)))
+        v_mapunits = tk.BooleanVar(value=bool(_it.get('map_units', True)))
+        v_geommap = tk.BooleanVar(value=bool(_it.get('use_geometry_map', True)))
+        v_ggnul_it = tk.BooleanVar(value=bool(_it.get('null_broken_gguits', True)))
 
-        def _disab_save(_v=None):
-            self.cfg.setdefault('import_trig', {})['disabled'] = bool(v_disab.get())
+        def _it_save(_v=None):
+            c = self.cfg.setdefault('import_trig', {})
+            c['disabled'] = bool(v_disab.get())
+            c['map_units'] = bool(v_mapunits.get())
+            c['use_geometry_map'] = bool(v_geommap.get())
+            c['null_broken_gguits'] = bool(v_ggnul_it.get())
+            dep_now = e_dep.get().strip()
+            if dep_now:
+                c['deploy_to'] = dep_now
             self._save_cfg()
+
         cb_disab = ctk.CTkCheckBox(
             ti, text='Импортировать отключёнными (Disab)',
-            variable=v_disab, font=FONT_SMALL, command=_disab_save,
+            variable=v_disab, font=FONT_SMALL, command=_it_save,
             checkbox_width=18, checkbox_height=18)
         cb_disab.pack(anchor='w', pady=(6, 0))
         Tooltip(cb_disab, 'Под каждой записью каталога пишется флаг Disab\n'
@@ -9493,6 +9597,30 @@ class App(ctk.CTk):
                           'редактор НЕ запускает их на старте карты. Удобно\n'
                           'для чужого/проверочного кода — включать по одному\n'
                           'в редакторе, по мере проверки. Пусто = триггеры включены.')
+        cb_mu = ctk.CTkCheckBox(
+            ti, text='Маппинг gg_unit на юнитов приёмника (map_units)',
+            variable=v_mapunits, font=FONT_SMALL, command=_it_save,
+            checkbox_width=18, checkbox_height=18)
+        cb_mu.pack(anchor='w', pady=(4, 0))
+        Tooltip(cb_mu, 'Литералы gg_unit_XXXX в .j заменяются на юнитов\n'
+                       'приёмника по карте из geometry (unit_ref_map.json)\n'
+                       'или пересчёту planned_unit_ref_map (import_trig.map_units).')
+        cb_gm = ctk.CTkCheckBox(
+            ti, text='Брать карту юнитов из geometry (use_geometry_map)',
+            variable=v_geommap, font=FONT_SMALL, command=_it_save,
+            checkbox_width=18, checkbox_height=18)
+        cb_gm.pack(anchor='w', pady=(4, 0))
+        Tooltip(cb_gm, 'Карта юнитов: unit_ref_map.json из work-каталога\n'
+                       'конфига (его пишет этап geometry), затем пересчёт.\n'
+                       'Выкл — только import_trig.unit_ref_map из конфига.')
+        cb_gg = ctk.CTkCheckBox(
+            ti, text='Битые gg_unit → null (null_broken_gguits)',
+            variable=v_ggnul_it, font=FONT_SMALL, command=_it_save,
+            checkbox_width=18, checkbox_height=18)
+        cb_gg.pack(anchor='w', pady=(4, 0))
+        Tooltip(cb_gg, 'Ссылки на юнитов вне карты приёмника (торговцы\n'
+                       'донора) заменяются на null. Выкл — литерал остаётся\n'
+                       'как есть (import_trig.null_broken_gguits).')
 
         out = ctk.CTkTextbox(win, font=FONT_MONO, height=200)
         out.pack(fill='both', expand=True, padx=8, pady=6)
@@ -9509,9 +9637,10 @@ class App(ctk.CTk):
             '     Галочка «Отключёнными (Disab)» пишет под каждой\n'
             '     записью флаг Disab — редактор не запустит их на старте.\n'
             '     После копирования вызывается дедуп глобалов.\n'
-            '  3. Равкоды НЕ заменяются по маппингу (в разборных\n'
-            '     монолитах ссылок на объекты донора нет). Если в .j\n'
-            '     есть литералы донора — используйте полный этап code.')
+            '  3. gg_unit_XXXX в .j мапятся на юнитов приёмника\n'
+            '     (map_units / use_geometry_map); битые ссылки — в null\n'
+            '     (null_broken_gguits). Секция import_trig — в конфиге карты.\n'
+            '     Прочие равкоды не заменяются — для них полный этап code.')
         out.configure(state='disabled')
 
         def _log_line(msg):
@@ -9533,7 +9662,11 @@ class App(ctk.CTk):
                 return
             dep = e_dep.get().strip() or 'IMP'
             _dis = bool(v_disab.get())
-            _disab_save()   # 04.11: галочка в конфиг и до запуска (не только по клику)
+            _mu = bool(v_mapunits.get())
+            _gm = bool(v_geommap.get())
+            _gg = bool(v_ggnul_it.get())
+            # 23.12: все галочки секции import_trig — в конфиг до запуска
+            _it_save()
             out.configure(state='normal')
             out.delete('1.0', 'end')
             out.configure(state='disabled')
@@ -9543,6 +9676,10 @@ class App(ctk.CTk):
             _log_line('приёмник: %s' % tgt)
             _log_line('деплой:   %s' % dep)
             _log_line('отключёнными (Disab): %s' % ('да' if _dis else 'нет'))
+            _log_line('маппинг юнитов: %s (карта geometry: %s)'
+                      % ('да' if _mu else 'нет',
+                         'да' if _gm else 'нет'))
+            _log_line('битые gg_unit → null: %s' % ('да' if _gg else 'нет'))
             _log_line('')
 
             def work():
@@ -9551,6 +9688,7 @@ class App(ctk.CTk):
                     n, stems = sit.copy_trigger_set(
                         src, tgt, dep, dry=dry, dedup=True,
                         disabled=_dis, config=self._cfg_path(),
+                        map_units=_mu, null_broken_gguits=_gg,
                         log=lambda m: self.after(0, _log_line, m))
                     # 03.11: %d раньше был только в ветке записи — тост
                     # проверки показывал сырой «%d файлов»
@@ -10185,10 +10323,17 @@ class App(ctk.CTk):
 
         opts, oi = self._card(win, 'Опции')
         opts.pack(fill='x', padx=8, pady=4)
-        v_spaces = tk.BooleanVar(value=False)
+        # 23.12: галочка «лишние пробелы» живёт в конфиге (charclean.spaces)
+        v_spaces = tk.BooleanVar(
+            value=bool(self.cfg.get('charclean', {}).get('spaces', False)))
+
+        def _cc_save(_v=None):
+            self.cfg.setdefault('charclean', {})['spaces'] = bool(v_spaces.get())
+            self._save_cfg()
         cb_sp = ctk.CTkCheckBox(oi, text='Лишние пробелы: концевые и сдвоенные '
                                          '(вне строк и комментариев)',
-                                variable=v_spaces, font=FONT_SMALL,
+                                variable=v_spaces, command=_cc_save,
+                                font=FONT_SMALL,
                                 checkbox_width=18, checkbox_height=18)
         cb_sp.pack(anchor='w')
         Tooltip(cb_sp, 'ОСТОРОЖНО (опасно и критично может быть).\n'
@@ -11280,32 +11425,48 @@ class App(ctk.CTk):
                      font=FONT_SMALL, anchor='w').pack(fill='x')
         e_name = ctk.CTkEntry(ti, font=FONT_MONO, height=28)
         e_name.pack(fill='x')
+        _tm_cfg = self.cfg.get('testmap', {})
+        e_name.insert(0, _tm_cfg.get('name', '') or '')
+        self._bind_cfg_path(e_name, 'testmap', 'name')
         Tooltip(e_name, 'Имя каталога тест-карты рядом с приёмником.\n'
                         'Всегда создаётся с префиксом _test_ (защита\n'
                         'от удаления чужого каталога при повторе).')
-        v_nodoo = tk.BooleanVar(value=False)
+        # 23.12: галочки тест-карты живут в конфиге (testmap.*)
+        v_nodoo = tk.BooleanVar(value=bool(_tm_cfg.get('no_doo', False)))
+        v_nounits = tk.BooleanVar(value=bool(_tm_cfg.get('no_units', False)))
+        v_native = tk.BooleanVar(value=bool(_tm_cfg.get('native_grid', False)))
+
+        def _tm_save(_v=None):
+            c = self.cfg.setdefault('testmap', {})
+            c['no_doo'] = bool(v_nodoo.get())
+            c['no_units'] = bool(v_nounits.get())
+            c['native_grid'] = bool(v_native.get())
+            self._save_cfg()
+
         cb1 = ctk.CTkCheckBox(ti, text='без doo/units.doo (только объекты таблиц)',
-                              variable=v_nodoo, font=FONT_SMALL,
+                              variable=v_nodoo, command=_tm_save,
+                              font=FONT_SMALL,
                               checkbox_width=18, checkbox_height=18)
         cb1.pack(anchor='w', pady=(6, 0))
         Tooltip(cb1, 'Убирает war3map.doo и war3mapUnits.doo:\n'
                      'если карта открывается — краш в декоре/юнитах.')
-        v_nounits = tk.BooleanVar(value=False)
         cb2 = ctk.CTkCheckBox(ti, text='без war3mapUnits.doo (декор остаётся)',
-                              variable=v_nounits, font=FONT_SMALL,
+                              variable=v_nounits, command=_tm_save,
+                              font=FONT_SMALL,
                               checkbox_width=18, checkbox_height=18)
         cb2.pack(anchor='w')
         Tooltip(cb2, 'Убирает только юниты: изоляция краша между\n'
                      'декором и юнитами.')
-        v_native = tk.BooleanVar(value=False)
         cb3 = ctk.CTkCheckBox(ti, text='родные w3e/wpm/shd (из .bak рядом, если есть)',
-                              variable=v_native, font=FONT_SMALL,
+                              variable=v_native, command=_tm_save,
+                              font=FONT_SMALL,
                               checkbox_width=18, checkbox_height=18)
         cb3.pack(anchor='w')
         Tooltip(cb3, 'Подставить родной рельеф приёмника из бэкапа:\n'
                      'отсекает краш от перенесённого ландшафта.')
 
         def _make():
+            _tm_save()
             args = ['--make-test-map']
             nm = e_name.get().strip()
             if nm:

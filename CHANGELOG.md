@@ -1,5 +1,28 @@
 # Список изменений Wc3Transfer
 
+## 23.12 — GUI: все галочки читаются из конфига и пишутся в него — v6.20.0
+
+- `transfer_gui_ctk.py` (v6.20.0): галочки подокон привязаны к конфигу карты
+  и сохраняются сразу при клике — «Импорт триггеров» (`import_trig.disabled`,
+  `deploy_to`, `map_units`, `use_geometry_map`, `null_broken_gguits`), «Чистка
+  карты» (`cleanup.unused/bad/suffix/cascade/types/protect`, суффиксы по уходу
+  из поля), «Чистка триггеров» (`trigclean.*`, раньше писались только по
+  «СКАН»), «Чистка символов» (`charclean.spaces`), «Тест-карта»
+  (`testmap.name/no_doo/no_units/native_grid`), «Неиспользуемые модели»
+  (`unused_models.cascade`).
+- `transfer_gui_ctk.py`: основные галочки пишутся явно и без потерь
+  (`verify_check.*`, `compare.*`, `geometry.types`, `geometry.w3e.*`,
+  `globals.report_conflicts`); выключение `geometry.w3e` сохраняет ручные
+  ключи (`enabled: false`, `corridors`/`allow_clip`/`tile_map` на месте);
+  галочка «Текстуры» и `tile_mode` — одна настройка (снятая = `off`).
+- `appdicts.py`, `dictionaries/defaults.yaml`: секции и ключи всех галочек —
+  `verify_check`, `compare`, `globals`, `unused_models`, `cleanup`,
+  `trigclean`, `charclean`, `testmap`, `shift_coords_tool`, `j_eol_fix`,
+  `geometry.types`, `import_trig.deploy_to`.
+- `ufs_config.json`, `transfer_config2.json`, `transfer_config.json`:
+  добавлены недостающие ключи галочек без изменения существующих значений.
+- `docs/gui_buttons_map.md`, `PROJECT_MAP.md`: v6.20.0.
+
 ## 23.12 — GUI: импорт триггеров читает конфиг карты — v6.19.3
 
 - `transfer_gui_ctk.py` (v6.19.3): окно «Импорт триггеров...» передаёт
