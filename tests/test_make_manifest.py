@@ -93,6 +93,17 @@ try:
     check('без work-файлов: 0 объектов и нет строки графа',
           'Объектов в маппинге: 0 (из них переименовано: 0)' in txt2
           and 'Граф зависимостей' not in txt2, txt2)
+
+    # --help и запуск без аргументов: справка, без падений
+    script = os.path.join(ROOT, 'make_manifest.py')
+    rh = subprocess.run([sys.executable, script, '--help'],
+                        capture_output=True, text=True, encoding='utf-8')
+    check('--help код 0 и usage', rh.returncode == 0
+          and 'make_manifest.py <config.json>' in rh.stdout, rh.stdout + rh.stderr)
+    rn = subprocess.run([sys.executable, script],
+                        capture_output=True, text=True, encoding='utf-8')
+    check('без аргументов код 2 и usage', rn.returncode == 2
+          and 'make_manifest.py <config.json>' in rn.stdout, rn.stdout + rn.stderr)
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 

@@ -1,12 +1,24 @@
-# 17.09: manifest — отчёт о переносе в mdlog
+# 17.09: manifest — отчёт о переносе в log_dir конфига (или <конфиг>_work/logs)
 # Запуск: python make_manifest.py <config.json>
-# Генерирует mdlog/transfer/transfer-manifest-<дата>.md
 import io, os, sys, json, time
 
 import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work
 
-def main():
-    cfgp = sys.argv[1]
+USAGE = """использование:
+  make_manifest.py <config.json>
+  make_manifest.py -h | --help
+Пишет transfer-manifest-<дата>.md в log_dir конфига или в <конфиг>_work/logs."""
+
+
+def main(argv=None):
+    a = list(sys.argv[1:] if argv is None else argv)
+    if '-h' in a or '--help' in a:
+        print(USAGE)
+        return 0
+    if not a:
+        print(USAGE)
+        return 2
+    cfgp = a[0]
     cfg = json.load(io.open(cfgp, 'rb'))
     here = os.path.dirname(os.path.abspath(cfgp))
     log_dir = cfg.get('log_dir') or os.path.join(cfgwork.dir(cfgp), 'logs')
@@ -44,6 +56,7 @@ def main():
     out = os.path.join(log_dir, 'transfer-manifest-%s.md' % time.strftime('%Y%m%d-%H%M'))
     io.open(out, 'wb').write(chr(10).join(lines).encode('utf-8'))
     print('манифест:', out)
+    return 0
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())

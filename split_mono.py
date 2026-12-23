@@ -363,6 +363,7 @@ USAGE = """использование:
                        [--no-num] [--no-verify]
   split_mono.py collect <каталог-распила> -o out.j [--only a,b,0042]
                        [--header | --no-header]
+  split_mono.py -h | --help
 подробности — в шапке файла."""
 
 
@@ -371,6 +372,9 @@ def main():
     if not a:
         print(USAGE)
         return 1
+    if a[0] in ('-h', '--help'):
+        print(USAGE)
+        return 0
     if a[0] == 'split' and len(a) >= 2:
         return do_split(a[1:])
     if a[0] == 'collect' and len(a) >= 2:

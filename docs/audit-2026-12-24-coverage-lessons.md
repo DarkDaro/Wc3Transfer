@@ -199,6 +199,23 @@
   `smoke_gui`, `audit_gui_layout`, `audit_gui_clicks`, `e2e_gui_repair`),
   код выхода 0. GUI не менялся.
 
+## Пятый проход (24.12, «вноси все исправления, которые возможно»)
+
+Проверены `--help` всех скриптов с `__main__` (57 файлов: корень +
+`scripts/`): у `tool_*.py` и `transfer_run.py` — уже под гейтом,
+17 отказов — `stage_*.py` (внутренние этапы, вызываются с путём
+конфига, не пользовательский CLI) и два пользовательских скрипта:
+- `make_manifest.py --help` падал `FileNotFoundError: '--help'`;
+  добавлены `-h/--help` (код 0, usage) и usage-код 2 без аргументов;
+- `split_mono.py --help` печатал USAGE, но возвращал код 1; теперь
+  `-h/--help` — код 0, USAGE дополнен строкой про справку.
+- `tests/test_cli_parity.py` часть C расширена на `make_manifest.py`
+  и `split_mono.py`; `tests/test_make_manifest.py` и
+  `tests/test_split_mono.py` дополнены проверками `--help`/без аргументов.
+- `PROJECT_MAP.md`: `make_manifest.py` пишет в `log_dir` конфига или
+  `<конфиг>_work/logs/`, а не в `mdlog/transfer/`; у `split_mono.py`
+  отмечен `-h/--help`.
+
 ## Артефакты
 
 - Код/тесты: `stage_rawconv.py`, `tool_w3r_check.py`, `split_mono.py`,

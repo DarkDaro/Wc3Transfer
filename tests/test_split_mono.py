@@ -157,6 +157,11 @@ try:
                         encoding='utf-8')
     check('CLI split --no-verify код 0', r2.returncode == 0,
           r2.stdout + r2.stderr)
+    rh = subprocess.run([sys.executable, os.path.join(ROOT, 'split_mono.py'),
+                         '--help'], capture_output=True, text=True,
+                        encoding='utf-8')
+    check('CLI --help код 0 и USAGE', rh.returncode == 0
+          and 'split_mono.py split' in rh.stdout, rh.stdout + rh.stderr)
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 

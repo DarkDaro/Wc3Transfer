@@ -277,7 +277,18 @@ if _tr_help is None:
     fail('C: transfer_run.py: --help не отработал: %s' % _tr_err)
 elif '--config' not in _tr_help:
     fail('C: transfer_run.py: --help не упоминает --config')
-print('C: --help проверен у %d tool_*.py и transfer_run.py' % len(_tools))
+# 24.12 (пятый проход): пользовательские скрипты в корне тоже обязаны
+# отвечать на --help, а не падать с FileNotFoundError('--help').
+_root_cli = ('make_manifest.py', 'split_mono.py')
+for _rc in _root_cli:
+    _rtxt, _rerr = tool_flags_strong(script_path(_rc))
+    if _rtxt is None:
+        fail('C: %s: --help не отработал: %s' % (_rc, _rerr))
+    elif len(_rtxt.strip()) < 40 or _rc not in _rtxt:
+        fail('C: %s: --help пустой/без имени скрипта (%d симв.)'
+             % (_rc, len(_rtxt.strip())))
+print('C: --help проверен у %d tool_*.py, transfer_run.py и %d корневых скриптов'
+      % (len(_tools), len(_root_cli)))
 
 # ---------- Итог ----------
 for n in notes:

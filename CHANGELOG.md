@@ -1,5 +1,19 @@
 # Список изменений Wc3Transfer
 
+## 24.12 — фикс: --help у make_manifest и split_mono; гейт корневых CLI
+
+- `make_manifest.py`: `-h/--help` печатает usage и возвращает 0; без
+  аргументов — usage и код 2 вместо `IndexError`/`FileNotFoundError`.
+  Шапка и `PROJECT_MAP.md` приведены к факту: манифест пишется в
+  `log_dir` конфига или `<конфиг>_work/logs/`, не в `mdlog/transfer/`.
+- `split_mono.py`: `-h/--help` печатает USAGE и возвращает 0 (раньше
+  считался неизвестным аргументом, код 1).
+- `tests/test_cli_parity.py` часть C расширена на пользовательские
+  скрипты в корне (`make_manifest.py`, `split_mono.py`) — `--help`
+  должен давать код 0 и непустую справку с именем скрипта. Тесты
+  `test_make_manifest.py` и `test_split_mono.py` дополнены проверками
+  `--help` и запуска без аргументов.
+
 ## 24.12 — фикс: selftest tool_then_fix под CRLF; гейт всех --selftest (71 тест)
 
 - `tool_then_fix.py --selftest`: 3 ожидания оставались с LF после перехода
