@@ -65,6 +65,7 @@ import:
 # null_broken_gguits — остальные битые -> null, unit_ref_map — override).
 import_trig:
   disabled: false
+  deploy_to: IMP
   map_units: true
   use_geometry_map: true
   null_broken_gguits: true
@@ -98,6 +99,10 @@ geometry:
   enabled: false
   offset: null
   recount_z: true
+  types:
+    decor: true
+    units: true
+    regions: true
 
 # items: true = все предметы из deps; false = без предметов;
 # список = только эти ID
@@ -163,3 +168,71 @@ gui:
   theme: dark
   toast: true
   sounds: true
+
+# 23.12: секции галочек окон обслуживания и сравнения (конфиг карты)
+verify_check:
+  jass: true
+  globals: true
+  regions: true
+  trig: true
+  native_warn: false
+
+compare:
+  cats:
+    unit: true
+    ability: true
+    item: true
+    buff: true
+    upgrade: true
+  all_tables: false
+  files: false
+
+globals:
+  report_conflicts: true
+
+unused_models:
+  cascade: false
+
+cleanup:
+  unused: false
+  bad: false
+  suffix: false
+  cascade: true
+  protect: true
+  types:
+    unit: true
+    ability: true
+    item: true
+    buff: true
+    upgrade: true
+    doodad: true
+    destructable: true
+  exclude_dirs: []
+  suffix_patterns: ["(убрано)", "(Убрано)", "не используется"]
+
+trigclean:
+  empty_dirs: true
+  del_empty_txt: true
+  disabled: true
+  closed: false
+  del_notes: false
+  globals: false
+  dead_funcs: false
+  cascade: true
+  include_codej: false
+  comments: false
+
+charclean:
+  spaces: false
+
+testmap:
+  name: ""
+  no_doo: false
+  no_units: false
+  native_grid: false
+
+shift_coords_tool:
+  vars: false
+
+j_eol_fix:
+  lf_only: false

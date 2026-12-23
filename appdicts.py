@@ -66,6 +66,7 @@ FALLBACK_DEFAULTS = {
     # 23.12: импорт триггеров (.j-папка) — свои настройки у карты
     'import_trig': {
         'disabled': False,
+        'deploy_to': 'IMP',
         'map_units': True,
         'use_geometry_map': True,
         'null_broken_gguits': True,
@@ -79,7 +80,8 @@ FALLBACK_DEFAULTS = {
         'update_catalog': True,
         'null_broken_gguits': True,
     },
-    'geometry': {'enabled': False, 'offset': None, 'recount_z': True},
+    'geometry': {'enabled': False, 'offset': None, 'recount_z': True,
+                 'types': {'decor': True, 'units': True, 'regions': True}},
     'testspawn': {'enabled': False, 'heroes': [], 'items': True, 'rect': 'center'},
     'mapping': {
         'pkl': 'transfer_mapping.pkl', 'registry': 'target_id_registry.json',
@@ -100,6 +102,33 @@ FALLBACK_DEFAULTS = {
                       'testspawn': False, 'verify': True, 'globals': True},
     'gui': {'autolog': True, 'log_font': 9, 'theme': 'dark',
             'toast': True, 'sounds': True},
+    # 23.12: все галочки GUI живут в конфиге карты
+    'verify_check': {'jass': True, 'globals': True, 'regions': True,
+                     'trig': True, 'native_warn': False},
+    'compare': {'cats': {'unit': True, 'ability': True, 'item': True,
+                         'buff': True, 'upgrade': True},
+                'all_tables': False, 'files': False},
+    'globals': {'report_conflicts': True},
+    'unused_models': {'cascade': False},
+    'cleanup': {
+        'unused': False, 'bad': False, 'suffix': False, 'cascade': True,
+        'protect': True,
+        'types': {'unit': True, 'ability': True, 'item': True, 'buff': True,
+                  'upgrade': True, 'doodad': True, 'destructable': True},
+        'exclude_dirs': [],
+        'suffix_patterns': ['(убрано)', '(Убрано)', 'не используется'],
+    },
+    'trigclean': {
+        'empty_dirs': True, 'del_empty_txt': True, 'disabled': True,
+        'closed': False, 'del_notes': False, 'globals': False,
+        'dead_funcs': False, 'cascade': True, 'include_codej': False,
+        'comments': False,
+    },
+    'charclean': {'spaces': False},
+    'testmap': {'name': '', 'no_doo': False, 'no_units': False,
+                'native_grid': False},
+    'shift_coords_tool': {'vars': False},
+    'j_eol_fix': {'lf_only': False},
 }
 
 FALLBACK_PRESETS = {
