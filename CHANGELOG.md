@@ -1,5 +1,25 @@
 # Список изменений Wc3Transfer
 
+## 23.12 — обслуживание: синхронизация `war3map.j` с w3r и doo
+
+- `tool_mapj_sync.py` (новый): дописывает в `map/war3map.j` то, что
+  World Editor пересобрал бы сам при сохранении, — недостающие области
+  (`rect gg_rct_*=null` и `set gg_rct_*=Rect(...)` в `CreateRegions` по
+  `war3map.w3r`) и юнитов из `war3mapUnits.doo` (строки `CreateUnit` в
+  функции `CreateAllUnits`; нейтральные — в
+  `CreateNeutralPassiveBuildings`/`CreateNeutralPassive`, игроков — в
+  `CreateBuildingsForPlayerN`/`CreateUnitsForPlayerN` с вызовами из
+  `CreatePlayerBuildings`/`CreatePlayerUnits`). Ссылки `gg_unit_*` из
+  `map/` и `trigger/` получают глобал `unit <имя>=null` и
+  `set <имя>=CreateUnit(...)`; уже вставленные строки `set u=`
+  конвертируются, когда ссылка появляется позже (импорт триггеров).
+  Донор (`--source`, `--dx/--dy`) даёт классификацию здание/юнит, угол и
+  доп. вызовы юнита (`SetUnitColor`, `SetHeroLevel`). Dry-run, бэкап
+  `<карта>_mapj_sync_backup/<штамп>/map/war3map.j`, идемпотентен,
+  `--selftest`; тест `tests/test_mapj_sync.py`.
+- `tool_integrity.py`, `PROJECT_MAP.md`: `tool_mapj_sync.py` в
+  `TOOLS_MIN` и карте.
+
 ## 23.12 — GUI: все галочки читаются из конфига и пишутся в него — v6.20.0
 
 - `transfer_gui_ctk.py` (v6.20.0): галочки подокон привязаны к конфигу карты
