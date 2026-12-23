@@ -1,5 +1,17 @@
 # Список изменений Wc3Transfer
 
+## 23.12 — обслуживание: gg_unit_* вне карты -> null при импорте триггеров
+
+- `stage_import_trig.py`: при копировании `.j` в приёмник битые ссылки
+  `gg_unit_*` (нет пары тип/creation_number в `map/war3mapUnits.doo`
+  приёмника) заменяются на `null` через `tool_unit_null.null_code_text`
+  (только кодовая зона, комментарии/строки целы). Без doo — предупреждение
+  и импорт как раньше.
+- `tool_unit_null.py`: публичные `broken_refs(text, names)`,
+  `null_code_text(text, names)` для вызова из этапов.
+- Тесты: `tests/test_import_trig_backup.py` (битый -> null, живой и
+  комментарий целы, счётчик в логе).
+
 ## 23.12 — перенос: gg_unit_* вне карты -> null в GUI .lml
 
 - `stage_code.py`: null-конверт `null_broken_gguits` применялся только к

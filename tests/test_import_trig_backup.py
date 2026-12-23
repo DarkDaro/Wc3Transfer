@@ -6,6 +6,7 @@
 import io
 import os
 import shutil
+import struct
 import sys
 import tempfile
 
@@ -94,6 +95,34 @@ def main():
           rd(os.path.join(explicit, '002-b', 'b.j')) == old_b)
     check('явный backup_dir: catalog.lml сохранён',
           os.path.isfile(os.path.join(explicit, 'catalog.lml')))
+
+    # 23.12: битые gg_unit_* -> null по doo приёмника при импорте .j
+    tgt3 = os.path.join(tmp, 'tgt3')
+    os.makedirs(os.path.join(tgt3, 'trigger'))
+    os.makedirs(os.path.join(tgt3, 'map'))
+    unit = bytearray(111)
+    unit[0:4] = b'n001'
+    struct.pack_into('<i', unit, 107, 1)
+    io.open(os.path.join(tgt3, 'map', 'war3mapUnits.doo'), 'wb').write(
+        b'W3do' + struct.pack('<2iI', 8, 11, 1) + bytes(unit))
+    src3 = os.path.join(tmp, 'src3')
+    wr(os.path.join(src3, 'g.j'),
+       'function G takes nothing returns nothing\n'
+       '    call SetUnitAnimation(gg_unit_ncop_0057, "Stand Work")\n'
+       '    call SetUnitAnimation(gg_unit_n001_0001, "Stand Work")\n'
+       '    // gg_unit_ncop_0057 в комментарии\n'
+       'endfunction\n')
+    logs = []
+    n3, stems3 = sit.copy_trigger_set(src3, tgt3, 'IMP', dedup=False,
+                                      log=logs.append)
+    g_out = rd(os.path.join(tgt3, 'trigger', 'IMP', 'g.j'))
+    check('импорт: gg_unit вне doo -> null',
+          'SetUnitAnimation(null, "Stand Work")' in g_out
+          and 'gg_unit_n001_0001' in g_out)
+    check('импорт: gg_unit в комментарии не тронут',
+          '// gg_unit_ncop_0057' in g_out)
+    check('импорт: счётчик null в логе',
+          any('битых gg_unit -> null: 1' in m for m in logs))
 
     print('ВСЕ ПРОВЕРКИ ПРОЙДЕНЫ' if OK else 'ЕСТЬ ПРОВАЛЫ')
     return 0 if OK else 1

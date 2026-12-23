@@ -152,6 +152,20 @@ def _replace(path, text, broken):
     return _replace_code_zone(text, broken)
 
 
+def broken_refs(text, names):
+    """Имена gg_unit_* в тексте, которых нет в names (юниты карты)."""
+    return {m.group(0) for m in UNIT_TOKEN.finditer(text)
+            if m.group(0) not in names}
+
+
+def null_code_text(text, names):
+    """Заменить в кодовой зоне ссылки gg_unit_* вне names на null."""
+    bad = broken_refs(text, names)
+    if not bad:
+        return text, 0
+    return _replace_code_zone(text, bad)
+
+
 def _scan_text(path, text, names):
     """Битые gg_unit_* только в местах, где их видит _replace."""
     per = {}

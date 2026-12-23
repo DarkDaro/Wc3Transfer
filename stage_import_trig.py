@@ -94,6 +94,17 @@ def copy_trigger_set(src, tgt, deploy_to='IMP', dry=False, dedup=True,
 
     # 2. Копирование .j (flat: имена файлов сохраняются; конфликт
     # подпапок донора решается префиксом папки в имени файла)
+    # 23.12: битые gg_unit_* -> null по war3mapUnits.doo приёмника
+    # (донорские .j могут ссылаться на юнитов, которых на карте нет).
+    _tun = None
+    unit_names = None
+    try:
+        import tool_unit_null as _tun
+        unit_names, _ = _tun.map_unit_names(tgt)
+    except Exception as e:
+        log('ВНИМАНИЕ: doo приёмника не прочитан (%s) — '
+            'gg_unit не обнуляю' % e)
+    null_total = 0
     n = 0
     stems = []
     for rel in rels:
@@ -113,11 +124,18 @@ def copy_trigger_set(src, tgt, deploy_to='IMP', dry=False, dedup=True,
         else:
             raw = io.open(os.path.join(src, rel), 'rb').read().decode(
                 'utf-8', errors='surrogateescape')
+            if _tun is not None and unit_names is not None:
+                raw, _nn = _tun.null_code_text(raw, unit_names)
+                if _nn:
+                    null_total += _nn
+                    log('gg_unit -> null: %s (%d)' % (rel, _nn))
             io.open(dst, 'wb').write(jass_crlf(raw).encode(
                 'utf-8', errors='surrogateescape'))
             log('копия: %s -> %s' % (rel, os.path.relpath(dst, tgt)))
         stems.append(stem)
         n += 1
+    if not dry and null_total:
+        log('битых gg_unit -> null: %d' % null_total)
 
     # 3. Секция каталога: entry_name + записи (по одной на .j)
     # 20.09: пишем ТОЛЬКО свою секцию, приёмник не сканируем.
