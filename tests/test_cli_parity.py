@@ -260,6 +260,25 @@ for name in builders:
         continue
     check_cmd(cmd2, name + '(пустые vals)')
 
+# ---------- Часть C: справка --help всех tool_*.py и --config transfer_run ----------
+# 24.12: пустой _USAGE (как был у tool_w3r_check) или падение --help
+# должны ловиться гейтом, а не ручным аудитом.
+_tools = sorted(f for f in os.listdir(ROOT)
+                if f.startswith('tool_') and f.endswith('.py'))
+for _t in _tools:
+    _txt, _err = tool_flags_strong(script_path(_t))
+    if _txt is None:
+        fail('C: %s: --help не отработал: %s' % (_t, _err))
+    elif len(_txt.strip()) < 60 or _t not in _txt:
+        fail('C: %s: --help пустой/без имени инструмента (%d симв.)'
+             % (_t, len(_txt.strip())))
+_tr_help, _tr_err = tool_flags_strong(script_path('transfer_run.py'))
+if _tr_help is None:
+    fail('C: transfer_run.py: --help не отработал: %s' % _tr_err)
+elif '--config' not in _tr_help:
+    fail('C: transfer_run.py: --help не упоминает --config')
+print('C: --help проверен у %d tool_*.py и transfer_run.py' % len(_tools))
+
 # ---------- Итог ----------
 for n in notes:
     print('note:', n)

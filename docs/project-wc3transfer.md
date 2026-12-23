@@ -24,7 +24,7 @@
 - Этапы пайплайна: registry → deps → import → mapping → tables → code →
   code_cut → globals → geometry → testspawn → verify; режим раскладки
   кода: `code.folders` = "flat" | "folders".
-- Состояние (24.12): GUI v6.20.0; 69 тестов; `we_autogen.py` (префикс
+- Состояние (24.12): GUI v6.20.0; 70 тестов; `we_autogen.py` (префикс
   автоген-функций World Editor при импорте/переносе кода), `tool_mapj_sync.py`
   (синк `war3map.j` с w3r/doo), сценарий прогона `scripts/run_scenario.py`
   + `scripts/scenarios/lowwww_clean.json`, `--skip-stage`; прогон LOWWWW

@@ -1,5 +1,23 @@
 # Список изменений Wc3Transfer
 
+## 24.12 — фикс: --config в справке transfer_run; гейты значений и сценариев (70 тестов)
+
+- `transfer_run.py`: флаг `--config` разбирается до argparse и в `--help`
+  не показывался — добавлен в argparse (только для справки, порядок
+  разбора прежний).
+- `tests/test_dicts.py`: проверка значений/типов конфигов карт (`profile`,
+  `tables`, `tables_engine`, `stage_enabled`, `code.folders`, `ui.mode`,
+  `deps.roots`, `testspawn.rect`, `safety.stage_timeout_min`) и файлов
+  набора выбора (`*_set.json`, `transfer_set.example.json`).
+- `tests/test_cli_parity.py`: часть C — `--help` каждого `tool_*.py`
+  (код 0, непустой, с именем инструмента) и `--config` в справке
+  `transfer_run.py`; пустой `_USAGE` больше не пройдёт.
+- `tests/test_scenarios.py`: статическая проверка `scripts/scenarios/*.json`
+  (поля шагов, уникальные id, существование скриптов/конфигов, известные
+  этапы, флаги по `--help` скриптов, `run_scenario --list`).
+- Счётчики 69 -> 70 в README RU/ENG, overview, roadmap,
+  project-wc3transfer, `scripts/gh_set_repo_desc.py`.
+
 ## 24.12 — фикс: путь split_mono в корне диска; тесты 6 модулей (69 тестов)
 
 - `split_mono.py`: `default_out()` для карты прямо в корне диска

@@ -105,7 +105,60 @@ for _f in sorted(os.listdir(HERE)):
     _miss = _missing_keys(_d, _FB)
     ck(not _miss, '%s: нет ключей фолбэка: %s'
        % (_f, ', '.join(_miss[:8])))
+    # 24.12: значения/типы рабочих настроек конфигов карт
+    _allowed_tables = set(DEF.get('tables', []))
+    _allowed_folders = {'flat', 'folders', 'folders_rename'}
+    _allowed_engines = {'legacy', 'fast'}
+    _allowed_ui_modes = {'transfer', 'service'}
+    ck(_d.get('profile') in PR,
+       '%s: неизвестный profile=%r (нет в profiles.yaml)' % (_f, _d.get('profile')))
+    _tbl = _d.get('tables')
+    ck(isinstance(_tbl, list) and set(_tbl) <= _allowed_tables,
+       '%s: неизвестные таблицы в tables: %r' % (_f, _tbl))
+    ck(_d.get('tables_engine') in _allowed_engines,
+       '%s: tables_engine=%r не из %s'
+       % (_f, _d.get('tables_engine'), sorted(_allowed_engines)))
+    _se = _d.get('stage_enabled', {})
+    ck(isinstance(_se, dict) and set(_se) <= set(TR_STAGES),
+       '%s: stage_enabled содержит неизвестные этапы: %r'
+       % (_f, sorted(set(_se) - set(TR_STAGES))))
+    ck(isinstance(_se, dict) and all(isinstance(v, bool) for v in _se.values()),
+       '%s: stage_enabled не булевы значения' % _f)
+    ck(_d.get('code', {}).get('folders') in _allowed_folders,
+       '%s: code.folders=%r не из %s'
+       % (_f, _d.get('code', {}).get('folders'), sorted(_allowed_folders)))
+    ck(_d.get('ui', {}).get('mode') in _allowed_ui_modes,
+       '%s: ui.mode=%r не из %s'
+       % (_f, _d.get('ui', {}).get('mode'), sorted(_allowed_ui_modes)))
+    ck(isinstance(_d.get('deps', {}).get('roots'), list),
+       '%s: deps.roots не список' % _f)
+    ck(isinstance(_d.get('testspawn', {}).get('rect'), str),
+       '%s: testspawn.rect не строка' % _f)
+    _tmo = _d.get('safety', {}).get('stage_timeout_min')
+    ck(isinstance(_tmo, (int, float)) and not isinstance(_tmo, bool) and _tmo >= 0,
+       '%s: safety.stage_timeout_min=%r (ожидали число >= 0)' % (_f, _tmo))
 ck(_cfg_seen >= 4, 'конфигов карт найдено мало: %d' % _cfg_seen)
+
+# 1в. 24.12: файлы набора выбора (<имя>_set.json и пример) — только
+# известные ключи и списки непустых строк
+_SET_KEYS = {'include', 'exclude_objects', 'exclude_triggers', '_comment'}
+for _f in sorted(os.listdir(HERE)):
+    if not (_f.endswith('_set.json') or _f == 'transfer_set.example.json'):
+        continue
+    try:
+        _sd = json.load(io.open(os.path.join(HERE, _f), encoding='utf-8'))
+    except Exception as exc:
+        ck(False, '%s: не читается: %r' % (_f, exc))
+        continue
+    ck(isinstance(_sd, dict) and set(_sd) <= _SET_KEYS,
+       '%s: неизвестные ключи набора: %s'
+       % (_f, sorted(set(_sd) - _SET_KEYS) if isinstance(_sd, dict) else _sd))
+    if isinstance(_sd, dict):
+        for _k in ('include', 'exclude_objects', 'exclude_triggers'):
+            _v = _sd.get(_k, [])
+            ck(isinstance(_v, list) and all(
+                isinstance(x, str) and x.strip() for x in _v),
+               '%s: %s должен быть списком непустых строк' % (_f, _k))
 
 # 2. этапы согласованы: GUI == пайплайн, подписи и каркас конфига полны
 ck(set(GUI_STAGES) == set(TR_STAGES),
