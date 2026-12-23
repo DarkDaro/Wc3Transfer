@@ -113,14 +113,23 @@
 
 - `stage_code.py`: битые `gg_unit_*` -> `null` теперь и в теле GUI `.lml`
   (общий `_gg_null_text` для `.j`, `.lml`, шапки), `.lml` проходит
-  `prefix_sub` (см. выше). `stage_import_trig.py`: при импорте `.j`
-  битые `gg_unit_*` -> `null` по `map/war3mapUnits.doo` приёмника
-  (`tool_unit_null.null_code_text`, только кодовая зона). Значит, чистый
-  прогон закрывает обе находки без ручного вмешательства.
+  `prefix_sub` (см. выше). Ключ `code.null_broken_gguits` в JSON карты
+  (по умолчанию `true`); `false` оставляет ссылки как есть.
+- `stage_geometry.py` после переноса юнитов пишет карту
+  `gg_unit донор -> приёмник` в `<конфиг>_work/unit_ref_map.json`.
+  `stage_import_trig.py` с `--config <json>` читает секцию `import_trig`
+  (`map_units`, `use_geometry_map`, `null_broken_gguits`,
+  `unit_ref_map`): ссылки донора (например `gg_unit_ncp2_0008`)
+  подставляются на реальных юнитов карты (`gg_unit_nu00_0008`), только
+  незамапленные битые -> `null` (`tool_unit_null.null_code_text`, только
+  кодовая зона). Для CODE-UFS это 39 вхождений в 5 файлах — все
+  замаплены, null 0. Значит, чистый прогон закрывает обе находки без
+  ручного вмешательства.
 - `%TEMP%/opencode/run3_clean.ps1` обновлён (старая версия —
   `run3_clean_20261223.ps1`): UFS -> SG -> FW (`--reset`, `deps`,
-  `--remap`, `--all`), импорт `CODE-UFS` в `210-UFS` (`--disabled`),
-  сдвиги `(640, 544)` и `RunesLib (14080, 512) --vars`, финальный
+  `--remap`, `--all`), импорт `CODE-UFS` в `210-UFS` (`--disabled`,
+  `--config ufs_config.json`), сдвиги `(640, 544)` и
+  `RunesLib (14080, 512) --vars`, финальный
   `tool_unit_null.py LOWWWW --apply` (остаточные Disab-ссылки базы),
   `verify` UFS. Логи `clean4_{ufs,sg,fw,service}.log`, статус
   `clean4_status.txt`.
