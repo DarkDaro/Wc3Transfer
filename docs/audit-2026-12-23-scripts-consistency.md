@@ -61,7 +61,8 @@
   файлы `stage_*.py`; 6 вспомогательных (`AUX_STAGES`) зарегистрированы;
   все этапы принимают `CFG_PATH` и `--dry-run` (кроме read-only
   `stage_verify`, для него флаг в оркестраторе безвреден).
-- Раннеры: `run_tests.py --list` == 53 файла `tests/test_*.py`;
+- Раннеры: `run_tests.py --list` == 53 файла `tests/test_*.py` на
+  момент первичного прогона (после дополнения — 63);
   `GUI_DISPLAY_TESTS` в `run_tests.py` и `run_tests.sh` совпадают
   (11 тестов, все файлы существуют); CI вызывает `scripts/run_tests.sh`.
 - Ссылки: сирот среди корневых `.py` нет, захардкоженных абсолютных
@@ -70,8 +71,9 @@
   README нет (исторические `deob1.py`/`app_check.py`/`transfer_gui.py` —
   только в `CHANGELOG`/архивных разделах).
 - Версии/числа: `APP_VERSION` 6.20.0 совпадает с `PROJECT_MAP.md`,
-  `docs/overview.md`, `docs/roadmap.md`; 53 теста в README RU/ENG и
-  overview; гейт кнопок — 81 кнопка / 25 подокон, схема == код.
+  `docs/overview.md`, `docs/roadmap.md`; 63 теста в README RU/ENG,
+  overview, roadmap, project-wc3transfer и описании репозитория (после
+  дополнения); гейт кнопок — 81 кнопка / 25 подокон, схема == код.
 - Конфиги: `validate_cfg(full=True)` — 0 ошибок у всех четырёх; два
   штатных предупреждения (у `ForestWarriors2` и `UFS10` нет
   `table/upgrade.ini` — стандартная таблица).
@@ -96,38 +98,76 @@
 4. **`scripts/gh_set_repo_desc.py`: устаревшее «автотесты 30/30»** в
    описании репозитория — заменено на «53/53».
 
-### Наблюдения (оставлено без правок)
+### Наблюдения (были при первичном прогоне; закрыты дополнением ниже)
 
 - `code.only_dirs` есть в `appdicts.FALLBACK_DEFAULTS` и
-  `dictionaries/defaults.yaml`, но отсутствует во всех четырёх
-  `*config*.json` — старый необязательный ключ (остаток разового
-  ограничения переноса), код читает через `.get('only_dirs', [])`.
-- `fw_config.json` не содержит секцию `import_trig` и часть ключей
-  фолбэка — FW не импортирует триггеры; `stage_import_trig` читает
-  секцию через `(cfg.get('import_trig') or {})`, сбой не возникает.
+  `dictionaries/defaults.yaml`, но отсутствовал во всех четырёх
+  `*config*.json` — закрыто: ключ добавлен во все конфиги.
+- `fw_config.json` не содержал секцию `import_trig` и часть ключей
+  фолбэка — закрыто: дописаны значения фолбэка.
 - Ключи конфигов вне фолбэка (`geometry.w3e.*`, `import.mdl_autocopy`,
   `code.shift_coords.*`, `ui.nav_*`, `_comment`-поля) — рабочие,
-  фолбэк не является полной схемой.
-- Нет отдельного `tests/test_*.py` у `tool_region_refs.py`,
+  фолбэк не является полной схемой (оставлено осознанно).
+- Не было отдельного `tests/test_*.py` у `tool_region_refs.py`,
   `tool_map_diff.py`, `tool_unused_models.py`, `tool_w3r_check.py` и
-  части этапов; у `tool_region_refs` есть `--selftest` (пройден).
-  53 теста не добавлялись, чтобы не менять зафиксированные в доках
-  счётчики; кандидат на отдельную задачу.
+  шести этапов (`stage_cleanup`, `stage_code_cut`, `stage_deps`,
+  `stage_import`, `stage_rawconv`, `stage_registry`) — закрыто: добавлено
+  10 тестов (53 -> 63).
 - `stage_tables_fast.py` расходится с эталонным `stage_tables.py`
   (экспериментальный движок, включается только `tables_engine=fast`);
-  это осознанная развилка, не дрейф.
+  это осознанная развилка, не дрейф (оставлено).
+- Служебные скрипты `scripts/add_help_flags.py`,
+  `scripts/gh_set_repo_desc.py`, `scripts/once/opt_pmap_2026_12_01.py`
+  не упоминались в `PROJECT_MAP.md` — закрыто: добавлены строкой
+  в таблицу служебных скриптов.
+
+## Дополнение 23.12: закрытие наблюдений
+
+- **Конфиги (`конфиг:` 621e8ba):** `code.only_dirs: []` добавлен в
+  `transfer_config.json`, `transfer_config2.json`, `ufs_config.json`,
+  `fw_config.json`; `fw_config.json` дополнен 15 недостающими
+  ключами/секциями фолбэка (`import_trig`, `verify_check`, `compare`,
+  `globals`, `unused_models`, `charclean`, `testmap`,
+  `shift_coords_tool`, `j_eol_fix`, `safety.tool_timeout_min`,
+  `cleanup.unused/bad/suffix/cascade/types`). Значения — как в
+  `FALLBACK_DEFAULTS`; поведение прогонов не изменилось. `validate_cfg
+  (full=True)` по всем четырём — 0 ошибок (2 штатных warning про
+  `upgrade.ini`). В `tests/test_dicts.py` добавлен гейт: конфиг карты
+  обязан содержать все ключи фолбэка (extra-ключи допустимы).
+- **Тесты (f8a88a7 + следующий коммит):** 10 отдельных
+  `tests/test_*.py` — `test_tool_map_diff`, `test_tool_unused_models`,
+  `test_tool_region_refs`, `test_tool_w3r_check` (самотесты, `--help`,
+  коды выхода, синтетика), `test_stage_cleanup`, `test_stage_code_cut`,
+  `test_stage_deps`, `test_stage_import`, `test_stage_rawconv`,
+  `test_stage_registry` (синтетические карты/конфиги во временном
+  каталоге, включая блоки `[=[ ]=]`, каскад волн, конфликт `_vN`,
+  идемпотентность импорта, прямой/обратный конверт). Итого 63 теста.
+- **Новые находки, исправлены:** `stage_rawconv.scan()` считал
+  hex-литералы как десятичные (`int(m.group(1))` без 16) — `run --apply`
+  для файла только с `0x...` писал «литералов нет»; исправлено на
+  `int(..., 16)`. `tool_w3r_check.py --help` выводил пустую заготовку —
+  заполнена справка.
+- **Счётчики:** 53 -> 63 в README RU/ENG, `docs/overview.md`,
+  `docs/roadmap.md`, `docs/project-wc3transfer.md`,
+  `scripts/gh_set_repo_desc.py`, этом метафайле.
 
 ## Артефакты
 
 - `scripts/run_tests.bat`, `tool_mapj_sync.py`, `tool_region_refs.py`,
-  `tool_then_fix.py`, `scripts/gh_set_repo_desc.py`
-- `CHANGELOG.md`, `DEVELOPMENT.md`, `docs/audit-2026-12-23-scripts-consistency.md`
+  `tool_then_fix.py`, `scripts/gh_set_repo_desc.py`,
+  `tool_w3r_check.py`, `stage_rawconv.py`
+- `transfer_config.json`, `transfer_config2.json`, `ufs_config.json`,
+  `fw_config.json`, `tests/test_dicts.py`
+- 10 новых `tests/test_*.py` (инструменты и этапы)
+- `PROJECT_MAP.md`, `CHANGELOG.md`, `DEVELOPMENT.md`, `docs/grabli.md`,
+  `docs/agent-lessons.md`, `docs/audit-2026-12-23-scripts-consistency.md`
 
 ## Следующие шаги
 
 - При новом инструменте или этапе проверять `--help` (гейт
   `test_cli_parity` ловит только флаги GUI-сборщиков, не полноту
-  справки).
-- Решить по отдельному тесту для `tool_region_refs.py` и других
-  инструментов без `tests/test_*.py` (с обновлением счётчика тестов и
-  `gh_set_repo_desc.py`).
+  справки) и добавлять `tests/test_*.py`; при добавлении теста
+  обновлять счётчики в доках и описании репозитория.
+- Ключи конфигов вне фолбэка оставлены осознанно (фолбэк — страховка,
+  не полная схема); `stage_tables_fast` — отдельный экспериментальный
+  движок.

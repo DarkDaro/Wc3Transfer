@@ -1,5 +1,17 @@
 # Список изменений Wc3Transfer
 
+## 23.12 — тесты: отдельные тесты инструментов и этапов (63 теста)
+
+- Новые `tests/test_*.py`: `test_tool_map_diff`, `test_tool_unused_models`,
+  `test_tool_region_refs`, `test_stage_cleanup`, `test_stage_code_cut`,
+  `test_stage_deps`, `test_stage_import`, `test_stage_registry` (плюс
+  `test_tool_w3r_check`, `test_stage_rawconv` в предыдущем коммите) —
+  все инструменты и этапы покрыты синтетическими проверками.
+- `PROJECT_MAP.md`: служебные скрипты `scripts/add_help_flags.py`,
+  `scripts/gh_set_repo_desc.py`, `scripts/once/opt_pmap_2026_12_01.py`.
+- Счётчики тестов 53 -> 63 в README RU/ENG, overview, roadmap,
+  project-wc3transfer, отчёте аудита и описании репозитория.
+
 ## 23.12 — фикс: подсчёт hex-литералов rawconv и справка w3r_check
 
 - `stage_rawconv.py`: `scan()` разбирал hex-литерал как десятичное число
