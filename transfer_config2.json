@@ -63,6 +63,7 @@
   "code": {
     "enabled": true,
     "folders": "folders_rename",
+    "only_dirs": [],
     "shift_coords": {
       "enabled": true,
       "dx": 0.0,

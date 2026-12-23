@@ -40,12 +40,22 @@
     "allow_override": true,
     "mdl_autocopy": true
   },
+  "import_trig": {
+    "disabled": false,
+    "deploy_to": "IMP",
+    "map_units": true,
+    "use_geometry_map": true,
+    "null_broken_gguits": true,
+    "unit_ref_map": {},
+    "autogen_prefix": ""
+  },
   "ui": {
     "mode": "transfer"
   },
   "code": {
     "enabled": true,
     "folders": "folders_rename",
+    "only_dirs": [],
     "shift_coords": {
       "enabled": true,
       "dx": 0.0,
@@ -126,7 +136,8 @@
     "backup_keep_old": 20,
     "stage_log_keep": 30,
     "stop_on_error": true,
-    "stage_timeout_min": 60.0
+    "stage_timeout_min": 60.0,
+    "tool_timeout_min": 30
   },
   "deps": {
     "roots": [],
@@ -188,7 +199,20 @@
       "(Убрано)",
       "не используется"
     ],
-    "protect": true
+    "protect": true,
+    "unused": false,
+    "bad": false,
+    "suffix": false,
+    "cascade": true,
+    "types": {
+      "unit": true,
+      "ability": true,
+      "item": true,
+      "buff": true,
+      "upgrade": true,
+      "doodad": true,
+      "destructable": true
+    }
   },
   "trigclean": {
     "empty_dirs": true,
@@ -212,5 +236,44 @@
   "tables_update_existing": false,
   "repair": {},
   "tables_skip_std": false,
-  "tables_fix_quotes": true
+  "tables_fix_quotes": true,
+  "verify_check": {
+    "jass": true,
+    "globals": true,
+    "regions": true,
+    "trig": true,
+    "native_warn": false
+  },
+  "compare": {
+    "cats": {
+      "unit": true,
+      "ability": true,
+      "item": true,
+      "buff": true,
+      "upgrade": true
+    },
+    "all_tables": false,
+    "files": false
+  },
+  "globals": {
+    "report_conflicts": true
+  },
+  "unused_models": {
+    "cascade": false
+  },
+  "charclean": {
+    "spaces": false
+  },
+  "testmap": {
+    "name": "",
+    "no_doo": false,
+    "no_units": false,
+    "native_grid": false
+  },
+  "shift_coords_tool": {
+    "vars": false
+  },
+  "j_eol_fix": {
+    "lf_only": false
+  }
 }

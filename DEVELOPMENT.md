@@ -532,6 +532,10 @@ Fast-движок меняет внутреннюю обработку, но н�
   `appdicts.FALLBACK_DEFAULTS` должны совпадать (сверяет
   `tests/test_dicts.py`): `code.include_monolith` разошёлся (в yaml
   оставался true при false в коде и всех конфигах), исправлено.
+- 23.12 (аудит скриптов): каждый `*config*.json` карты обязан содержать
+  все ключи `FALLBACK_DEFAULTS` (сверяет `tests/test_dicts.py`;
+  локальные extra-ключи допустимы). `fw_config.json` и `code.only_dirs`
+  были неполными — дописаны значения фолбэка.
 
 ## 11. История и контекст
 

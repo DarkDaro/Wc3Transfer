@@ -8,7 +8,8 @@
 (конфиг), presets (пресеты), profiles (профили).
 
 Проверяет: dictionaries/*.yaml читаются и содержат обязательные ключи;
-ключи yaml == ключам страховки appdicts; STAGES GUI (ast, без импорта)
+ключи и значения yaml == страховке appdicts; конфиги карт содержат все
+ключи фолбэка (23.12, аудит скриптов); STAGES GUI (ast, без импорта)
 согласованы со STAGES transfer_run.py; пресеты и профили ссылаются
 только на известные этапы; load() отдаёт копию (страховка не
 мутируется); оверлеи *.local.yaml (если есть) разбираются; GUI и
@@ -16,6 +17,7 @@ transfer_run реально читают словари через appdicts.
 """
 import ast
 import io
+import json
 import os
 import sys
 
@@ -72,6 +74,38 @@ for name, spec in appdicts.FILES.items():
 # 1а. 23.12: значения defaults.yaml совпадают со страховкой appdicts
 ck(DEF == appdicts.FILES['defaults']['fallback'],
    'defaults.yaml: значения отличаются от appdicts.FALLBACK_DEFAULTS')
+
+
+# 1б. 23.12 (аудит скриптов): конфиги карт содержат все ключи страховки
+# (сверка только на пропуск; локальные extra-ключи допустимы)
+def _missing_keys(d, full, path=''):
+    miss = []
+    for k, v in full.items():
+        p = path + '.' + k if path else k
+        if k not in d:
+            miss.append(p)
+        elif isinstance(v, dict) and isinstance(d.get(k), dict):
+            miss += _missing_keys(d[k], v, p)
+    return miss
+
+
+_FB = appdicts.FILES['defaults']['fallback']
+_cfg_seen = 0
+for _f in sorted(os.listdir(HERE)):
+    if not (_f.endswith('.json') and 'config' in _f):
+        continue
+    try:
+        _d = json.load(io.open(os.path.join(HERE, _f), encoding='utf-8'))
+    except Exception as exc:
+        ck(False, '%s: не читается: %r' % (_f, exc))
+        continue
+    if not (isinstance(_d, dict) and 'source' in _d and 'target' in _d):
+        continue  # не конфиг карты (например, *_set.json — набор выбора)
+    _cfg_seen += 1
+    _miss = _missing_keys(_d, _FB)
+    ck(not _miss, '%s: нет ключей фолбэка: %s'
+       % (_f, ', '.join(_miss[:8])))
+ck(_cfg_seen >= 4, 'конфигов карт найдено мало: %d' % _cfg_seen)
 
 # 2. этапы согласованы: GUI == пайплайн, подписи и каркас конфига полны
 ck(set(GUI_STAGES) == set(TR_STAGES),

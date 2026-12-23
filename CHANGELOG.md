@@ -1,5 +1,17 @@
 # Список изменений Wc3Transfer
 
+## 23.12 — конфиг: синхронизация JSON-конфигов карт с фолбэком
+
+- `transfer_config.json`, `transfer_config2.json`, `ufs_config.json`,
+  `fw_config.json`: добавлен `code.only_dirs: []`; в `fw_config.json`
+  дописаны недостающие секции и ключи фолбэка (`import_trig`,
+  `verify_check`, `compare`, `globals`, `unused_models`, `charclean`,
+  `testmap`, `shift_coords_tool`, `j_eol_fix`, `safety.tool_timeout_min`,
+  `cleanup.unused/bad/suffix/cascade/types`) — значения как в
+  `appdicts.FALLBACK_DEFAULTS`, поведение прогона не меняется.
+- `tests/test_dicts.py`: гейт на полноту ключей фолбэка во всех
+  конфигах карт (локальные extra-ключи допустимы).
+
 ## 23.12 — фикс: выбор Python 3.14 в run_tests.bat и справка --help инструментов
 
 - `scripts/run_tests.bat`: сначала `py -3.14`, запасной `py -3` (как в

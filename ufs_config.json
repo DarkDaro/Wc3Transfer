@@ -58,6 +58,7 @@
   "code": {
     "enabled": false,
     "folders": "flat",
+    "only_dirs": [],
     "shift_coords": {
       "enabled": false,
       "dx": 0.0,
