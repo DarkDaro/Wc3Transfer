@@ -63,6 +63,14 @@ FALLBACK_DEFAULTS = {
                           'war3mapShadow', 'war3mapPreview', 'UI/Console', 'UI/'],
         'allow_override': True,
     },
+    # 23.12: импорт триггеров (.j-папка) — свои настройки у карты
+    'import_trig': {
+        'disabled': False,
+        'map_units': True,
+        'use_geometry_map': True,
+        'null_broken_gguits': True,
+        'unit_ref_map': {},
+    },
     'ui': {'mode': 'transfer'},
     'code': {
         'enabled': True, 'folders': 'flat',

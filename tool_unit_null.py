@@ -96,8 +96,8 @@ def _iter_files(root, active_only):
     return out
 
 
-def _replace_code_zone(text, broken):
-    """Замена gg_unit_* -> null только в кодовой зоне (.j/.txt)."""
+def _sub_code_zone(text, repl):
+    """Замена gg_unit_* -> repl[name] только в кодовой зоне (.j/.txt)."""
     from tool_trig_scan import line_mask_ex
     out_lines = []
     blk = in_str = False
@@ -108,13 +108,14 @@ def _replace_code_zone(text, broken):
         last = 0
         for mt in UNIT_TOKEN.finditer(raw):
             name = mt.group(0)
-            if name not in broken:
+            rep = repl.get(name)
+            if rep is None:
                 continue
             s, e = mt.span()
             if any(mask[k] != 0 for k in range(s, min(e, len(mask)))):
                 continue
             buf.append(raw[last:s])
-            buf.append('null')
+            buf.append(rep)
             last = e
             n += 1
         if buf:
@@ -123,6 +124,11 @@ def _replace_code_zone(text, broken):
         else:
             out_lines.append(raw)
     return '\n'.join(out_lines), n
+
+
+def _replace_code_zone(text, broken):
+    """Замена gg_unit_* -> null только в кодовой зоне (.j/.txt)."""
+    return _sub_code_zone(text, {b: 'null' for b in broken})
 
 
 def _replace_lml(text, broken):
@@ -164,6 +170,17 @@ def null_code_text(text, names):
     if not bad:
         return text, 0
     return _replace_code_zone(text, bad)
+
+
+def map_refs_code_text(text, names, ref_map):
+    """Заменить в кодовой зоне битые gg_unit_* по ref_map, но только
+    если новое имя реально есть среди юнитов карты names."""
+    bad = broken_refs(text, names)
+    use = {r: ref_map[r] for r in bad
+           if r in ref_map and ref_map[r] in names and ref_map[r] != r}
+    if not use:
+        return text, 0
+    return _sub_code_zone(text, use)
 
 
 def _scan_text(path, text, names):
@@ -328,6 +345,20 @@ def selftest():
         assert 'gg_unit_Str_0003' in a, a
         assert 'Var   : null' in b and 'Var   : gg_unit_n001_0001' in b, b
         assert run(tmp) == 0
+        # 23.12: сопоставление gg_unit донора с юнитом карты
+        m1 = ('function B takes nothing returns nothing\n'
+              '    call SetUnitAnimation(gg_unit_ncop_0057, "Stand Work")\n'
+              '    // gg_unit_ncop_0057 в комментарии\n'
+              'endfunction\n')
+        m2, nm = map_refs_code_text(
+            m1, {'gg_unit_nu00_0008'},
+            {'gg_unit_ncop_0057': 'gg_unit_nu00_0008'})
+        assert nm == 1 and 'SetUnitAnimation(gg_unit_nu00_0008' in m2, m2
+        assert '// gg_unit_ncop_0057' in m2, m2
+        m3, nm3 = map_refs_code_text(
+            m1, {'gg_unit_n001_0001'},
+            {'gg_unit_ncop_0057': 'gg_unit_nu00_0008'})
+        assert nm3 == 0 and m3 == m1, m3
         bdir = os.path.join(os.path.dirname(tmp),
                             os.path.basename(tmp) + '_unit_null_backup')
         assert os.path.isdir(bdir) and os.listdir(bdir), 'нет бэкапа'

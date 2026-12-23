@@ -9,7 +9,7 @@
 # Запуск из CLI:
 #   python stage_import_trig.py <src> <tgt> --deploy-to IMP [--dry-run]
 # Вызов из GUI: copy_trigger_set(src, tgt, deploy_to, dry=False)
-import io, os, sys, re, shutil, time
+import io, os, sys, re, shutil, time, json
 
 from stage_triggers import jass_crlf  # 22.12: .j пишем с CRLF
 
@@ -47,8 +47,80 @@ def list_j_files(src):
     return sorted(out)
 
 
+def _load_trig_cfg(cfgp):
+    """Секция import_trig и сырой JSON конфига карты (или пустые dict)."""
+    if not cfgp or not os.path.isfile(cfgp):
+        return {}, {}
+    try:
+        raw = json.load(io.open(cfgp, 'rb'))
+    except Exception as ex:
+        return {}, {'_load_error': str(ex)}
+    if not isinstance(raw, dict):
+        return {}, {'_load_error': 'конфиг не объект JSON'}
+    it = raw.get('import_trig')
+    if not isinstance(it, dict):
+        it = {}
+    return it, raw
+
+
+def _resolve_unit_map(tgt, cfgp, it, raw, explicit=None, log=print):
+    """23.12: карта gg_unit донора -> имя юнита на карте приёмника.
+    Источники: geometry (unit_ref_map.json из work-каталога конфига или
+    пересчёт planned_unit_ref_map), import_trig.unit_ref_map и явный
+    ref_map (высший приоритет)."""
+    out = {}
+    if it.get('use_geometry_map', True) and cfgp and os.path.isfile(cfgp):
+        saved = None
+        try:
+            import cfgwork
+            p = cfgwork.file(cfgp, 'unit_ref_map.json')
+            if os.path.isfile(p):
+                d = json.load(io.open(p, 'rb'))
+                if isinstance(d, dict) and isinstance(d.get('ref_map'), dict):
+                    t_sv = d.get('target') or ''
+                    if (not t_sv or os.path.normcase(os.path.abspath(t_sv))
+                            == os.path.normcase(tgt)):
+                        saved = d['ref_map']
+                        log('конфиг: карта юнитов geometry из %s (%d записей)'
+                            % (os.path.basename(p), len(saved)))
+        except Exception as e:
+            log('ВНИМАНИЕ: карта юнитов geometry не прочитана (%s)' % e)
+        if saved is None and raw.get('source') and raw.get('target'):
+            try:
+                import cfgwork
+                import stage_geometry as sg
+                tgt_root = raw.get('target')
+                if (os.path.normcase(os.path.abspath(tgt_root))
+                        == os.path.normcase(tgt)):
+                    mp_name = ((raw.get('mapping') or {}).get('pkl')
+                               or 'transfer_mapping.pkl')
+                    mpj = cfgwork.file(cfgp, mp_name.replace('.pkl', '.json'))
+                    if os.path.isfile(mpj):
+                        mp = json.load(io.open(mpj, 'rb'))
+                        saved = sg.planned_unit_ref_map(
+                            raw.get('source'), tgt_root, mp, raw)
+                        if saved:
+                            log('конфиг: карта юнитов пересчитана по geometry '
+                                '(%d записей)' % len(saved))
+            except Exception as e:
+                log('ВНИМАНИЕ: карта юнитов по geometry не построена (%s)' % e)
+        if saved:
+            for k, v in saved.items():
+                out[str(k)] = str(v)
+    exp = {}
+    if isinstance(it.get('unit_ref_map'), dict):
+        exp.update(it['unit_ref_map'])
+    if isinstance(explicit, dict):
+        exp.update(explicit)
+    for k, v in exp.items():
+        out[str(k)] = str(v)
+    return out
+
+
 def copy_trigger_set(src, tgt, deploy_to='IMP', dry=False, dedup=True,
-                     log=print, disabled=False, backup_dir=None):
+                     log=print, disabled=False, backup_dir=None,
+                     config=None, ref_map=None, map_units=None,
+                     null_broken_gguits=None):
     """Копирует .j из src в tgt/trigger/<deploy_to>/ и пишет секцию
     каталога. Возвращает (число скопированных, список записей каталога).
     Идемпотентно: секция заменяется целиком, дублей не создаёт.
@@ -70,7 +142,14 @@ def copy_trigger_set(src, tgt, deploy_to='IMP', dry=False, dedup=True,
     (8-индент, как у донора в stage_code — фикс C 21.09):
     триггеры импортируются ОТКЛЮЧЁННЫМИ, редактор их не запускает
     на старте карты. По умолчанию False — записи голые (включены),
-    как было раньше."""
+    как было раньше.
+
+    23.12: ссылки gg_unit_* настраиваются конфигом карты (config):
+    секция import_trig — map_units (сопоставить с юнитами приёмника,
+    True), use_geometry_map (брать карту geometry stage, True),
+    unit_ref_map ({старое: новое}, override), null_broken_gguits
+    (оставшиеся битые -> null, True). По умолчанию (без конфига)
+    маппинг пробуется, битые обнуляются."""
     src = os.path.abspath(src)
     tgt = os.path.abspath(tgt)
     if not os.path.isdir(src):
@@ -94,16 +173,38 @@ def copy_trigger_set(src, tgt, deploy_to='IMP', dry=False, dedup=True,
 
     # 2. Копирование .j (flat: имена файлов сохраняются; конфликт
     # подпапок донора решается префиксом папки в имени файла)
-    # 23.12: битые gg_unit_* -> null по war3mapUnits.doo приёмника
-    # (донорские .j могут ссылаться на юнитов, которых на карте нет).
+    # 23.12: gg_unit_* донора сначала сопоставляются с юнитами карты
+    # (geometry/конфиг), оставшиеся битые -> null по war3mapUnits.doo
+    # приёмника, если так задано конфигом карты.
+    it_cfg, raw_cfg = _load_trig_cfg(config)
+    if raw_cfg.get('_load_error'):
+        log('ВНИМАНИЕ: конфиг импорта не прочитан (%s) — настройки '
+            'по умолчанию' % raw_cfg['_load_error'])
+    if map_units is None:
+        map_units = bool(it_cfg.get('map_units', True))
+    if null_broken_gguits is None:
+        null_broken_gguits = bool(it_cfg.get('null_broken_gguits', True))
+    log('юниты карты: маппинг gg_unit %s, битые -> null %s'
+        % ('вкл' if map_units else 'выкл',
+           'вкл' if null_broken_gguits else 'выкл'))
     _tun = None
     unit_names = None
+    umap = {}
     try:
         import tool_unit_null as _tun
         unit_names, _ = _tun.map_unit_names(tgt)
     except Exception as e:
-        log('ВНИМАНИЕ: doo приёмника не прочитан (%s) — '
-            'gg_unit не обнуляю' % e)
+        _tun = None
+        if map_units or null_broken_gguits:
+            log('ВНИМАНИЕ: doo приёмника не прочитан (%s) — '
+                'gg_unit не трогаю' % e)
+    if _tun is not None and unit_names is not None and map_units:
+        umap = _resolve_unit_map(tgt, config, it_cfg, raw_cfg, ref_map, log)
+        umap = {a: b for a, b in umap.items()
+                if a not in unit_names and b in unit_names and a != b}
+        if umap:
+            log('gg_unit донора -> юниты карты: %d пар' % len(umap))
+    mapped_total = 0
     null_total = 0
     n = 0
     stems = []
@@ -125,15 +226,29 @@ def copy_trigger_set(src, tgt, deploy_to='IMP', dry=False, dedup=True,
             raw = io.open(os.path.join(src, rel), 'rb').read().decode(
                 'utf-8', errors='surrogateescape')
             if _tun is not None and unit_names is not None:
-                raw, _nn = _tun.null_code_text(raw, unit_names)
-                if _nn:
-                    null_total += _nn
-                    log('gg_unit -> null: %s (%d)' % (rel, _nn))
+                if umap:
+                    raw, _nm = _tun.map_refs_code_text(
+                        raw, unit_names, umap)
+                    if _nm:
+                        mapped_total += _nm
+                        log('gg_unit -> юнит карты: %s (%d)' % (rel, _nm))
+                if null_broken_gguits:
+                    raw, _nn = _tun.null_code_text(raw, unit_names)
+                    if _nn:
+                        null_total += _nn
+                        log('gg_unit -> null: %s (%d)' % (rel, _nn))
+                else:
+                    _bad = _tun.broken_refs(raw, unit_names)
+                    if _bad:
+                        log('ВНИМАНИЕ: gg_unit вне карты осталось: %s '
+                            '(%d имён)' % (rel, len(_bad)))
             io.open(dst, 'wb').write(jass_crlf(raw).encode(
                 'utf-8', errors='surrogateescape'))
             log('копия: %s -> %s' % (rel, os.path.relpath(dst, tgt)))
         stems.append(stem)
         n += 1
+    if not dry and mapped_total:
+        log('gg_unit -> юниты карты: %d' % mapped_total)
     if not dry and null_total:
         log('битых gg_unit -> null: %d' % null_total)
 
@@ -255,13 +370,18 @@ def main():
     ap.add_argument('--backup-dir', default=None,
                     help='куда сохранять копии изменяемых файлов и catalog.lml '
                          '(по умолчанию <приёмник>_import_trig_backup/<штамп>)')
+    ap.add_argument('--config', default=None,
+                    help='JSON-конфиг карты: секция import_trig (map_units, '
+                         'use_geometry_map, null_broken_gguits, unit_ref_map); '
+                         'без неё маппинг пробуется, битые gg_unit -> null')
     args = ap.parse_args()
     try:
         n, stems = copy_trigger_set(args.src, args.tgt, args.deploy_to,
                                     dry=args.dry_run,
                                     dedup=not args.no_dedup,
                                     disabled=args.disabled,
-                                    backup_dir=args.backup_dir)
+                                    backup_dir=args.backup_dir,
+                                    config=args.config)
         print('Импорт: %d файлов, записей каталога %d' % (n, len(stems)))
         if args.dry_run:
             print('dry-run: запись не выполнена')

@@ -399,6 +399,53 @@ check('stage_code: gg_unit вне карты -> null в GUI .lml',
       and 'gg_unit_n001_0001' in _glml and 'ncop' not in _glml,
       bufg.getvalue()[-300:] + '\n' + str(_glml))
 
+# 23.12: тот же null-конверт GUI .lml отключается конфигом карты
+tmpg2 = tempfile.mkdtemp(prefix='stfix_gglml_off_')
+srcg2 = os.path.join(tmpg2, 'donor')
+tgtg2 = os.path.join(tmpg2, 'target')
+wr(os.path.join(srcg2, 'trigger', 'Cat', '1-G.lml'),
+   'Action\r\n'
+   '    SetUnitAnimation\r\n'
+   '        Var   : gg_unit_ncop_0057\r\n'
+   "        Const : 'Stand Work'\r\n")
+wr(os.path.join(tgtg2, 'trigger', 'catalog.lml'), "'FW': 'FW'\n")
+wr(os.path.join(tgtg2, 'trigger', 'code.j'), 'globals\r\nendglobals\r\n')
+os.makedirs(os.path.join(tgtg2, 'map'))
+with open(os.path.join(tgtg2, 'map', 'war3mapUnits.doo'), 'wb') as _f:
+    _f.write(b'W3do' + struct.pack('<2iI', 8, 11, 1) + bytes(_unit))
+cfgg2 = os.path.join(tmpg2, 'c.json')
+wr(cfgg2, json.dumps({
+    'source': srcg2.replace('\\', '/'),
+    'target': tgtg2.replace('\\', '/'),
+    'mapping': {'pkl': 'transfer_mapping.pkl'},
+    'code': {
+        'enabled': True,
+        'folders': 'folders_rename',
+        'deploy_to': 'FW',
+        'include_monolith': False,
+        'shift_coords': {'enabled': False, 'dx': 0.0, 'dy': 0.0},
+        'func_prefix': 'FW',
+        'func_prefix_enabled': True,
+        'update_catalog': True,
+        'null_broken_gguits': False,
+        'allow_b': True,
+        'header_mode': 'append',
+    },
+}, ensure_ascii=False))
+wr(cfgwork.file(cfgg2, 'transfer_mapping.json'), '{}')
+sys.argv = ['stage_code.py', cfgg2]
+bufg2 = io.StringIO()
+with contextlib.redirect_stdout(bufg2):
+    stage_code.main()
+_glml2 = None
+for _dp, _ds, _fs in os.walk(tgtg2):
+    for _f in _fs:
+        if _f == '1-G.lml':
+            _glml2 = rd(os.path.join(_dp, _f))
+check('stage_code: null_broken_gguits=false оставляет gg_unit в GUI .lml',
+      _glml2 is not None and 'Var   : gg_unit_ncop_0057' in _glml2,
+      bufg2.getvalue()[-300:] + '\n' + str(_glml2))
+
 
 # ---------- D. stage_verify: свои секции по новым ID ----------
 own = stage_verify.mapping_own_ids(

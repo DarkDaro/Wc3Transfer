@@ -1,16 +1,29 @@
 # Список изменений Wc3Transfer
 
-## 23.12 — обслуживание: gg_unit_* вне карты -> null при импорте триггеров
+## 23.12 — обслуживание: импорт триггеров — маппинг gg_unit и свой конфиг карты
 
-- `stage_import_trig.py`: при копировании `.j` в приёмник битые ссылки
-  `gg_unit_*` (нет пары тип/creation_number в `map/war3mapUnits.doo`
-  приёмника) заменяются на `null` через `tool_unit_null.null_code_text`
-  (только кодовая зона, комментарии/строки целы). Без doo — предупреждение
-  и импорт как раньше.
+- `stage_geometry.py`: после переноса юнитов сохраняет карту
+  `старое gg_unit донора -> новое имя приёмника` в
+  `<конфиг>_work/unit_ref_map.json` (`save_unit_ref_map`).
+- `stage_import_trig.py`: ссылки `gg_unit_*` донора сначала сопоставляются
+  с юнитами, стоящими на карте приёмника: `import_trig.unit_ref_map`,
+  затем карта geometry из work-каталога (или пересчёт
+  `planned_unit_ref_map`), подставляются только имена из
+  `war3mapUnits.doo` приёмника. Оставшиеся битые ссылки -> `null` по
+  `tool_unit_null.null_code_text` (только кодовая зона). Настройки карты
+  в JSON, секция `import_trig`: `map_units` (True), `use_geometry_map`
+  (True), `null_broken_gguits` (True), `unit_ref_map` ({}); CLI
+  `stage_import_trig.py ... --config <json>`. Без конфига — маппинг
+  пробуется, битые обнуляются (как раньше). `null_broken_gguits=false`
+  оставляет битые и пишет предупреждение.
+- `appdicts.py` и рабочие `ufs_config.json`, `transfer_config2.json`,
+  `transfer_config.json`: секция `import_trig` с дефолтами.
 - `tool_unit_null.py`: публичные `broken_refs(text, names)`,
-  `null_code_text(text, names)` для вызова из этапов.
-- Тесты: `tests/test_import_trig_backup.py` (битый -> null, живой и
-  комментарий целы, счётчик в логе).
+  `null_code_text(text, names)`, `map_refs_code_text(text, names, ref_map)`.
+- Тесты: `tests/test_import_trig_backup.py` (маппинг по конфигу и из
+  work-каталога, null=false, сохранение карты geometry);
+  `tests/test_stage_fixes.py` (C5: `code.null_broken_gguits=false`
+  оставляет `gg_unit` в GUI `.lml`).
 
 ## 23.12 — перенос: gg_unit_* вне карты -> null в GUI .lml
 

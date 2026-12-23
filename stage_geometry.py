@@ -293,6 +293,26 @@ def plan_unit_transfer(src_recs, tgt_recs, mp, target_refs, donor_refs,
             'skipped': skipped, 'collisions': collisions, 'max_cr': max_cr}
 
 
+def save_unit_ref_map(cfgp, src, tgt, dx, dy, ref_map,
+                      added=0, skipped=0, dup=0):
+    """23.12: сохранить карту gg_unit донор -> приёмник в work-каталог
+    конфига (unit_ref_map.json). Её читает импорт триггеров, чтобы
+    подставить ссылкам донора имена уже стоящих на карте юнитов."""
+    d = {
+        'source': str(src).replace(os.sep, '/'),
+        'target': str(tgt).replace(os.sep, '/'),
+        'offset': [dx, dy],
+        'ref_map': dict(ref_map or {}),
+        'added': added,
+        'skipped': skipped,
+        'dup': dup,
+    }
+    p = cfgwork.file(cfgp, 'unit_ref_map.json')
+    io.open(p, 'wb').write(
+        json.dumps(d, ensure_ascii=False, indent=1).encode('utf-8'))
+    return p
+
+
 def rewrite_unit_refs(root, ref_map, dry=False, log=print):
     """Замена gg_unit_* в map/ и trigger/ по ref_map (только изменившиеся).
     Возвращает список (путь, было, стало) по файлам; при dry не пишет."""
@@ -1535,6 +1555,14 @@ def main():
                 print('units записан: записей %d, размер %d байт'
                       % (len(chk['recs']), len(data)))
             rewrite_unit_refs(tgt, plan['ref_map'], dry=False, log=print)
+            try:
+                ump = save_unit_ref_map(cfgp, src, tgt, dx, dy,
+                                        plan['ref_map'], added_u,
+                                        skipped_u, dup_u)
+                print('units: карта gg_unit донор -> приёмник: %s (%d)'
+                      % (ump, len(plan['ref_map'])))
+            except Exception as ex:
+                print('ВНИМАНИЕ: карта gg_unit не сохранена (%s)' % ex)
 
 if __name__ == '__main__':
     main()

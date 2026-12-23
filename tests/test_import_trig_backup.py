@@ -4,6 +4,7 @@
 Запуск: python3 tests/test_import_trig_backup.py — коды 0/1. Офлайн.
 """
 import io
+import json
 import os
 import shutil
 import struct
@@ -29,6 +30,18 @@ def wr(path, text):
 
 def rd(path):
     return io.open(path, 'rb').read().decode('utf-8')
+
+
+def wr_doo(path, units):
+    recs = b''
+    for uid, cr in units:
+        u = bytearray(111)
+        u[0:4] = uid.encode('ascii')
+        struct.pack_into('<i', u, 107, cr)
+        recs += bytes(u)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    io.open(path, 'wb').write(
+        b'W3do' + struct.pack('<2iI', 8, 11, len(units)) + recs)
 
 
 def main():
@@ -123,6 +136,102 @@ def main():
           '// gg_unit_ncop_0057' in g_out)
     check('импорт: счётчик null в логе',
           any('битых gg_unit -> null: 1' in m for m in logs))
+
+    # 23.12: маппинг gg_unit донора на юнита карты (свой конфиг карты)
+    tgt4 = os.path.join(tmp, 'tgt4')
+    os.makedirs(os.path.join(tgt4, 'trigger'))
+    wr_doo(os.path.join(tgt4, 'map', 'war3mapUnits.doo'), [('nu00', 8)])
+    src4 = os.path.join(tmp, 'src4')
+    wr(os.path.join(src4, 'g.j'),
+       'function G takes nothing returns nothing\n'
+       '    call SetUnitAnimation(gg_unit_ncp2_0008, "Stand Work")\n'
+       '    call SetUnitAnimation(gg_unit_ncop_0057, "Stand Work")\n'
+       'endfunction\n')
+    cfg4 = os.path.join(tmp, 'cfg4.json')
+    wr(cfg4, json.dumps({
+        'source': os.path.join(tmp, 'nothere').replace('\\', '/'),
+        'target': tgt4.replace('\\', '/'),
+        'import_trig': {
+            'disabled': False,
+            'map_units': True,
+            'use_geometry_map': False,
+            'null_broken_gguits': True,
+            'unit_ref_map': {'gg_unit_ncp2_0008': 'gg_unit_nu00_0008'},
+        },
+    }, ensure_ascii=False))
+    logs = []
+    sit.copy_trigger_set(src4, tgt4, 'IMP', dedup=False, config=cfg4,
+                         log=logs.append)
+    g4 = rd(os.path.join(tgt4, 'trigger', 'IMP', 'g.j'))
+    check('импорт: gg_unit донора замаплен на юнита карты',
+          'SetUnitAnimation(gg_unit_nu00_0008, "Stand Work")' in g4)
+    check('импорт: незамапленный gg_unit -> null',
+          'SetUnitAnimation(null, "Stand Work")' in g4)
+    check('импорт: карта из конфига в логе',
+          any('gg_unit донора -> юниты карты: 1 пар' in m for m in logs))
+
+    # 23.12: карта из work-каталога конфига (так сохраняет geometry)
+    tgt5 = os.path.join(tmp, 'tgt5')
+    os.makedirs(os.path.join(tgt5, 'trigger'))
+    wr_doo(os.path.join(tgt5, 'map', 'war3mapUnits.doo'), [('nu00', 8)])
+    src5 = os.path.join(tmp, 'src5')
+    wr(os.path.join(src5, 'g.j'),
+       'function G takes nothing returns nothing\n'
+       '    call SetUnitAnimation(gg_unit_ncp2_0008, "Stand Work")\n'
+       'endfunction\n')
+    cfg5 = os.path.join(tmp, 'cfg5.json')
+    wr(cfg5, json.dumps({
+        'source': os.path.join(tmp, 'nothere').replace('\\', '/'),
+        'target': tgt5.replace('\\', '/'),
+        'import_trig': {'disabled': False, 'map_units': True,
+                        'use_geometry_map': True,
+                        'null_broken_gguits': True},
+    }, ensure_ascii=False))
+    wr(os.path.join(tmp, 'cfg5_work', 'unit_ref_map.json'), json.dumps({
+        'target': tgt5.replace('\\', '/'),
+        'ref_map': {'gg_unit_ncp2_0008': 'gg_unit_nu00_0008'},
+    }, ensure_ascii=False))
+    logs = []
+    sit.copy_trigger_set(src5, tgt5, 'IMP', dedup=False, config=cfg5,
+                         log=logs.append)
+    g5 = rd(os.path.join(tgt5, 'trigger', 'IMP', 'g.j'))
+    check('импорт: карта юнитов из work-каталога geometry',
+          'SetUnitAnimation(gg_unit_nu00_0008, "Stand Work")' in g5
+          and any('карта юнитов geometry' in m for m in logs))
+
+    # 23.12: null_broken_gguits=false в конфиге — битые ссылки остаются
+    tgt6 = os.path.join(tmp, 'tgt6')
+    os.makedirs(os.path.join(tgt6, 'trigger'))
+    wr_doo(os.path.join(tgt6, 'map', 'war3mapUnits.doo'), [('nu00', 8)])
+    cfg6 = os.path.join(tmp, 'cfg6.json')
+    wr(cfg6, json.dumps({
+        'source': os.path.join(tmp, 'nothere').replace('\\', '/'),
+        'target': tgt6.replace('\\', '/'),
+        'import_trig': {'disabled': False, 'map_units': False,
+                        'use_geometry_map': False,
+                        'null_broken_gguits': False},
+    }, ensure_ascii=False))
+    logs = []
+    sit.copy_trigger_set(src5, tgt6, 'IMP', dedup=False, config=cfg6,
+                         log=logs.append)
+    g6 = rd(os.path.join(tgt6, 'trigger', 'IMP', 'g.j'))
+    check('импорт: null_broken_gguits=false не обнуляет',
+          'gg_unit_ncp2_0008' in g6 and 'null' not in g6)
+    check('импорт: оставшиеся битые в предупреждении',
+          any('gg_unit вне карты осталось' in m for m in logs))
+
+    # 23.12: geometry сохраняет карту gg_unit в work-каталог конфига
+    import stage_geometry as sg
+    cfg_save = os.path.join(tmp, 'geo_cfg.json')
+    wr(cfg_save, '{}')
+    p_save = sg.save_unit_ref_map(
+        cfg_save, src4, tgt4, 10.0, 20.0,
+        {'gg_unit_ncp2_0008': 'gg_unit_nu00_0008'}, added=1)
+    d_save = json.load(io.open(p_save, 'rb'))
+    check('geometry: карта gg_unit сохранена в work-каталог',
+          os.path.isfile(p_save)
+          and d_save['ref_map'].get('gg_unit_ncp2_0008')
+          == 'gg_unit_nu00_0008' and d_save['added'] == 1)
 
     print('ВСЕ ПРОВЕРКИ ПРОЙДЕНЫ' if OK else 'ЕСТЬ ПРОВАЛЫ')
     return 0 if OK else 1

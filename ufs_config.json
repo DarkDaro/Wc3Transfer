@@ -43,6 +43,13 @@
     "allow_override": true,
     "mdl_autocopy": true
   },
+  "import_trig": {
+    "disabled": false,
+    "map_units": true,
+    "use_geometry_map": true,
+    "null_broken_gguits": true,
+    "unit_ref_map": {}
+  },
   "ui": {
     "mode": "service"
   },
