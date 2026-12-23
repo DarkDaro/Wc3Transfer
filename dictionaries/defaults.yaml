@@ -59,6 +59,17 @@ import:
     - UI/
   allow_override: true
 
+# 23.12: импорт триггеров (.j-папка) — свои настройки карты
+# (map_units — маппинг gg_unit донора на юнитов приёмника,
+# use_geometry_map — карта из <конфиг>_work/unit_ref_map.json,
+# null_broken_gguits — остальные битые -> null, unit_ref_map — override).
+import_trig:
+  disabled: false
+  map_units: true
+  use_geometry_map: true
+  null_broken_gguits: true
+  unit_ref_map: {}
+
 # 04.11 (аудит): ui.enabled удалён — этапа переноса UI НЕ существует,
 # ключ никто не читал (рудимент плана; в _DEAD_KEYS transfer_run).
 # ui.mode — рабочая настройка GUI (service/transfer).
