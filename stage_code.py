@@ -1680,6 +1680,10 @@ def main():
                 _enc = None
         if body is not None:
             body = lml_sub(body)
+            # 23.12: custom script в GUI-триггере (.lml, Const : 'call F(...)')
+            # тоже зовёт функции шапки донора — префикс функций как в .j.
+            if prefix_sub is not None:
+                body = prefix_sub(body)
             io.open(d, 'wb').write(body.encode('utf-8'))
             if _enc != 'utf-8':
                 print('ВНИМАНИЕ: GUI-.lml донора %s был не в UTF-8 — '

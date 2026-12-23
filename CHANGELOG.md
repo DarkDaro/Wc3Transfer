@@ -1,5 +1,15 @@
 # Список изменений Wc3Transfer
 
+## 23.12 — перенос: префикс функций донора в GUI-триггерах (.lml)
+
+- `stage_code.py`: `prefix_sub` применялся к `.j` и шапке, но не к телу
+  GUI-триггера `.lml`. Custom script из донора (`Const : 'call ...'`)
+  звал функции шапки/кода без префикса, а в `code.j` они переименованы
+  (`FWPreloadEffect`, `FWMultiboardSetItemValueNorm` и др.) — вызовы не
+  видели функций шапки. Теперь тело `.lml` после `lml_sub` проходит
+  `prefix_sub`, как `.j`.
+- Тесты: `tests/test_stage_fixes.py` (C3: GUI `.lml`, `.j` и шапка).
+
 ## 23.12 — сдвиг координат: литерал-выражение в скобках
 
 - `stage_code.py`: в `SetUnitPosition(u, 2090., (-8300.+dist))`

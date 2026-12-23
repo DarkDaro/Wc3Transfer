@@ -282,6 +282,68 @@ check('stage_code: предупреждение о include_monolith при па�
       'include_monolith=true' in bufm.getvalue(), bufm.getvalue()[-500:])
 
 
+# ---------- C3. stage_code: префикс функций донора в теле GUI .lml ----------
+tmpl = tempfile.mkdtemp(prefix='stfix_lmlpref_')
+srcl = os.path.join(tmpl, 'donor')
+tgtl = os.path.join(tmpl, 'target')
+wr(os.path.join(srcl, 'trigger', 'code.j'),
+   'function HeaderSleep takes nothing returns nothing\r\n'
+   '    call TriggerSleepAction(0)\r\n'
+   'endfunction\r\n')
+wr(os.path.join(srcl, 'trigger', 'Cat', '1-T.j'),
+   'function InitTrig_T takes nothing returns nothing\r\n'
+   '    call HeaderSleep()\r\n'
+   'endfunction\r\n')
+wr(os.path.join(srcl, 'trigger', 'Cat', '2-G.lml'),
+   'Action\r\n'
+   '    CustomScript\r\n'
+   "        Const : 'call HeaderSleep()'\r\n")
+wr(os.path.join(tgtl, 'trigger', 'code.j'),
+   'globals\r\nendglobals\r\n')
+wr(os.path.join(tgtl, 'trigger', 'catalog.lml'), "'SG': 'SG'\n")
+cfgl = os.path.join(tmpl, 'c.json')
+wr(cfgl, json.dumps({
+    'source': srcl.replace('\\', '/'),
+    'target': tgtl.replace('\\', '/'),
+    'mapping': {'pkl': 'transfer_mapping.pkl'},
+    'code': {
+        'enabled': True,
+        'folders': 'folders_rename',
+        'deploy_to': 'SG',
+        'include_monolith': False,
+        'shift_coords': {'enabled': False, 'dx': 0.0, 'dy': 0.0},
+        'func_prefix': 'SG',
+        'func_prefix_enabled': True,
+        'update_catalog': True,
+        'null_broken_gguits': False,
+        'allow_b': True,
+        'header_mode': 'append',
+    },
+}, ensure_ascii=False))
+wr(cfgwork.file(cfgl, 'transfer_mapping.json'), '{}')
+sys.argv = ['stage_code.py', cfgl]
+bufl = io.StringIO()
+with contextlib.redirect_stdout(bufl):
+    stage_code.main()
+_lml = _hj = None
+for _dp, _ds, _fs in os.walk(tgtl):
+    for _f in _fs:
+        if _f == '2-G.lml':
+            _lml = rd(os.path.join(_dp, _f))
+        elif _f == '1-T.j':
+            _hj = rd(os.path.join(_dp, _f))
+_hl = rd(os.path.join(tgtl, 'trigger', 'code.j'))
+check('stage_code: GUI .lml custom script получает префикс функций',
+      _lml is not None and 'SGHeaderSleep()' in _lml
+      and 'HeaderSleep()' not in _lml.replace('SGHeaderSleep()', ''),
+      bufl.getvalue()[-400:] + '\n' + str(_lml))
+check('stage_code: .j и шапка с тем же префиксом',
+      _hj is not None and 'SGHeaderSleep()' in _hj
+      and 'function SGHeaderSleep ' in _hl
+      and 'function HeaderSleep ' not in _hl,
+      str(_hj) + '\n' + _hl)
+
+
 # ---------- D. stage_verify: свои секции по новым ID ----------
 own = stage_verify.mapping_own_ids(
     {'ability:A00K': 'A280', 'buff:B000': 'BaZ0'})
