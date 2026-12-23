@@ -43,7 +43,7 @@ tool_then_fix.py — справка (--help).
 Поиск и ремонт if/elseif без then (и then не на строке условия).
 Без флагов — отчёт (dry-run), --fix — запись с бэкапом <имя>.bak_thenN.
 
-Флаги: --fix
+Флаги: --fix, --selftest
 
 Полное описание — шапка файла и docs/PROJECT_MAP.md.
 """

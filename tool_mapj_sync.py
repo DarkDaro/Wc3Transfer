@@ -37,6 +37,24 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import stage_geometry as sg
 
+_USAGE = """\
+tool_mapj_sync.py — справка (--help).
+
+Синхронизация map/war3map.j с war3map.w3r и war3mapUnits.doo: области
+gg_rct_*, юниты CreateAllUnits/CreatePlayerBuildings/CreatePlayerUnits,
+переменные gg_unit_* для ссылок из map/ и trigger/. Идемпотентен.
+
+Запуск:
+  python tool_mapj_sync.py <lni-карта> [--source <донор>] [--dx N] [--dy N]
+                           [--dry-run] [--quiet]
+  python tool_mapj_sync.py --selftest
+
+Флаги: --source, --dx, --dy, --dry-run, --quiet, --selftest
+
+Коды: 0 — синхронизировано/нечего делать, 2 — ошибка входа.
+Полное описание — шапка файла и docs/PROJECT_MAP.md.
+"""
+
 FUNC_RE = re.compile(r'^\s*function\s+([A-Za-z0-9_]+)\s+takes\s+.*?returns\s+.*$')
 END_RE = re.compile(r'^\s*endfunction\b')
 CALL_RE = re.compile(r'\bcall\s+([A-Za-z0-9_]+)\s*\(')
@@ -681,7 +699,7 @@ def main(argv=None):
     if '--selftest' in args:
         return selftest()
     if not args or '--help' in args:
-        print(__doc__ or 'tool_mapj_sync.py')
+        print(_USAGE)
         return 0
     tgt = None
     src = None

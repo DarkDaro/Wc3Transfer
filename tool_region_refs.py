@@ -29,6 +29,24 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import stage_geometry as sg
 import stage_code as sc
 
+_USAGE = """\
+tool_region_refs.py — справка (--help).
+
+Сверка ссылок gg_rct_*/gg_unit_* в дереве триггеров с картой. Недостающие
+области ищутся у донора (--source), добавляются в war3map.w3r со сдвигом
+(--dx/--dy); юниты сверяются парой (тип, creation_number) с war3mapUnits.doo.
+
+Запуск:
+  python tool_region_refs.py <lni-карта> [--source <донор>] [--dx N] [--dy N]
+                             [--apply] [--units-list <файл>] [--quiet]
+  python tool_region_refs.py --selftest
+
+Флаги: --source, --dx, --dy, --apply, --units-list, --quiet, --selftest
+
+Коды: 0 — всё разрешено, 1 — есть неразрешённые ссылки, 2 — ошибка входа.
+Полное описание — шапка файла и docs/PROJECT_MAP.md.
+"""
+
 REF_RE = re.compile(rb'\bgg_rct_[A-Za-z0-9_]+\b')
 UNIT_RE = re.compile(rb'\bgg_unit_[A-Za-z0-9_]+\b')
 SCAN_EXT = ('.j', '.lml', '.txt')
@@ -293,7 +311,7 @@ def sync_regions(tgt_root, src_root, dx, dy, dry=False, log=print,
 def main(argv):
     args = argv[1:]
     if not args or '--help' in args:
-        print(__doc__ if __doc__ else 'tool_region_refs.py — сверка gg_rct_/gg_unit_')
+        print(_USAGE)
         return 0
     if '--selftest' in args:
         return selftest()
