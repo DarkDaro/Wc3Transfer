@@ -919,6 +919,31 @@ def main():
                   'null-конверт работает по старому' % ex)
             geom_unit_refs = set()
 
+    def _gg_null_text(text):
+        # 21.09: битые gg_unit_XXX_YYYY -> null (включено по умолчанию).
+        # Юнит-тип сверяется с map/war3mapUnits.doo ПРИЁМНИКА: редактор
+        # объявляет gg_unit только для юнитов, стоящих на карте. Ссылка
+        # на отсутствующий тип = undefined переменная -> каскад ошибок.
+        # 23.12: общий проход для .j, шапки и GUI-.lml (раньше .lml
+        # оставался с донорскими gg_unit_*).
+        if not (cfg['code'].get('null_broken_gguits', True)
+                and map_units is not None):
+            return text
+
+        def _rep(m):
+            ref = m.group(0)
+            if ref in map_unit_refs or ref in geom_unit_refs:
+                return ref
+            # 23.12: тип есть, но пары (тип, creation_number) нет —
+            # редактор такую переменную не объявит, тоже null.
+            if (m.group(1).lower() not in map_units
+                    and m.group(1) not in map_units) or \
+                    ref not in map_unit_refs:
+                null_hits.add(ref)
+                return 'null'
+            return ref
+        return re.sub(r'gg_unit_([A-Za-z0-9]{4})_\w+', _rep, text)
+
     # 20.09 fix №3: однопроходная замена литералов. Цикл замен подряд
     # давал ЦЕПНЫЕ подмены (A001->B002, затем свежевставленный B002->X003).
     # Один re.sub по всем токенам сразу: вставленный new повторно не матчится.
@@ -1564,24 +1589,8 @@ def main():
         # (s2 == s — копия как есть), иначе чистые триггеры молча
         # терялись. dst-правила те же (v6: плоско + префикс папки).
 
-        # 21.09: битые gg_unit_XXX_YYYY -> null (включено по умолчанию). Юнит-тип сверяется с map/war3mapUnits.doo
-        # ПРИЁМНИКА: редактор объявляет gg_unit только для юнитов,
-        # стоящих на карте. Ссылка на отсутствующий тип = undefined
-        # переменная -> каскад ошибок компиляции.
-        if cfg['code'].get('null_broken_gguits', True) and map_units is not None:
-            def _gg_null(m):
-                ref = m.group(0)
-                if ref in map_unit_refs or ref in geom_unit_refs:
-                    return ref
-                # 23.12: тип есть, но пары (тип, creation_number) нет —
-                # редактор такую переменную не объявит, тоже null.
-                if (m.group(1).lower() not in map_units
-                        and m.group(1) not in map_units) or \
-                        ref not in map_unit_refs:
-                    null_hits.add(ref)
-                    return 'null'
-                return ref
-            s2 = re.sub(r'gg_unit_([A-Za-z0-9]{4})_\w+', _gg_null, s2)
+        # 21.09: битые gg_unit_XXX_YYYY -> null (общий проход, 23.12)
+        s2 = _gg_null_text(s2)
 
         if True:
             # 20.10: раскладка общим правилом _dst — flat (префикс папки в
@@ -1606,13 +1615,6 @@ def main():
         print('сдвиг координат: снято лишних скобок «).)»: %d '
               '(порча унаследована от донора; донор на диске не менялся)'
               % shift_stats['repaired'])
-    # 21.09: отчёт null-конверта
-    if null_hits:
-        print('битых gg_unit -> null: %d переменных (%d типов)' % (len(null_hits), len({h[8:12] for h in null_hits})))
-    elif map_units is not None:
-        print('битых gg_unit не найдено')
-    if map_units is not None and not map_units:
-        print('ВНИМАНИЕ: doo приёмника пуст/не найден — null-конверт пропущен')
     if b_hits and not allow_b:
         print('ВНИМАНИЕ: B-литералы НЕ заменены (нужен контекст, --allow-b)')
 
@@ -1684,6 +1686,8 @@ def main():
             # тоже зовёт функции шапки донора — префикс функций как в .j.
             if prefix_sub is not None:
                 body = prefix_sub(body)
+            # 23.12: битые gg_unit_* в теле GUI-триггера -> null (как в .j)
+            body = _gg_null_text(body)
             io.open(d, 'wb').write(body.encode('utf-8'))
             if _enc != 'utf-8':
                 print('ВНИМАНИЕ: GUI-.lml донора %s был не в UTF-8 — '
@@ -1750,18 +1754,7 @@ def main():
             hs2 = shift_coords_in_code(hs2, shift_xy[0], shift_xy[1], shift_stats,
                                        'code.j')
         # 21.09: null-конверт и в шапке (code.j донора тоже ссылается на юнитов)
-        if cfg['code'].get('null_broken_gguits', True) and map_units is not None:
-            def _gg_null_h(m):
-                ref = m.group(0)
-                if ref in map_unit_refs or ref in geom_unit_refs:
-                    return ref
-                if (m.group(1).lower() not in map_units
-                        and m.group(1) not in map_units) or \
-                        ref not in map_unit_refs:
-                    null_hits.add(ref)
-                    return 'null'
-                return ref
-            hs2 = re.sub(r'gg_unit_([A-Za-z0-9]{4})_\w+', _gg_null_h, hs2)
+        hs2 = _gg_null_text(hs2)
         if header_mode == 'append':
             # 21.09 v2: globals донора НЕ дописываются в конец —
             # редактор собирает все globals в ОДНУ секцию в начале
@@ -2141,6 +2134,13 @@ def main():
             except Exception as _e:
                 print('ВНИМАНИЕ: region_refs после code не выполнен: %s' % _e)
 
+    # 21.09: отчёт null-конверта (23.12: после .j, .lml и шапки)
+    if null_hits:
+        print('битых gg_unit -> null: %d переменных (%d типов)' % (len(null_hits), len({h[8:12] for h in null_hits})))
+    elif map_units is not None:
+        print('битых gg_unit не найдено')
+    if map_units is not None and not map_units:
+        print('ВНИМАНИЕ: doo приёмника пуст/не найден — null-конверт пропущен')
     # 20.09: запись манифеста деплоя (purge следующего прогона).
     # header_block: имя header-блока в code.j (append-режим), если писали.
     # merge_section: манифест общий с globals/code_cut — пишем

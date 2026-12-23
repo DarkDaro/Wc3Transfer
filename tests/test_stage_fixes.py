@@ -12,6 +12,7 @@ import contextlib
 import io
 import json
 import os
+import struct
 import sys
 import tempfile
 
@@ -342,6 +343,61 @@ check('stage_code: .j и шапка с тем же префиксом',
       and 'function SGHeaderSleep ' in _hl
       and 'function HeaderSleep ' not in _hl,
       str(_hj) + '\n' + _hl)
+
+
+# ---------- C4. stage_code: gg_unit_* вне карты -> null в GUI .lml ----------
+tmpg = tempfile.mkdtemp(prefix='stfix_gglml_')
+srcg = os.path.join(tmpg, 'donor')
+tgtg = os.path.join(tmpg, 'target')
+wr(os.path.join(srcg, 'trigger', 'Cat', '1-G.lml'),
+   'Action\r\n'
+   '    SetUnitAnimation\r\n'
+   '        Var   : gg_unit_ncop_0057\r\n'
+   "        Const : 'Stand Work'\r\n"
+   '    SetUnitAnimation\r\n'
+   '        Var   : gg_unit_n001_0001\r\n'
+   "        Const : 'Stand Work'\r\n")
+wr(os.path.join(tgtg, 'trigger', 'catalog.lml'), "'FW': 'FW'\n")
+wr(os.path.join(tgtg, 'trigger', 'code.j'), 'globals\r\nendglobals\r\n')
+os.makedirs(os.path.join(tgtg, 'map'))
+_unit = bytearray(111)
+_unit[0:4] = b'n001'
+struct.pack_into('<i', _unit, 107, 1)
+with open(os.path.join(tgtg, 'map', 'war3mapUnits.doo'), 'wb') as _f:
+    _f.write(b'W3do' + struct.pack('<2iI', 8, 11, 1) + bytes(_unit))
+cfgg = os.path.join(tmpg, 'c.json')
+wr(cfgg, json.dumps({
+    'source': srcg.replace('\\', '/'),
+    'target': tgtg.replace('\\', '/'),
+    'mapping': {'pkl': 'transfer_mapping.pkl'},
+    'code': {
+        'enabled': True,
+        'folders': 'folders_rename',
+        'deploy_to': 'FW',
+        'include_monolith': False,
+        'shift_coords': {'enabled': False, 'dx': 0.0, 'dy': 0.0},
+        'func_prefix': 'FW',
+        'func_prefix_enabled': True,
+        'update_catalog': True,
+        'null_broken_gguits': True,
+        'allow_b': True,
+        'header_mode': 'append',
+    },
+}, ensure_ascii=False))
+wr(cfgwork.file(cfgg, 'transfer_mapping.json'), '{}')
+sys.argv = ['stage_code.py', cfgg]
+bufg = io.StringIO()
+with contextlib.redirect_stdout(bufg):
+    stage_code.main()
+_glml = None
+for _dp, _ds, _fs in os.walk(tgtg):
+    for _f in _fs:
+        if _f == '1-G.lml':
+            _glml = rd(os.path.join(_dp, _f))
+check('stage_code: gg_unit вне карты -> null в GUI .lml',
+      _glml is not None and 'Var   : null' in _glml
+      and 'gg_unit_n001_0001' in _glml and 'ncop' not in _glml,
+      bufg.getvalue()[-300:] + '\n' + str(_glml))
 
 
 # ---------- D. stage_verify: свои секции по новым ID ----------
