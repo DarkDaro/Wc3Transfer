@@ -123,7 +123,7 @@ description: "Журнал граблей Wc3Transfer: что сломалось
     (TESTS_MIN), а число тестов в README RU/ENG, `docs/overview.md`,
     `docs/roadmap.md`, `docs/project-wc3transfer.md` и
     `scripts/gh_set_repo_desc.py` обновляется руками (23.12: 53 -> 63;
-    24.12: 63 -> 69 -> 70). Забыли — доки расходятся с `run_tests.py --list`.
+    24.12: 63 -> 69 -> 70 -> 71). Забыли — доки расходятся с `run_tests.py --list`.
     Правило: добавил тест — сверь `scripts/run_tests.py --list` и обнови
     число во всех перечисленных местах.
 

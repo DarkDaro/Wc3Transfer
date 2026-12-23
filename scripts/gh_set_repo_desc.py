@@ -10,7 +10,7 @@ REPO = 'DarkDaro/Wc3Transfer'
 DESCRIPTION = (
     'Перенос и обслуживание карт Warcraft 3 в lni-формате (w3x2lni): '
     'объекты, триггеры, ассеты, геометрия. GUI на CustomTkinter, '
-    'автотесты 70/70, CI на Python 3.10-3.13.'
+    'автотесты 71/71, CI на Python 3.10-3.13.'
 )
 TOPICS = ['warcraft3', 'w3x2lni', 'jass', 'python', 'customtkinter']
 

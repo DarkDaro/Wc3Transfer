@@ -284,7 +284,7 @@ set of operating rules and field observations:
 ## CI: automatic checks on code and test changes
 
 On a push to main (and on pull requests) that changes code, tests,
-dependencies or the workflow, GitHub Actions runs all 70 project tests on
+dependencies or the workflow, GitHub Actions runs all 71 project tests on
 four Python versions — 3.10, 3.11, 3.12, 3.13
 (`.github/workflows/run-tests.yml`). Commits touching only documentation
 metadata (`*.md`, `docs/**`, `knowledge/**`, `archive/**`, `.gitignore`,

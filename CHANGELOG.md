@@ -1,5 +1,18 @@
 # Список изменений Wc3Transfer
 
+## 24.12 — фикс: selftest tool_then_fix под CRLF; гейт всех --selftest (71 тест)
+
+- `tool_then_fix.py --selftest`: 3 ожидания оставались с LF после перехода
+  записи `.j` на CRLF (`8fd3e2a`), самотест падал 7/10; ожидания 2/3/7
+  приведены к CRLF и проверяют отсутствие одиночных LF (10/10).
+- Новый `tests/test_tool_selftests.py`: запускает `--selftest` у всех
+  корневых `tool_*.py`, где он есть (26 инструментов), требует код 0 и
+  непустой вывод. 70 -> 71 тест; счётчики обновлены в README RU/ENG,
+  overview, roadmap, project-wc3transfer, `scripts/gh_set_repo_desc.py`.
+- Причина пропуска: `tests/test_then_fix.py` проверял функции точечно и
+  читал файл в текстовом режиме (CRLF -> LF), а встроенный selftest не
+  запускался; теперь это ловит отдельный гейт.
+
 ## 24.12 — фикс: границы geometry.offset по w3e приёмника; хвосты аудита
 
 - `transfer_run.validate_cfg`: проверка `geometry.offset` брала фиксированные

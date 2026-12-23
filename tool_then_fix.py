@@ -481,7 +481,8 @@ def selftest():
         rc = process_path(d2, do_fix=True, out=out.append)
         got2 = io.open(p2, 'rb').read().decode('utf-8')
         check('2 elseif без then — вставлен then',
-              rc == 0 and '    elseif b then\n' in got2, repr(got2))
+              rc == 0 and '    elseif b then\r\n' in got2
+              and '\n' not in got2.replace('\r\n', ''), repr(got2))
 
         # 3. многострочное условие с пустым /* */ — сборка в строку
         d3 = os.path.join(tmp, 'd3')
@@ -497,11 +498,11 @@ def selftest():
         out = []
         rc = process_path(d3, do_fix=True, out=out.append)
         got3 = io.open(p3, 'rb').read().decode('utf-8')
-        want3 = ('function F takes unit u returns nothing\n'
-                 '    if GetWidgetLife(u) > 0.405 and IsUnitEnemy(u, p) then\n'
-                 '        call Action()\n'
-                 '    endif\n'
-                 'endfunction\n')
+        want3 = ('function F takes unit u returns nothing\r\n'
+                 '    if GetWidgetLife(u) > 0.405 and IsUnitEnemy(u, p) then\r\n'
+                 '        call Action()\r\n'
+                 '    endif\r\n'
+                 'endfunction\r\n')
         check('3 многострочное условие собрано в одну строку',
               rc == 0 and got3 == want3, repr(got3))
 
@@ -573,7 +574,8 @@ def selftest():
         rc = process_path(d7, do_fix=True, out=out.append)
         got7 = io.open(p7, 'rb').read().decode('utf-8')
         check('7 then отдельной строкой — собран в строку if',
-              rc == 0 and '    if a then\n' in got7, repr(got7))
+              rc == 0 and '    if a then\r\n' in got7
+              and '\n' not in got7.replace('\r\n', ''), repr(got7))
 
         print('=== САМОТЕСТ: %d/%d прошло' % (ok, total))
         return 0 if ok == total else 1
