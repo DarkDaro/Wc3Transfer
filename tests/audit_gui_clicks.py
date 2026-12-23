@@ -137,6 +137,26 @@ if hasattr(tg, 'subprocess'):
             pass
     tg.subprocess.Popen = _FakePopen
 
+# 23.12: меню «▾» истории путей и контекстные меню: m.post()/tk_popup()
+# на Windows входят в модальный цикл меню и не возвращают управление до
+# выбора пункта — автоклик зависал на первой кнопке «▾». Показ меню
+# подменяем записью, коллбэк кнопки при этом отрабатывает целиком.
+orig['Menu.post'] = tk.Menu.post
+orig['Menu.tk_popup'] = tk.Menu.tk_popup
+menu_posts = []
+
+
+def _mock_menu_post(self, *a, **k):
+    menu_posts.append(('post', a))
+
+
+def _mock_menu_popup(self, *a, **k):
+    menu_posts.append(('popup', a))
+
+
+tk.Menu.post = _mock_menu_post
+tk.Menu.tk_popup = _mock_menu_popup
+
 # изоляция от рабочего конфига машины (см. test_nav_gui / smoke_gui)
 tg.HERE = REPO
 tg.CFG = CFG_PATH
@@ -465,6 +485,7 @@ def main():
     print('  сегментов пройдено: %d значений' % len(seg_tested))
     print('  перехвачено вызовов: _run=%d, _bg=%d, тостов=%d'
           % (len(calls['run']), len(calls['bg']), len(calls['toast'])))
+    print('  меню (показ замокан): %d' % len(menu_posts))
 
     if not tested:
         fail('ни одна кнопка не нажата')
@@ -515,6 +536,10 @@ if __name__ == '__main__':
                 tg.subprocess.Popen = orig['subprocess.Popen']
             if 'simpledialog.askstring' in orig:
                 simpledialog.askstring = orig['simpledialog.askstring']
+            if 'Menu.post' in orig:
+                tk.Menu.post = orig['Menu.post']
+            if 'Menu.tk_popup' in orig:
+                tk.Menu.tk_popup = orig['Menu.tk_popup']
             if '_save_last_cfg' in orig:
                 tg._save_last_cfg = orig['_save_last_cfg']
             if '_restore_last_cfg' in orig:
