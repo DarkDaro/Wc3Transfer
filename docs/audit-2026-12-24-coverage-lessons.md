@@ -194,9 +194,10 @@
   (`8fd3e2a`); `tests/test_then_fix.py` этого не видел, т.к. читал файл
   в текстовом режиме и не вызывал selftest. Ожидания исправлены (10/10),
   добавлен `tests/test_tool_selftests.py` (26 инструментов, 71 тест).
-- Тяжёлый `test_gui_audits.py` перезапущен отдельно (см. результат в
-  чате/логе прогона) — GUI не менялся, но полный набор теперь проверяется
-  после аудита.
+- Тяжёлый `test_gui_audits.py` перезапущен отдельно после правок: все 6
+  аудитов PASS (`audit_gui_buttons_map`, `audit_gui_selectors`,
+  `smoke_gui`, `audit_gui_layout`, `audit_gui_clicks`, `e2e_gui_repair`),
+  код выхода 0. GUI не менялся.
 
 ## Артефакты
 
