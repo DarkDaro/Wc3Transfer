@@ -84,6 +84,31 @@
   --allow-naked-donor`): ошибок 0, предупреждений 9. В LOWWWW 6236 файлов
   (116.3 MB, включая `_shift_backup_LOWWWW`).
 
+## Обслуживание после прогонов: gg_unit -> null и префикс в GUI .lml
+
+- `tool_unit_null.py` (новый): dry-run по LOWWWW нашёл 77 имён
+  `gg_unit_*`, 383 вхождения в 25 файлах (все `.j`, кроме активных `.lml`
+  с 210 `Var :`). `--apply` заменил 383 ссылки на `null`, бэкап —
+  `C:\AgentLetta\LOWWWW_unit_null_backup\20261223-055328\` (manifest.txt,
+  25 файлов). Повторный скан: 0 битых. Остались только комментарии в 4
+  `.j` (8 строк) — вне кода, верно пропущены.
+- Префикс функций FW в GUI-триггерах: `stage_code.py` не прогонял
+  `prefix_sub` по телу `.lml`, поэтому custom script из 2 файлов FW
+  звал функции шапки без префикса. В LOWWWW заменено 26 вызовов в
+  `01-Инициализация/2-Initialization.lml` (2: `Trig_Preload_units_Actions`,
+  `PreloadEffect`) и `04-MapSistems/21-multiboard periodic restore.lml`
+  (24: `MultiboardSetItemValueNorm` 20, `SetMultiboardTimer` 4); бэкап —
+  `C:\AgentLetta\LOWWWW_fw_lml_prefix_backup\20261223-055621\`.
+  В `stage_code.py` правка в `prefix_sub` для `.lml` (тест C3 в
+  `tests/test_stage_fixes.py`); донорские `.j` и шапка префикс уже
+  получали. Оставшиеся 29 вызовов без префикса — в 9 Disab-файлах
+  родной карты (вне компиляции).
+- `tool_lml_check.py` после правок: 32 E7 (многострочные кавычки в
+  `PlayersINIT*` и `*-Init*.lml`, было до нас), в изменённых файлах
+  ошибок нет.
+- `verify` (`ufs_config.json --stage verify --allow-naked-donor`):
+  ошибок 0, предупреждений 9 (те же штатные); изменений карты 0.
+
 ## Общие замечания
 
 - Во всех трёх verify одни и те же штатные предупреждения: сырой
