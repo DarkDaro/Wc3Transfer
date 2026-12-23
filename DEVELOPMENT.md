@@ -36,6 +36,8 @@ python transfer_run.py --rollback    # откат к бэкапу последн
 python transfer_run.py --status      # состояние
 python transfer_run.py --reset       # сброс прогресса для текущей пары
 python transfer_run.py --config X.json   # другой конфиг (другая пара карт)
+python transfer_run.py --skip-stage verify --all   # отключить этап на один прогон (можно несколько)
+python scripts/run_scenario.py lowwww_clean --skip-heavy   # повторяемый сценарий (--list, --only, --from, --keep-going)
 ```
 
 ### GUI
@@ -189,10 +191,17 @@ LmlParse.h; script/core/slk/frontend_lml.lua).
 - `import`: copy_dirs (resource/sound), exclude_paths (UI, loadingscreen,
   minimap и т.п.), check_missing_refs, allow_override;
 - `code`: deploy_to (имя папки триггеров в приёмнике; пустое значение
-  означает UFS), folders (раскладка flat/folders), include_monolith,
-  allow_b, only_dirs, header_mode (append), func_prefix,
-  func_prefix_enabled (галочка «Префикс функций»), update_catalog,
-  null_broken_ggunit;
+  означает UFS), folders (раскладка flat/folders), include_monolith
+  (по умолчанию false), allow_b, only_dirs, header_mode (append),
+  func_prefix, func_prefix_enabled (галочка «Префикс функций»),
+  update_catalog, null_broken_ggunit; функции с именами автогенерации
+  World Editor (`we_autogen.py`) получают префикс из deploy_to, даже
+  когда func_prefix выключен;
+- `import_trig` (импорт триггеров отдельной папки, вне пайплайна):
+  disabled, deploy_to (папка в trigger/), map_units, use_geometry_map,
+  null_broken_gguits, unit_ref_map ({старое: новое}), autogen_prefix
+  (префикс автоген-функций редактора; пусто = из deploy_to, `210-UFS`
+  -> `UFS_`); `map/war3map.j` приёмника не изменяется;
 - `geometry`: enabled, offset [dx,dy], recount_z;
 - `testspawn`: enabled, heroes (пусто означает все из deps), items, rect;
 - `mapping`: mode (smart/replace_std/custom_only), prebuilt_dir (обязательно
@@ -477,8 +486,12 @@ Fast-движок меняет внутреннюю обработку, но н�
   поднимают Xvfb; `--tests`-ступень pipeline.sh — опционально).
   22.12: без bash (Windows/cmd) — `python scripts/run_tests.py` или
   `scripts\run_tests.bat`; фильтр по имени теста — лишний аргумент.
-  Регрессионного прогона
-  ВСЕГО пайплайна на тестовой паре карт одной командой по-прежнему нет.
+  Повторяемый регрессионный прогон пары карт — `scripts/run_scenario.py`
+  + `scripts/scenarios/*.json` (23.12): шаги с командами, логом, тегами
+  и `soft`/`fatal`; для LOWWWW — `scripts/scenarios/lowwww_clean.json`,
+  тяжёлые шаги отключаются `--skip-heavy`/`--skip`/`--skip-stage`.
+  Универсального сценария для произвольной пары карт нет — копия JSON
+  с путями и конфигами под нужную пару.
 
 ## 10. Известные грабли (коротко)
 
@@ -503,6 +516,19 @@ Fast-движок меняет внутреннюю обработку, но н�
   при этом regex `entry_name` допускает оба вида (латентный «переезд» записи
   из `<NNN-dep>` в `<dep>` при повторных прогонах исправлен дым-тестом).
   В live-каталогах редактора ключи кавыченные: оба вида читаются.
+- 23.12: автоген World Editor не править в `map/war3map.j` (редактор
+  перезаписывает его при сохранении карты). Импортируемый/переносимый
+  код сверяется со словарём `we_autogen.py`; совпавшие объявления и
+  вызовы получают префикс (`import_trig.autogen_prefix` или из
+  `deploy_to`), иначе JASSHelper падает `Function redeclared`
+  (`CreateBuildingsForPlayer0` из `CODE-UFS`).
+- 23.12: после правок `war3map.w3r`/`war3mapUnits.doo`/триггеров
+  проверять `tool_mapj_sync.py <карта> --dry-run` (ожидается «изменений
+  нет»); code-only области донора подтягивает `tool_region_refs.py`.
+- 23.12: значения `dictionaries/defaults.yaml` и
+  `appdicts.FALLBACK_DEFAULTS` должны совпадать (сверяет
+  `tests/test_dicts.py`): `code.include_monolith` разошёлся (в yaml
+  оставался true при false в коде и всех конфигах), исправлено.
 
 ## 11. История и контекст
 

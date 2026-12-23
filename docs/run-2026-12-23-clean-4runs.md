@@ -2,8 +2,8 @@
 дата: 2026-12-23
 проект: Wc3Transfer
 ветка: main
-коммит: a7b9449
-статус: чистый прогон UFS -> импорт CODE-UFS -> SG -> FW выполнен, war3map.j синхронизирован с w3r/doo, verify 0 ошибок
+коммит: 854f373
+статус: чистый прогон UFS -> импорт CODE-UFS -> SG -> FW выполнен, war3map.j синхронизирован с w3r/doo; после фикса автоген-функций CODE-UFS переимпортирован, verify 0 ошибок
 ---
 
 # Чистый прогон LOWWWW с импортом CODE-UFS и синхронизацией war3map.j (23.12.2026)
@@ -89,6 +89,29 @@ code-only области донора (`CreateRegions` в `map/war3map.j` UFS10)
    - globals: `variable.lml` +28 переменных;
    - geometry отключена; verify: ошибок 0, предупреждений 9.
 
+5. **Повторный импорт после фикса автоген-функций** (`854f373`,
+   `фикс: словарь автоген-функций редактора и префикс при импорте`):
+   - причина: `54-UFS other.j` из `CODE-UFS` содержал объявления
+     `CreateBuildingsForPlayer0..9`, которые World Editor генерирует в
+     `map/war3map.j`; JASSHelper падал `Function redeclared:
+     CreateBuildingsForPlayer0`;
+   - `stage_import_trig.py C:\AgentLetta\CODE-UFS C:\AgentLetta\LOWWWW
+     --deploy-to 210-UFS --config ufs_config.json`: 53 файла, в
+     `54-UFS other.j` 20 замен (`UFS_CreateBuildingsForPlayer0..9` —
+     10 объявлений и 10 вызовов), `gg_unit -> юниты карты` 39 вхождений
+     (в `54-UFS other.j` 16); не префиксованных автоген-функций в
+     `trigger/210-UFS` нет; `map/war3map.j` не изменён;
+   - сдвиги повторно: `210-UFS (640, 544)` — 7 файлов, 116 сдвигов
+     (`CreateUnit` 36, `Location` 80), бэкап `20261223-080101`;
+     `42-UFS RunesLib.j (14080, 512) --vars --apply` — 4 сдвига
+     (`s__RunesLib__x/y`), бэкап `20261223-080108`;
+   - `tool_unit_null.py LOWWWW`: битых `gg_unit_*` нет (0);
+     `tool_mapj_sync.py LOWWWW --dry-run`: изменений нет (w3r 257,
+     юнитов doo 102); `verify`: ошибок 0, предупреждений 9;
+   - `war3map.j` не правился при переимпорте (mtime 07:04:28, до
+     переимпорта 08:01; против бэкапа `20261223-070139` те же +250
+     строк от синка, замен/удалений 0).
+
 ## Контроль после прогонов
 
 - `tool_mapj_sync.py LOWWWW --dry-run`: «изменений нет (w3r 257,
@@ -120,14 +143,22 @@ code-only области донора (`CreateRegions` в `map/war3map.j` UFS10)
   `LOWWWW_unit_null_backup/20261223-070204/`,
   `LOWWWW_region_refs_backup/<штамп>/`,
   `LOWWWW_mapj_sync_backup/20261223-070139..070428/`.
-- Логи: `%TEMP%/opencode/clean4_{ufs,sg,fw,service,verify}.log`,
-  статус `clean4_status.txt`; скрипт `%TEMP%/opencode/run3_clean.ps1`.
-- Коммиты: `df925a1`, `f231185`, `a7b9449`.
+- Логи первого прогона: `%TEMP%/opencode/clean4_{ufs,sg,fw,service,verify}.log`,
+  статус `clean4_status.txt`; временный `run3_clean.ps1` заменён
+  проектным сценарием `scripts/scenarios/lowwww_clean.json` +
+  `scripts/run_scenario.py` (коммит `de1f7c6`), логи сценария — в `logs/`.
+- Повторный импорт/сдвиги после фикса:
+  `LOWWWW_import_trig_backup/20261223-080051/`,
+  `LOWWWW/_shift_backup_LOWWWW/20261223-080101..080108/`.
+- Коммиты: `df925a1`, `f231185`, `a7b9449`, `2cd4b73`, `de1f7c6`, `fc57674`, `854f373`.
 
 ## Следующие шаги
 
-- Пользователь открывает `LOWWWW` в World Editor и пересохраняет карту;
-  после пересохранения `war3map.j` пересобирается редактором уже с
-  257 областями и 114 юнитами, ручной синк больше не нужен.
+- Пользователь открывает `LOWWWW` в World Editor и пересохраняет карту
+  (автоген редактора в `war3map.j` перезапишется сам, дублей
+  `CreateBuildingsForPlayerN` больше нет); проверить сборку JASSHelper
+  и карту в игре.
 - При правках триггеров вне редактора достаточно повторить
   `tool_mapj_sync.py LOWWWW --dry-run` (при необходимости `--apply`).
+- После нового импорта `CODE-UFS` сдвиги повторить сценарием: импорт
+  сбрасывает координаты файлов `210-UFS` к донорским.

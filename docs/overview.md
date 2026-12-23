@@ -24,30 +24,43 @@ description: "МАСТЕР-заметка по Утилите Трансфер (
   `python transfer_gui_ctk.py` или лаунчер `Утилита переноса.bat`
   (сверяется с GitHub и обновляет копию); CLI — `transfer_run.py`.
 
-## Состояние (23.12, v6.19.0)
+## Состояние (23.12, v6.20.0)
 
-- 46 файлов `tests/test_*.py` (CI — матрица 3.10–3.13), полный прогон —
+- 53 файла `tests/test_*.py` (CI — матрица 3.10–3.13), полный прогон —
   `bash scripts/run_tests.sh` или `python scripts/run_tests.py`.
-- GUI v6.19.0: 7 вкладок (Ctrl+1…7, включая «Аудит»), 81 кнопка
+- GUI v6.20.0: 7 вкладок (Ctrl+1…7, включая «Аудит»), 81 кнопка
   `self.b_*` / 25 подокон (гейт `tests/audit_gui_buttons_map.py` на AST),
-  окно «Обновить с GitHub...» сохраняет все файлы пользователя через
-  `app_update` и шагом 7/7 проверяет `tool_integrity.py`.
-- `tool_integrity.py`: полные регистры CORE/TOOLS_MIN/AUX_STAGES/
-  BATS/BATS_ANSI/BATS_OWNER/GATES/GATES_AUX; карта `PROJECT_MAP.md`
-  обязана упоминать все корневые скрипты и `tool_*.py`, битая ссылка
-  на скрипт и расхождение версии карты с `APP_VERSION` = ПРОВАЛ;
-  самотест 13/13, `tests/test_integrity_registry.py`.
-- `tool_region_refs.py` (обслуживание, CLI): сверка `gg_rct_*`/`gg_unit_*`
-  с картой, недостающие области у донора со сдвигом, `--apply` с бэкапом.
-- 21.12: чекеры code_check/cjass_check/trig_scan/gg_null/trigger_check
-  доведены на боевых картах: code_check 0 ошибок (4 реальных
-  предупреждения GG_*: BD, GPMCalcul, SwapHeroGroup1/2), trig_scan
-  0 находок, gg_null 0 битых, preflight --skip-build ГОТОВО (0 ошибок).
-- 20.12: боевые прогоны FW -> LOWWWWNEW и LG -> LOWWWW222 (verify
-  0 ошибок), then-ремонт и ремонт каталогов с бэкапами.
+  все галочки подокон и главного окна читаются из конфига карты и
+  пишутся в него; окно «Обновить с GitHub...» сохраняет файлы
+  пользователя через `app_update` и шагом 7/7 проверяет `tool_integrity.py`.
+- `tool_integrity.py`: полные регистры CORE (15) / TOOLS_MIN (31) /
+  AUX_STAGES / BATS / BATS_ANSI / BATS_OWNER / GATES / GATES_AUX; карта
+  `PROJECT_MAP.md` обязана упоминать все корневые скрипты и `tool_*.py`,
+  битая ссылка на скрипт и расхождение версии карты с `APP_VERSION` =
+  ПРОВАЛ; самотест 13/13, `tests/test_integrity_registry.py`.
+- `we_autogen.py` (23.12): словарь стандартных автоген-функций World
+  Editor (`CreateRegions`, `InitSounds`, `CreateBuildingsForPlayerN`,
+  `CreateNeutral*`, ...); импорт триггеров (`import_trig.autogen_prefix`)
+  и `stage_code.py` дают совпавшим функциям префикс, `map/war3map.j`
+  не правится.
+- Прогон LOWWWW 23.12: UFS -> импорт `CODE-UFS` в `210-UFS` -> сдвиги ->
+  `unit_null`/`region_refs` -> SG -> FW -> verify 0 ошибок / 9
+  предупреждений; `war3map.j` синхронизирован с w3r/doo
+  (`tool_mapj_sync.py`); после фикса автогена переимпорт дал
+  `UFS_CreateBuildingsForPlayer0..9`, сдвиги повторены. Отчёт —
+  `docs/run-2026-12-23-clean-4runs.md`.
+- `scripts/run_scenario.py` + `scripts/scenarios/lowwww_clean.json`:
+  повторяемый сценарий прогона; `transfer_run.py --skip-stage STAGE` и
+  `--skip-heavy`/`--skip` отключают этапы/шаги без правки конфига.
+- `defaults.yaml` и `appdicts.FALLBACK_DEFAULTS` совпадают по значениям
+  (`include_monolith=false`, `test_dicts`); `tool_region_refs.py` и
+  `tool_mapj_sync.py` синхронизируют w3r/doo/`war3map.j`.
 - Детали и история — `CHANGELOG.md`, `docs/roadmap.md`,
+  `docs/run-2026-12-23-clean-4runs.md`,
   `docs/audit-2026-12-23-project-map.md`,
   `docs/audit-2026-12-20-scripts-consistency-plan.md`.
+- Открыто: пересохранение LOWWWW в World Editor и сборка JASSHelper,
+  проверка в игре (TD-09); TD-10 и TD-26 — контроль.
 
 ## Состояние (по CHANGELOG репо, 25.10 — история)
 
@@ -74,8 +87,9 @@ description: "МАСТЕР-заметка по Утилите Трансфер (
 
 | Как | Что |
 | --- | --- |
-| `python transfer_run.py --all` | Весь пайплайн; флаги `--plan --dry-run --stage X --loop --rollback --status --reset --remap` |
+| `python transfer_run.py --all` | Весь пайплайн; флаги `--plan --dry-run --stage X --loop --rollback --status --reset --remap --skip-stage STAGE` |
 | `python stage_<имя>.py <конфиг>` | Одиночный этап |
+| `python scripts/run_scenario.py lowwww_clean` | Повторяемый сценарий прогона (`--skip-heavy`, `--list`, `--only`, `--from`) |
 
 CLI-нюансы: рабочие файлы живут рядом с конфигом (`cfg_dir()`), пары карт
 разводятся копиями конфига (`--config имя.json`). Dry-run НЕ меняет

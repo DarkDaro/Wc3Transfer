@@ -27,7 +27,7 @@ English version: [README_EN.md](README_EN.md).
 | `import` | копирование ассетов (resource/sound) по deps; конфликты имён сравниваются по md5 (одинаковый контент пропускается, разный получает `_vN` рядом); игровые пути (Abilities/Units/ReplaceableTextures) при выключенном перехвате тоже идут `_vN`-рядом; renames применяются к таблицам в том же прогоне |
 | `mapping` | сопоставление ID донор → приёмник по свежему `deps_result.json`; режимы `smart`, `replace_std`, `custom_only` |
 | `tables` | перенос секций ini-таблиц (unit/ability/buff/item/upgrade) с новыми ID |
-| `code` | перенос папок триггеров донора с заменой литералов `'Xyyy'` по маппингу; раскладка «одна папка» или «папки как у донора» |
+| `code` | перенос папок триггеров донора с заменой литералов `'Xyyy'` по маппингу; раскладка «одна папка» или «папки как у донора»; функции с именами автогенерации World Editor (`CreateRegions`, `InitSounds`, `CreateBuildingsForPlayerN`...) получают префикс (`we_autogen.py`), чтобы не было `Function redeclared` с `war3map.j` |
 | `code_cut` | вырезка функций из монолита `war3map.j` донора (BFS по вызовам) |
 | `globals` | перенос блока `globals` из `war3map.j` донора |
 | `geometry` | вставка декорации и юнитов в `war3map.doo` / `Units.doo` со смещением; опционально рельеф w3e (`geometry.w3e.enabled`) |
@@ -98,6 +98,12 @@ English version: [README_EN.md](README_EN.md).
   lni→w3x во временную папку; вердикт ГОТОВО/НЕ ГОТОВО, отчёт
   `preflight_report.txt` в корне карты (`--skip-build` пропускает сборку;
   «Префлайт карты...»);
+- импорт триггеров отдельной папки (`stage_import_trig.py`): копирование
+  `.j` в `trigger/<deploy_to>`, сопоставление `gg_unit_*` с юнитами
+  приёмника, битые ссылки -> `null`, функции-совпадения со словарём
+  автогенерации World Editor (`we_autogen.py`) получают префикс
+  (`import_trig.autogen_prefix` или из `deploy_to`); `map/war3map.j`
+  приёмника не изменяется;
 - починка ini-таблиц: разбаланс `[=[ ]=]`, дубли секций, битые
   `_parent`;
 - верификация карты без записи;
@@ -125,6 +131,21 @@ English version: [README_EN.md](README_EN.md).
   (манифест деплоя), откат последнего этапа, у которого есть снимок;
 - состояние прогона привязано к паре карт, повторный запуск докатывается
   без повторной работы;
+- отключение этапа на один прогон (`transfer_run.py --skip-stage STAGE`,
+  можно несколько раз): конфиг и состав пайплайна не меняются, этап не
+  помечается пройденным; повторяемые сценарии прогона
+  (`scripts/run_scenario.py` + `scripts/scenarios/*.json`) — шаги в JSON,
+  один UTF-8 лог, тяжёлые шаги отключаются `--skip-heavy`/`--skip`/
+  `--skip-stage`, есть `--list`, `--only`, `--from`, `--keep-going`;
+- служебные скрипты (CLI): синхронизация `map/war3map.j` с
+  `war3map.w3r` и `war3mapUnits.doo` без World Editor
+  (`tool_mapj_sync.py`: области в globals/`CreateRegions`, юниты в
+  `CreateAllUnits`, идемпотентно, бэкап, `--dry-run`); ссылки
+  областей/юнитов и сдвиг координат в готовых `.j` — `tool_region_refs.py`
+  (недостающие `gg_rct_*` у донора со сдвигом, `--apply` с бэкапом),
+  `tool_unit_null.py` (битые `gg_unit_*` -> `null`), `tool_shift_coords.py`
+  (сдвиг явных числовых литералов и переменных координат, идемпотентно
+  по `shift_state.json`);
 - настраиваемый лимит времени этапа (`safety.stage_timeout_min`, 0 без
   лимита) и сервисных инструментов (`safety.tool_timeout_min`);
 - журналы и резервные каталоги операций обслуживания назначаются в конфиге
@@ -172,8 +193,8 @@ GUI на [CustomTkinter]. Семь вкладок: «Перенос», «Обс�
 
 Настройки пайплайна и операций обслуживания хранятся в JSON-конфиге и
 в основном задаются в интерфейсе. Только в конфиге правятся
-`mapping.prebuilt_dir`, `profile`, `testspawn.items`, `tables_engine` и
-служебные пути этапов. Ограничение `code.only_dirs` видно в карточке
+`mapping.prebuilt_dir`, `profile`, `testspawn.items`, `tables_engine`,
+`import_trig.autogen_prefix` и служебные пути этапов. Ограничение `code.only_dirs` видно в карточке
 кода: пустое поле удаляет ключ, кнопка «Очистить ограничение» снимает
 его явно.
 
@@ -226,6 +247,8 @@ python transfer_run.py --verify     # только верификация при
 python transfer_run.py --cleanup    # скан чистки приёмника (удаление — в GUI, выбор строк вручную)
 python transfer_run.py --repair     # скан правок .j (--apply применить: бэкап + журнал)
 python transfer_run.py --triggers   # этапы code+verify одним прогоном
+python transfer_run.py --skip-stage verify --all   # отключить этап на один прогон (можно несколько)
+python scripts/run_scenario.py lowwww_clean --skip-heavy   # повторяемый сценарий (список: --list)
 python tool_preflight.py C:\path\to\map   # префлайт перед сборкой (--skip-build без сборки)
 ```
 
@@ -257,7 +280,7 @@ GUI: `python transfer_gui_ctk.py` либо лаунчер `.bat`. Пошагов
 ## CI: автопроверка изменений кода и тестов
 
 При push в main (и в pull-requestе) с изменениями кода, тестов,
-зависимостей или воркфлоу GitHub Actions запускает все 37 тестов проекта
+зависимостей или воркфлоу GitHub Actions запускает все 53 теста проекта
 на четырёх версиях Python — 3.10, 3.11, 3.12, 3.13
 (файл `.github/workflows/run-tests.yml`). Коммиты только с метафайлами
 документации (`*.md`, `docs/**`, `knowledge/**`, `archive/**`,
@@ -306,6 +329,8 @@ GUI: `python transfer_gui_ctk.py` либо лаунчер `.bat`. Пошагов
 | [`PROJECT_MAP.md`](PROJECT_MAP.md) | карта проекта: какой файл за что отвечает, как запускается |
 | [`CHANGELOG.md`](CHANGELOG.md) | история изменений по датам |
 | [`docs/roadmap.md`](docs/roadmap.md) | глобальный план и текущее состояние |
+| [`docs/grabli.md`](docs/grabli.md) | постоянный журнал граблей: симптом, причина, правило |
+| [`docs/agent-lessons.md`](docs/agent-lessons.md) | уроки правки кода агентом |
 | [`AGENTS.md`](AGENTS.md) | правила работы агента: дисциплина чанков, коммиты, токены |
 | [`knowledge/`](knowledge/) | разведка форматов w3x2lni и lni по исходникам |
 

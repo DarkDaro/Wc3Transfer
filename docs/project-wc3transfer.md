@@ -24,8 +24,12 @@
 - Этапы пайплайна: registry → deps → import → mapping → tables → code →
   code_cut → globals → geometry → testspawn → verify; режим раскладки
   кода: `code.folders` = "flat" | "folders".
-- Состояние (21.12): GUI v6.13.0; 37 тестов; чекеры кода/триггеров/gg_null
-  доведены на боевых картах (подробности — docs/roadmap.md, CHANGELOG.md).
+- Состояние (23.12): GUI v6.20.0; 53 теста; `we_autogen.py` (префикс
+  автоген-функций World Editor при импорте/переносе кода), `tool_mapj_sync.py`
+  (синк `war3map.j` с w3r/doo), сценарий прогона `scripts/run_scenario.py`
+  + `scripts/scenarios/lowwww_clean.json`, `--skip-stage`; прогон LOWWWW
+  выполнен (verify 0 ошибок, 9 предупреждений), ждёт пересохранения в WE
+  (подробности — docs/roadmap.md, docs/overview.md, CHANGELOG.md).
 - Редактор триггеров WC3 НЕ поддерживает вложенные папки, но поддерживает
   несколько папок верхнего уровня.
 - Диагностические скрипты (`_diag_*`, `_t_*`, `_patch_*`) — под gitignore,

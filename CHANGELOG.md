@@ -1,5 +1,32 @@
 # Список изменений Wc3Transfer
 
+## 23.12 — доки: README RU/ENG и метафайлы к состоянию 23.12
+
+- `README.md`, `README_EN.md`: `--skip-stage`, сценарии
+  `scripts/run_scenario.py`, импорт триггеров и `we_autogen.py`,
+  `tool_mapj_sync`/`tool_region_refs`/`tool_unit_null`/`tool_shift_coords`,
+  7 вкладок и «Аудит» в EN, 53 теста, актуальная целостность, журналы
+  граблей/уроков в таблице документации.
+- `docs/roadmap.md`, `docs/overview.md`, `docs/project-wc3transfer.md`:
+  состояние 23.12 / v6.20.0, регистры CORE (15) и TOOLS_MIN (31),
+  53 теста, прогон LOWWWW и фикс автогена.
+- `docs/run-2026-12-23-clean-4runs.md`: коммит 854f373, раздел повторного
+  импорта после фикса, артефакты и проектный сценарий.
+- `DEVELOPMENT.md`: `--skip-stage`, `import_trig`, `we_autogen`, грабли
+  синка/словарей, актуальный TODO про сценарии.
+- `docs/grabli.md`, `docs/agent-lessons.md`: расхождение фолбэка и
+  defaults.yaml, сброс сдвигов при переимпорте, правило автогена.
+
+## 23.12 — конфиг: include_monolith=false в defaults.yaml, сверка значений словаря
+
+- `dictionaries/defaults.yaml`: `code.include_monolith: false` — как в
+  `appdicts.FALLBACK_DEFAULTS` и всех `*config*.json` (после 22.12 в
+  yaml оставался `true`, сброс словаря включал монолит).
+- `tests/test_dicts.py`: сверка значений `defaults.yaml` со страховкой
+  `appdicts.FALLBACK_DEFAULTS` (раньше сверялись только ключи).
+- `DEVELOPMENT.md`, `docs/grabli.md`, `docs/agent-lessons.md`: правило
+  и грабли.
+
 ## 23.12 — фикс: префикс автоген-функций редактора при импорте кода
 
 - `we_autogen.py` (новый): словарь стандартных автоген-функций World

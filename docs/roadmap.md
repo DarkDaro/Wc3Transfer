@@ -3,35 +3,52 @@ description: "Глобальный план утилиты переноса: э�
 ---
 # Transfer: глобальный план
 
-## Состояние (23.12): v6.19.0 — целостность, сохранение конфигов при обновлении, карта приложения
+## Состояние (23.12): v6.20.0 — настройки в конфиг карты, автоген World Editor, прогон LOWWWW
 
-- **Обновление с GitHub** (v6.19.0): GUI и батники сохраняют/возвращают
-  все файлы пользователя через `app_update.py` — `*config*.json` в корне
-  (включая `fw_config.json`), `transfer_set.py`, `dictionaries/*.local.yaml`;
-  шаг 7/7 в GUI и батники после pull запускают `tool_integrity.py` и
-  показывают ПРОВАЛЫ, если новые файлы не подключены. `Отправить_прогон.bat`
-  добавляет в коммит все `*config*.json`.
-- **Целостность** (`tool_integrity.py`): полные регистры — CORE (14),
-  `TOOLS_MIN` (29 `tool_*.py`), AUX_STAGES (6), BATS (18 ASCII+CRLF),
+- **GUI v6.20.0**: все галочки подокон и главного окна читаются из конфига
+  карты и пишутся в него (секции этапов, `import_trig`, сервисные опции);
+  `docs/gui_buttons_map.md` и `PROJECT_MAP.md` синхронны, карта кнопок
+  проверяется `tests/audit_gui_buttons_map.py` (AST: 81 кнопка `self.b_*`
+  и 25 подокон).
+- **Целостность** (`tool_integrity.py`): полные регистры — CORE (15),
+  `TOOLS_MIN` (31 `tool_*.py`), AUX_STAGES (6), BATS (18 ASCII+CRLF),
   BATS_ANSI (4 cp1251+CRLF), `GATES` (6 GUI-гейтов) + `GATES_AUX` (4);
   новый скрипт/батник вне списка = ПРОВАЛ. Карта: все корневые скрипты
   (.py/.bat/.sh) и `tool_*.py` обязаны быть в `PROJECT_MAP.md`, битая
   ссылка на скрипт в карте и расхождение версии карты с `APP_VERSION` =
   ПРОВАЛ. Самотест 13/13, `tests/test_integrity_registry.py`.
-- **Карта кнопок GUI**: `tests/audit_gui_buttons_map.py` переписан на
-  AST — 81 кнопка `self.b_*` и 25 подокон; `docs/gui_buttons_map.md`
-  догнал код, забытая кнопка = ПРОВАЛ. `tests/test_gui_buttons_map.py`.
-- **Карта приложения** (`PROJECT_MAP.md`): v6.19.0, 7 вкладок (Ctrl+1…7),
+- **Обновление с GitHub** (v6.19.0): GUI и батники сохраняют/возвращают
+  файлы пользователя через `app_update.py` (`*config*.json`,
+  `transfer_set.py`, `dictionaries/*.local.yaml`), после pull запускают
+  `tool_integrity.py`. `Отправить_прогон.bat` добавляет в коммит все
+  `*config*.json`.
+- **Автоген World Editor** (`we_autogen.py`): словарь стандартных функций
+  редактора (`CreateRegions`, `CreateCameras`, `InitSounds`, `InitGlobals`,
+  `InitCustomTriggers`, `CreateBuildingsForPlayerN`, `CreateUnitsForPlayerN`,
+  `CreateNeutral*`, ...); импорт триггеров (`import_trig.autogen_prefix`,
+  пусто = из `deploy_to`) и `stage_code.py` при выключенном `func_prefix`
+  дают совпавшим функциям префикс (`210-UFS` -> `UFS_`), сам
+  `map/war3map.j` не правится. Тест `tests/test_we_autogen.py`.
+- **Чистый прогон LOWWWW**: UFS -> импорт `CODE-UFS` в `210-UFS` ->
+  сдвиги -> `unit_null`/`region_refs` -> SG -> FW -> verify 0 ошибок /
+  9 предупреждений; `war3map.j` синхронизирован с w3r/doo
+  (`tool_mapj_sync.py`, code-only области донора, `tool_region_refs.py`),
+  отчёт `docs/run-2026-12-23-clean-4runs.md`. После фикса автогена
+  переимпорт дал `UFS_CreateBuildingsForPlayer0..9` (20 замен), сдвиги
+  повторены, `war3map.j` не изменился (0 изменений, mtime 07:04).
+- **Повторяемые прогоны**: `scripts/run_scenario.py` +
+  `scripts/scenarios/lowwww_clean.json`; `transfer_run.py --skip-stage`
+  и `--skip-heavy`/`--skip` отключают тяжёлые шаги, не меняя конфиг;
+  `include_monolith=false` в defaults.yaml, фолбэке и всех конфигах.
+- **Тесты**: 53 файла `tests/test_*.py`; `scripts/run_tests.sh` /
+  `scripts/run_tests.py` / `scripts/run_tests.bat`; GUI-аудиты — обёртка
+  `tests/test_gui_audits.py`.
+- **Карта приложения** (`PROJECT_MAP.md`): v6.20.0, 7 вкладок (Ctrl+1…7),
   «Аудит», 6 гейтов + 4 вспомогательных + обёртка, `tables_upd_key.json`,
   `AGENTS.md`, research-документы, `docs/` в гите, архивные утилиты
   выбывшие 24.10 — только по пути `archive/tools_once_24.10/`.
-- **`tool_region_refs.py`** (`обслуж:`): сверка `gg_rct_*`/`gg_unit_*`
-  в дереве триггеров с картой, недостающие области — у донора со сдвигом,
-  при занятом имени `<имя>_N` с переписыванием ссылок, `--apply` с бэкапом.
-- **Тесты**: 46 файлов `tests/test_*.py`; `scripts/run_tests.sh` /
-  `scripts/run_tests.py`; GUI-аудиты — обёртка `tests/test_gui_audits.py`.
-- **Открыто**: действия на машине с картами (World Editor, проверка в игре),
-  TD-09; TD-10 и TD-26 — контроль. Аудит карты —
+- **Открыто**: пересохранение LOWWWW в World Editor и сборка JASSHelper
+  (TD-09), проверка в игре; TD-10 и TD-26 — контроль. Аудит карты —
   `docs/audit-2026-12-23-project-map.md`.
 
 ## Состояние (22.12): v6.18.1 — прогоны LOWWWW (UFS/LG/FW), ремонт результатов, раннер тестов

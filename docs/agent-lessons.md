@@ -320,3 +320,19 @@
 8. После правок w3r/doo/триггеров проверять `tool_mapj_sync --dry-run`
    (ожидается «изменений нет») и diff `war3map.j` против бэкапа: только
    вставки, без замен/удалений.
+9. Автоген World Editor (`CreateRegions`, `InitSounds`,
+   `CreateBuildingsForPlayerN`...) не править в `map/war3map.j` — редактор
+   перезапишет его при сохранении карты. Импортируемый/переносимый код
+   сверять со словарём `we_autogen.py` и давать совпавшим функциям
+   префикс (`import_trig.autogen_prefix`/`deploy_to`), иначе JASSHelper
+   падает `Function redeclared` (23.12: `CreateBuildingsForPlayer0..9`
+   из `CODE-UFS`).
+10. После переимпорта триггеров не забывать про сдвиги координат:
+    импорт копирует исходные координаты донора, `tool_shift_coords`
+    нужно повторить теми же offset, что в сценарии (`shift_state.json`
+    сверяет md5 и offset; при другом offset файл пропускается).
+11. Страховка `appdicts.FALLBACK_DEFAULTS` и `dictionaries/defaults.yaml`
+    должны совпадать по значениям, а не только по ключам
+    (`tests/test_dicts.py`): 22.12 в коде и конфигах
+    `code.include_monolith=false`, а в yaml остался true — поймано
+    сверкой 23.12.
