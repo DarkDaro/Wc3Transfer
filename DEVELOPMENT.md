@@ -560,6 +560,12 @@ Fast-движок меняет внутреннюю обработку, но н�
   `--config` в справке `transfer_run.py`, новый `test_scenarios.py` —
   статическую валидность сценариев (`scripts/scenarios/*.json`). Всего
   70 тестов.
+- 24.12 (хвосты аудита): `validate_cfg` проверяет `geometry.offset` по
+  фактическому `war3map.w3e` приёмника (фолбэк — стандарт 1.26), а не по
+  жёстким `±16384/±12288`: широкие карты (LOWWWW 353x225) больше не дают
+  ложное предупреждение. `docs/overview.md` TODO синхронизирован с
+  `DEVELOPMENT.md` §9, в `PROJECT_MAP.md` поправлены target LOWSG и
+  опечатка в описании `deploy_manifest.json`.
 
 ## 11. История и контекст
 

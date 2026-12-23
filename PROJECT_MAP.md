@@ -1,7 +1,7 @@
 # Карта программы Wc3Transfer
 
 Метафайл для входа в проект: что есть, какой файл за что отвечает, как
-запускается. Актуально на 23.12.2026 (v6.20.0). Роль карты — текущий
+запускается. Актуально на 24.12.2026 (v6.20.0). Роль карты — текущий
 срез; датированные ревизии и уроки сессий живут в `docs/`. Документы:
 этапы и конвенции — `README.md` (рус.) и `README_EN.md` (англ.), `DEVELOPMENT.md`; работа в GUI —
 `GUI_GUIDE.md`; устройство интерфейса — `UI_DESIGN.md`; история правок
@@ -54,14 +54,14 @@
 | --- | --- |
 | `transfer_config.json` | Основной конфиг (пары карт, этапы, таблицы, префиксы, раскладка кода). НЕ заменять на example |
 | `fw_config.json` | 04.11: FW-прогон — тот же донор/приёмник, что у SG, но «только начинка»: tables БЕЗ doodad/destructable, deploy_to=FW, префикс FW_. 23.12: перенос геометрии FW выключен (`geometry.enabled=false`, `stage_enabled.geometry=false`): поле 129x129 не вмещается в свободные места `LOWWWW` и ломало рельеф; target `C:/AgentLetta/LOWWWW`, offset `[-5248, -4608]` и `tile_map` оставлены для справки. Выбирается в GUI (селектор конфига), лог fw_config.log |
-| `transfer_config2.json`, `ufs_config.json` | Прочие конфиги в корне: LOWSG — LG_v_0.9112dev → LOWWWWDEMO (07.11, повторный перенос LG, оффсет [-18944, 7424]) и старый UFS10→LOWWWW; селектор GUI берёт любой \*config\*.json с ключами source/target |
+| `transfer_config2.json`, `ufs_config.json` | Прочие конфиги в корне: LOWSG — LG_v_0.9112dev → LOWWWW (24.12: фактический target; 22.12 прогон SG, оффсет [-18944, 7424] в поле 353x225) и старый UFS10→LOWWWW; селектор GUI берёт любой \*config\*.json с ключами source/target |
 | `transfer_config_set.json` | Личный набор выборочного переноса (include/exclude) рядом с конфигом |
 | `transfer_set.json` / `transfer_set.example.json` | Формат набора выбора: исключения объектов/триггеров |
 | `transfer_state.json` | Прогресс этапов (докатка пропускает пройденное) |
 | `transfer_mapping.json` / `.pkl` | Маппинг ID донор → приёмник |
 | `target_id_registry.json` | Реестр занятых ID приёмника |
 | `deps_result.json` | Рассчитанные зависимости (герои и их скиллы и пр.) |
-| `deploy_manifest.json` | Что утилита записала в приёмник («поколения» деплоя); на его основе 下面 чистятся старые записи |
+| `deploy_manifest.json` | Что утилита записала в приёмник («поколения» деплоя); на его основе ниже чистятся старые записи |
 | `import_created.txt`, `mapping_pair.json`, `replace_std.json` | Рабочие файлы этапов (импорт, пара карт, замены стандартных полей) |
 | `std_ids.json`, `tables_upd_key.json` | Служебные справочники в корне (трекнуты): стандартные ID и ключ идемпотентности update-ветки tables (не рабочий файл, при чистке не трогается) |
 | `template/` | Пребылд-таблицы w3x2lni (Custom/Melee, 32 МБ) — нужны этапу tables |

@@ -1260,11 +1260,26 @@ def validate_cfg(cfg, cfgp, full=False):
             errs.append('geometry.offset=%r — нужен [dx, dy] числами '
                         'или null (авто-подбор)' % (off,))
         elif isinstance(off, list):
-            # границы карты 1.26a: x ±16384, y ±12288. Смещение крупнее —
-            # почти наверняка опечатка в разряде (74240 вместо 7424)
-            if abs(off[0]) > 16384 or abs(off[1]) > 12288:
-                warns.append('geometry.offset=%s больше границ карты 1.26 '
-                             '(x ±16384, y ±12288) — проверь разряды' % (off,))
+            # 24.12: границы — из фактического w3e приёмника (LOWWWW шире
+            # стандарта 1.26: 353x225, x до ±26624); фолбэк — 1.26a
+            # (x ±16384, y ±12288). Смещение за полем — почти наверняка
+            # опечатка в разряде (74240 вместо 7424).
+            lim_x, lim_y = 16384.0, 12288.0
+            try:
+                import stage_geometry
+                _tw = stage_geometry.parse_w3e(
+                    os.path.join(tgt, 'map', 'war3map.w3e'))
+                _x0, _y0 = _tw['cx'], _tw['cy']
+                _x1 = _x0 + _tw['Mx'] * 128.0
+                _y1 = _y0 + _tw['My'] * 128.0
+                lim_x = max(abs(_x0), abs(_x1))
+                lim_y = max(abs(_y0), abs(_y1))
+            except Exception:
+                pass
+            if abs(off[0]) > lim_x or abs(off[1]) > lim_y:
+                warns.append('geometry.offset=%s больше поля карты '
+                             '(x ±%.0f, y ±%.0f) — проверь разряды'
+                             % (off, lim_x, lim_y))
         for f in ('war3map.doo', 'war3map.w3e'):
             if not os.path.isfile(os.path.join(src, 'map', f)):
                 errs.append('geometry: в доноре нет map\\%s' % f)

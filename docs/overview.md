@@ -24,7 +24,7 @@ description: "МАСТЕР-заметка по Утилите Трансфер (
   `python transfer_gui_ctk.py` или лаунчер `Утилита переноса.bat`
   (сверяется с GitHub и обновляет копию); CLI — `transfer_run.py`.
 
-## Состояние (23.12, v6.20.0)
+## Состояние (24.12, v6.20.0)
 
 - 70 файлов `tests/test_*.py` (CI — матрица 3.10–3.13), полный прогон —
   `bash scripts/run_tests.sh` или `python scripts/run_tests.py`.
@@ -189,7 +189,7 @@ registry → deps → import → mapping → tables → code → globals → ver
 ## Архитектура репо (кратко из PROJECT_MAP/DEVELOPMENT)
 
 - Ядро: `transfer_run.py` (оркестратор: state/докатка/снапшоты/rollback),
-  `transfer_gui_ctk.py` (CustomTkinter, 4 вкладки), `transfer_set.py`
+  `transfer_gui_ctk.py` (CustomTkinter, 7 вкладок), `transfer_set.py`
   (загрузчик выборочного include/exclude из `<имя>_set.json`),
   `deploy_manifest.py` (поколения деплоя, purge старого).
 - Обслуживание без донора: `stage_cleanup.py` (объекты), `stage_triggers.py`
@@ -203,13 +203,16 @@ registry → deps → import → mapping → tables → code → globals → ver
 
 ## TODO репо (DEVELOPMENT п.9)
 
-- pjass-верификация (единственный непокрытый слой проверки кода).
-- Реверс заголовка w3e ver 11 на паре BVO3.2/BVOLKEK (нестандартный header,
-  этап w3e мягко отказывается; до 22.10 старый ридер молча давал z=0).
-- Расширение null-конверта gg_unit на родные lni-файлы приёмника.
-- Сборка в .exe (PyInstaller) — после стабилизации.
-- Контрольный прогон чистки Comment-заглушек.
-- Регрессионный прогон всего пайплайна одной командой.
+Закрыто (сверено с `DEVELOPMENT.md` §9 и `TECHNICAL_DEBT.md`, 24.12):
+pjass-верификация (`check_triggers.bat`, `get_pjass.bat`), заголовок w3e
+ver 11 (формат единый для 7/11, `parse_w3e`), null-конверт `gg_unit`
+(`tool_gg_null.py`), сборка `.exe` (`build_exe.py`, `dist\Wc3Transfer.exe`),
+регрессионный прогон сценарием (`scripts/run_scenario.py` +
+`scripts/scenarios/lowwww_clean.json`).
+
+Открыто: контрольный прогон чистки Comment-заглушек на тестовой карте
+(нужна машина с картами); боевые прогоны TD-09 (открытие карты в
+редакторе/проверка в игре), контроль TD-10 и TD-26.
 
 ## Хронология чужих сессий (кратко)
 
