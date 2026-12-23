@@ -70,6 +70,9 @@ import_trig:
   use_geometry_map: true
   null_broken_gguits: true
   unit_ref_map: {}
+  # 23.12: префикс автоген-функций редактора (CreateRegions, InitSounds,
+  # CreateBuildingsForPlayerN...) в импортируемом коде; пусто = из deploy_to
+  autogen_prefix: ""
 
 # 04.11 (аудит): ui.enabled удалён — этапа переноса UI НЕ существует,
 # ключ никто не читал (рудимент плана; в _DEAD_KEYS transfer_run).

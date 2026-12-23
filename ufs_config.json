@@ -49,7 +49,8 @@
     "use_geometry_map": true,
     "null_broken_gguits": true,
     "unit_ref_map": {},
-    "deploy_to": "210-UFS"
+    "deploy_to": "210-UFS",
+    "autogen_prefix": "UFS_"
   },
   "ui": {
     "mode": "service"

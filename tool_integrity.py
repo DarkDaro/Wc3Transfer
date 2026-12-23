@@ -88,7 +88,7 @@ CORE = ['transfer_run.py', 'transfer_gui_ctk.py', 'transfer_set.py',
         'cfgwork.py', 'build_exe.py', 'deploy_manifest.py',
         'make_manifest.py', 'table_quotes.py', 'tileset_ref.py',
         'deob2.py', 'split_mono.py', 'appdicts.py', 'app_update.py',
-        'lni_escape.py']
+        'lni_escape.py', 'we_autogen.py']
 TOOLS_MIN = ['tool_char_clean.py', 'tool_cjass_check.py',
              'tool_code_check.py', 'tool_dup_check.py',
              'tool_gg_null.py', 'tool_icons_check.py',

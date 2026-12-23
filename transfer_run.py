@@ -1234,6 +1234,11 @@ def validate_cfg(cfg, cfgp, full=False):
         if v and not name_re.match(v):
             errs.append('code.%s=%r — только латиница/цифры/_ '
                         '(это путь и JASS-имя)' % (k, v))
+    # 23.12: префикс автоген-функций редактора при импорте триггеров
+    _ap = str((cfg.get('import_trig') or {}).get('autogen_prefix') or '')
+    if _ap and not name_re.match(_ap):
+        errs.append('import_trig.autogen_prefix=%r — только латиница/'
+                    'цифры/_ (JASS-префикс функций)' % (_ap,))
     # stage_enabled: опечатки в именах этапов (иначе молча игнор)
     unknown = sorted(k for k in (cfg.get('stage_enabled') or {}) if k not in STAGES)
     if unknown:

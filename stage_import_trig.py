@@ -12,6 +12,7 @@
 import io, os, sys, re, shutil, time, json
 
 from stage_triggers import jass_crlf  # 22.12: .j пишем с CRLF
+import we_autogen  # 23.12: префикс автоген-функций редактора
 
 # 20.09 fix №10: значение записи = ИМЯ ТРИГГЕРА (после номера файла).
 # Редактор генерит InitTrig_<значение>: '2-InicHero' -> 'InicHero'.
@@ -149,7 +150,12 @@ def copy_trigger_set(src, tgt, deploy_to='IMP', dry=False, dedup=True,
     True), use_geometry_map (брать карту geometry stage, True),
     unit_ref_map ({старое: новое}, override), null_broken_gguits
     (оставшиеся битые -> null, True). По умолчанию (без конфига)
-    маппинг пробуется, битые обнуляются."""
+    маппинг пробуется, битые обнуляются.
+    23.12: функции с именами автогена World Editor (словарь we_autogen:
+    CreateRegions, InitSounds, CreateBuildingsForPlayerN...) получают
+    префикс из import_trig.autogen_prefix (пусто = из deploy_to, например
+    '210-UFS' -> 'UFS_'), объявления и вызовы — в импортируемых .j.
+    map/war3map.j не трогается: редактор перезаписывает свой автоген сам."""
     src = os.path.abspath(src)
     tgt = os.path.abspath(tgt)
     if not os.path.isdir(src):
@@ -180,6 +186,25 @@ def copy_trigger_set(src, tgt, deploy_to='IMP', dry=False, dedup=True,
     if raw_cfg.get('_load_error'):
         log('ВНИМАНИЕ: конфиг импорта не прочитан (%s) — настройки '
             'по умолчанию' % raw_cfg['_load_error'])
+    # 23.12: автоген-функции редактора в импортируемом наборе -> префикс,
+    # чтобы не было Function redeclared при сборке с map/war3map.j.
+    src_texts = {}
+    autogen_names = set()
+    for rel in rels:
+        raw = io.open(os.path.join(src, rel), 'rb').read().decode(
+            'utf-8', errors='surrogateescape')
+        src_texts[rel] = raw
+        autogen_names |= we_autogen.declared_autogen(raw)
+    autogen_prefix = str(it_cfg.get('autogen_prefix') or '').strip()
+    if not autogen_prefix:
+        autogen_prefix = we_autogen.prefix_for(deploy_to)
+    if autogen_names:
+        _names = sorted(autogen_names)
+        log('автоген редактора: функций %d -> префикс %s (%s%s)'
+            % (len(_names), autogen_prefix, ', '.join(_names[:8]),
+               ' ...' if len(_names) > 8 else ''))
+    else:
+        log('автоген редактора: совпадений нет')
     if map_units is None:
         map_units = bool(it_cfg.get('map_units', True))
     if null_broken_gguits is None:
@@ -206,6 +231,7 @@ def copy_trigger_set(src, tgt, deploy_to='IMP', dry=False, dedup=True,
             log('gg_unit донора -> юниты карты: %d пар' % len(umap))
     mapped_total = 0
     null_total = 0
+    autogen_total = 0
     n = 0
     stems = []
     for rel in rels:
@@ -223,8 +249,13 @@ def copy_trigger_set(src, tgt, deploy_to='IMP', dry=False, dedup=True,
         if dry:
             log('dry-run: копия %s -> %s' % (rel, os.path.relpath(dst, tgt)))
         else:
-            raw = io.open(os.path.join(src, rel), 'rb').read().decode(
-                'utf-8', errors='surrogateescape')
+            raw = src_texts[rel]
+            if autogen_names:
+                raw, _na = we_autogen.rename_funcs(
+                    raw, autogen_names, autogen_prefix)
+                if _na:
+                    autogen_total += _na
+                    log('автоген -> префикс: %s (%d)' % (rel, _na))
             if _tun is not None and unit_names is not None:
                 if umap:
                     raw, _nm = _tun.map_refs_code_text(
@@ -251,6 +282,8 @@ def copy_trigger_set(src, tgt, deploy_to='IMP', dry=False, dedup=True,
         log('gg_unit -> юниты карты: %d' % mapped_total)
     if not dry and null_total:
         log('битых gg_unit -> null: %d' % null_total)
+    if not dry and autogen_total:
+        log('автоген -> префикс %s: замен %d' % (autogen_prefix, autogen_total))
 
     # 3. Секция каталога: entry_name + записи (по одной на .j)
     # 20.09: пишем ТОЛЬКО свою секцию, приёмник не сканируем.

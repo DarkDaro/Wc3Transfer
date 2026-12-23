@@ -79,3 +79,15 @@ description: "Журнал граблей Wc3Transfer: что сломалось
 10. **`--plan` не проверяет конфиг на запись.** Для быстрой проверки
     `--skip-stage` достаточно `transfer_run.py --config X --plan
     --skip-stage Y`: видно этапы без отключённого, конфиг не меняется.
+
+11. **Автоген-функции редактора в импортируемом коде дают `Function
+    redeclared`.** `CODE-UFS/54-UFS other.j` пришёл из монолита UFS10 с
+    `CreateBuildingsForPlayer0..9`, которые World Editor сам генерирует в
+    `map/war3map.j`; JASSHelper упал на повторном объявлении. Правило:
+    `map/war3map.j` (автоген редактора) не править — его перезапишет
+    редактор при сохранении карты; импортируемый/переносимый код сверять
+    со словарём `we_autogen.py` и переименовывать совпавшие объявления и
+    вызовы с префиксом (`import_trig.autogen_prefix` или из `deploy_to`,
+    UFS -> `UFS_CreateBuildingsForPlayer0`). После правки — переимпорт
+    сценарием и `tool_shift_coords` (сдвиги в `trigger/` сбрасываются
+    вместе с переимпортом файлов из `CODE-UFS`).

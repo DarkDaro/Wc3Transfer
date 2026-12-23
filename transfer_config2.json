@@ -49,7 +49,8 @@
     "use_geometry_map": true,
     "null_broken_gguits": true,
     "unit_ref_map": {},
-    "deploy_to": "IMP"
+    "deploy_to": "IMP",
+    "autogen_prefix": ""
   },
   "ui": {
     "mode": "transfer",

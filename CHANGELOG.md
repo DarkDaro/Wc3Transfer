@@ -1,5 +1,34 @@
 # Список изменений Wc3Transfer
 
+## 23.12 — фикс: префикс автоген-функций редактора при импорте кода
+
+- `we_autogen.py` (новый): словарь стандартных автоген-функций World
+  Editor (`main`, `config`, `InitGlobals`, `InitSounds`,
+  `InitCustomPlayerSlots`, `InitCustomTeams`, `InitAllyPriorities`,
+  `InitCustomTriggers`, `RunInitializationTriggers`, `CreateRegions`,
+  `CreateCameras`, `CreatePlayerBuildings`/`CreatePlayerUnits`,
+  `CreateAllUnits`, `CreateBuildingsForPlayerN`, `CreateUnitsForPlayerN`,
+  `CreateNeutral*`); `is_autogen`, `declared_autogen`, `prefix_for`
+  (`210-UFS` -> `UFS_`), `rename_funcs`/`make_renamer` — префикс
+  объявлений и вызовов (включая `ExecuteFunc` и `Condition(function X)`).
+  Сам `map/war3map.j` не правится: редактор перезаписывает свой автоген
+  при сохранении карты.
+- `stage_import_trig.py`: объявления из словаря в импортируемых `.j`
+  получают префикс `import_trig.autogen_prefix` (пусто — из `deploy_to`)
+  вместе с вызовами в импортируемом наборе. Исправляет дубли
+  `CreateBuildingsForPlayer0..9` из `CODE-UFS` в `210-UFS` (JASSHelper:
+  `Function redeclared`).
+- `stage_code.py`: тот же префикс для автоген-имён, когда общий
+  `func_prefix` выключен/пуст; `transfer_run.py` валидирует
+  `import_trig.autogen_prefix`.
+- `appdicts.py`, `dictionaries/defaults.yaml`, `ufs_config.json`,
+  `transfer_config.json`, `transfer_config2.json`: ключ
+  `import_trig.autogen_prefix` (у UFS — `UFS_`, у остальных пусто = авто).
+- `tests/test_we_autogen.py`: словарь, переименование, импорт с префиксом,
+  нетронутый `map/war3map.j`, явный `autogen_prefix` из конфига.
+- `tool_integrity.py`, `PROJECT_MAP.md`: `we_autogen.py` в CORE и карте;
+  `docs/grabli.md` — грабли о дублях автогена редактора.
+
 ## 23.12 — пайплайн: отключение этапов и сценарий чистого прогона
 
 - `transfer_run.py`: `--skip-stage STAGE` (можно несколько раз) —

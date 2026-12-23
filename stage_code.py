@@ -12,6 +12,7 @@ import deploy_manifest
 from tool_char_clean import INVIS_ALL, UNI_SPACE, char_desc  # 09.11 v6.4.7
 from stage_triggers import lml_unquote, lml_unescape, jass_crlf, disabled_j_paths  # 21.11 TD-21: разворот '' — единый источник
 from tool_cjass_check import parse_global_decl, GLOBAL_DEF, _code_part, _strip_mods  # 23.12: разбор глобалов — единый источник
+import we_autogen  # 23.12: префикс автоген-функций редактора
 
 
 # 09.11 (v6.4.7): защита каталога при записи. Повод: в записываемых
@@ -1122,6 +1123,26 @@ def main():
     else:
         prefix_sub = None
 
+    # 23.12: словарь автоген-функций World Editor (we_autogen). Если общий
+    # префикс не ставится (func_prefix выкл/пуст), конфликтующие с
+    # map/war3map.j имена всё равно получают префикс из deploy_to:
+    # иначе JASSHelper падает Function redeclared.
+    autogen_sub = None
+    if not (prefix and donor_funcs):
+        _auto_funcs = set()
+        for p in files:
+            s = io.open(p, 'rb').read().decode('utf-8', errors='replace')
+            _auto_funcs |= we_autogen.declared_autogen(s)
+        if _auto_funcs:
+            _auto_dep = (cfg['code'].get('deploy_to') or '').strip()
+            if not _auto_dep:
+                _auto_dep = cfgwork.default_deploy(cfg)
+            _auto_prefix = we_autogen.prefix_for(_auto_dep)
+            autogen_sub = we_autogen.make_renamer(_auto_funcs, _auto_prefix)
+            print('автоген редактора: функций %d -> префикс %s: %s'
+                  % (len(_auto_funcs), _auto_prefix,
+                     ', '.join(sorted(_auto_funcs)[:10])))
+
 
     for p in files:
         s = io.open(p, 'rb').read().decode('utf-8', errors='replace')
@@ -1579,6 +1600,8 @@ def main():
         # на каждое имя (десятки млн regex-операций — до рефактора).
         if prefix_sub is not None:
             s2 = prefix_sub(s2)
+        if autogen_sub is not None:
+            s2 = autogen_sub(s2)
         # 22.10: переименование InitTrig_/gg_trg_ конфликтных триггеров
         if trig_sub is not None:
             s2 = trig_sub(s2)
@@ -1686,6 +1709,8 @@ def main():
             # тоже зовёт функции шапки донора — префикс функций как в .j.
             if prefix_sub is not None:
                 body = prefix_sub(body)
+            if autogen_sub is not None:
+                body = autogen_sub(body)
             # 23.12: битые gg_unit_* в теле GUI-триггера -> null (как в .j)
             body = _gg_null_text(body)
             io.open(d, 'wb').write(body.encode('utf-8'))
@@ -1746,6 +1771,8 @@ def main():
         # 22.10: тот же один предкомпилированный проход
         if prefix_sub is not None:
             hs2 = prefix_sub(hs2)
+        if autogen_sub is not None:
+            hs2 = autogen_sub(hs2)
         # 22.10: переименование InitTrig_/gg_trg_ конфликтных — и в шапке
         if trig_sub is not None:
             hs2 = trig_sub(hs2)

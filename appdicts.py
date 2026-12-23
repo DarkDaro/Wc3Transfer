@@ -71,6 +71,7 @@ FALLBACK_DEFAULTS = {
         'use_geometry_map': True,
         'null_broken_gguits': True,
         'unit_ref_map': {},
+        'autogen_prefix': '',
     },
     'ui': {'mode': 'transfer'},
     'code': {
