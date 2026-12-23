@@ -137,6 +137,10 @@ def default_out(mono_path):
             root = os.sep.join(parts[:parts.index(marker)])
             break
     if root:
+        # 24.12: корень диска (C:) без os.sep давал 'C:split_mono' —
+        # относительный путь от текущего каталога диска, а не от корня.
+        if len(root) == 2 and root[1] == ':':
+            root += os.sep
         return os.path.join(root, 'split_mono')
     return os.path.join(os.path.dirname(os.path.abspath(mono_path)),
                         'split_mono')
