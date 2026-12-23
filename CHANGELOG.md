@@ -12,6 +12,8 @@
   оставшиеся корневые модули без собственных тестов.
 - Счётчики 63 -> 69 в README RU/ENG, overview, roadmap,
   project-wc3transfer, `scripts/gh_set_repo_desc.py`.
+- Метод и выводы на будущее — `docs/audit-2026-12-24-coverage-lessons.md`,
+  дополнены `docs/grabli.md` (п. 15-16) и `docs/agent-lessons.md` (п. 13).
 
 ## 23.12 — тесты: отдельные тесты инструментов и этапов (63 теста)
 

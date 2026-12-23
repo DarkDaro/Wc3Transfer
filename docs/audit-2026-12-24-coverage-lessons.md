@@ -1,0 +1,136 @@
+---
+дата: 2026-12-24
+проект: Wc3Transfer
+ветка: main
+коммит: d34cd0b
+статус: завершён (код, тесты, доки; тяжёлые GUI-аудиты не перезапускались)
+---
+
+# Аудит покрытия модулей и конфигов (24.12)
+
+## Цель
+
+Проверить, почему прошлый аудит 23.12 и тяжёлые GUI-прогоны не увидели
+расхождений, и закрыть остаток: модули без собственных тестов, полноту
+ключей конфигов карт, справку CLI, устаревшие счётчики. Исправления —
+атомарными чанками с пушем в `main`.
+
+## Границы
+
+- Тяжёлые GUI-аудиты (`test_gui_audits`, `audit_gui_layout`, `audit_gui_clicks`,
+  `smoke_gui`) не перезапускались: GUI и `APP_VERSION` не менялись, прогон
+  23.12 на `1804ed8` пройден по просьбе автора.
+- Параллельные правки (ландшафт/юниты/декор FW, `tests/test_geometry_landscape.py`,
+  `tests/test_units_transfer.py`) не затрагивались.
+- Поведение пайплайна карт (реальные LOWWWW/UFS/SG/FW) не запускалось —
+  только синтетические карты/конфиги во временных каталогах.
+
+## Методика
+
+1. Сверка ключей и значений всех `*config*.json` с `appdicts.FALLBACK_DEFAULTS`
+   и `dictionaries/defaults.yaml`.
+2. Поиск корневых `.py`-модулей, не упомянутых ни в одном `tests/test_*.py`.
+3. Запуск `--help` всех `tool_*.py` и сверка флагов с исходниками.
+4. Проверка CLI-кодов выхода инструментов и этапов, утилит (`tool_dup_check`,
+   `split_mono`, `make_manifest`, `deob2`, `tileset_ref`, `build_exe`).
+5. Синтетические поведенческие тесты на каждый непокрытый модуль/этап,
+   прогон через `py -3.14`, затем `tool_integrity.py`, `test_dicts.py`,
+   `test_cli_parity.py`, `test_integrity_registry.py`.
+
+## Результаты
+
+### Исправлено (23.12)
+
+- `621e8ba` (`конфиг:`): `code.only_dirs: []` добавлен во все 4 конфига карт;
+  `fw_config.json` дополнен 15 ключами/секциями фолбэка (`import_trig`,
+  `verify_check`, `compare`, `globals`, `unused_models`, `charclean`,
+  `testmap`, `shift_coords_tool`, `j_eol_fix`, `safety.tool_timeout_min`,
+  `cleanup.unused/bad/suffix/cascade/types`). `validate_cfg(full=True)` —
+  0 ошибок (2 штатных warning про `upgrade.ini`). В `tests/test_dicts.py`
+  добавлен гейт полноты ключей фолбэка для всех `*config*.json` с
+  `source`/`target` (локальные extra-ключи допустимы).
+- `f8a88a7` (`фикс:`): `stage_rawconv.scan()` считал hex-литералы как
+  десятичные (`int(m.group(1))` без 16) — `run --apply` для файла только с
+  `0x...` писал «литералов нет». Исправлено на `int(..., 16)`.
+  `tool_w3r_check.py --help` выводил пустую заготовку — справка заполнена.
+- `30dd9cb` (`мета:`): 10 новых `tests/test_*.py` для `tool_map_diff`,
+  `tool_unused_models`, `tool_region_refs`, `tool_w3r_check` и этапов
+  `stage_cleanup`, `stage_code_cut`, `stage_deps`, `stage_import`,
+  `stage_rawconv`, `stage_registry` (53 -> 63 теста); служебные scripts
+  (`add_help_flags.py`, `gh_set_repo_desc.py`, `once/opt_pmap_2026_12_01.py`)
+  добавлены в `PROJECT_MAP.md`; счётчики обновлены.
+
+### Исправлено (24.12)
+
+- `050242a` (`фикс:`): `split_mono.default_out()` для карты прямо в корне
+  диска (`C:\map\...`) терял слеш и возвращал `C:split_mono` (относительный
+  путь от текущего каталога диска) — исправлено, тест проверяет распил и
+  сборку байт в байт.
+- `d34cd0b` (`мета:`): 6 новых `tests/test_*.py` для оставшихся корневых
+  модулей без тестов: `tool_dup_check` (разбор ini с `[=[ ]=]`, imp-пути,
+  dedup, самотест, CLI), `split_mono` (сегменты, дубли, `--only`/`--header`,
+  `--no-num`, `--plan`, непустой каталог), `make_manifest` (конфликты,
+  work-файлы, `log_dir`), `tileset_ref` (18 классических + 5 Reforged,
+  4-символьные id, текст), `deob2` (токенизатор, fourcc, Namer, полный
+  прогон с VERIFY), `build_exe` (флаги PyInstaller и проброс кода без
+  запуска сборки). 63 -> 69 тестов; счётчики обновлены в README RU/ENG,
+  `docs/overview.md`, `docs/roadmap.md`, `docs/project-wc3transfer.md`,
+  `scripts/gh_set_repo_desc.py`.
+
+### Наблюдения без правок (осознанно)
+
+- Значения `*config*.json`, отличающиеся от фолбэка, — настройки карт:
+  `source`/`target`/`name`, `code.deploy_to`/`func_prefix`/`folders`,
+  `geometry.offset`/`types`, `mapping.prebuilt_dir`,
+  `safety.stage_timeout_min` (60 у карт, 15 в фолбэке), `trigclean.*`
+  (сохранённые галочки карт), `testspawn.rect='0,0'` (код трактует `'0,0'`
+  как центр наравне с `center`), `gui.log_font` SG. Дрейфом фолбэка не
+  являются; гейт `test_dicts` проверяет только полноту ключей и равенство
+  `defaults.yaml` фолбэку.
+- Ключи конфигов вне фолбэка (`geometry.w3e.*`, `import.mdl_autocopy`,
+  `code.shift_coords.*`, `ui.nav_*`, `_comment`-поля) — рабочие; фолбэк
+  не является полной схемой.
+- `stage_tables_fast.py` — отдельный экспериментальный движок
+  (`tables_engine=fast`), расхождение с `stage_tables.py` намеренное.
+- `scripts/add_help_flags.py` (разовый генератор справки),
+  `scripts/gh_set_repo_desc.py` (внешний GitHub API, токен из `.gt`),
+  `scripts/once/opt_pmap_2026_12_01.py` (архивная разовая операция) —
+  отдельных тестов нет, прописаны в `PROJECT_MAP.md`.
+
+## Выводы на будущее
+
+1. Зелёные статические гейты (`py_compile`, `tool_integrity`, `test_dicts`,
+   `test_cli_parity`) и клики GUI не доказывают покрытие модулей: они не
+   вызывают логику модуля на данных. Перед выводом «расхождений нет» нужен
+   хотя бы один поведенческий тест на каждый корневой `.py` и каждый этап.
+2. Список модулей без тестов получается механически (сверка имён
+   `*.py` с текстом `tests/test_*.py`), а не на глаз; сейчас покрыты все
+   63 корневых модуля, 69 тестовых файлов.
+3. «Осознанное отклонение» в конфиге допустимо только после проверки кода
+   потребителя (например, `rect='0,0'`): иначе это ошибка классификации.
+   Ключи конфигов сверяются с фолбэком автоматически, значения — по коду.
+4. Синтетика во временном каталоге дешевле и точнее ручного прогона:
+   она вскрыла hex-литералы `stage_rawconv`, пустой `--help` `tool_w3r_check`
+   и путь `split_mono` в корне диска.
+5. Счётчики тестов в доках и описании репозитория обновляются вручную:
+   добавил `tests/test_*.py` — сверь `run_tests.py --list` и обнови все
+   места из `docs/grabli.md` п. 15.
+
+## Артефакты
+
+- Код/тесты: `stage_rawconv.py`, `tool_w3r_check.py`, `split_mono.py`,
+  `transfer_config*.json`, `ufs_config.json`, `fw_config.json`,
+  `tests/test_dicts.py`, 16 новых `tests/test_*.py` (10 + 6).
+- Доки: `CHANGELOG.md`, `DEVELOPMENT.md`, `PROJECT_MAP.md`,
+  `README.md`, `README_EN.md`, `docs/overview.md`, `docs/roadmap.md`,
+  `docs/project-wc3transfer.md`, `docs/audit-2026-12-23-scripts-consistency.md`,
+  `docs/audit-2026-12-24-coverage-lessons.md`, `docs/grabli.md`,
+  `docs/agent-lessons.md`, `scripts/gh_set_repo_desc.py`.
+
+## Следующие шаги
+
+- При добавлении модуля/этапа сразу писать `tests/test_<имя>.py` и
+  обновлять счётчики; при изменении ключа фолбэка — прогонять
+  `tests/test_dicts.py` и дописывать ключ в конфиги карт.
+- Тяжёлые GUI-аудиты перезапускать только при правках `transfer_gui_ctk.py`
+  или инфраструктуры GUI-аудитов (по требованию автора).
