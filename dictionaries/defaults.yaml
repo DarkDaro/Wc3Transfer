@@ -89,7 +89,8 @@ code:
   # умолчанию выводится из папки-донора (cfgwork.default_deploy),
   # префикс функций по умолчанию не ставится (без переименований)
   deploy_to: ""
-  include_monolith: true
+  # 23.12: как в фолбэке и всех конфигах карт — монолит по умолчанию выкл
+  include_monolith: false
   allow_b: true
   only_dirs: []
   header_mode: append

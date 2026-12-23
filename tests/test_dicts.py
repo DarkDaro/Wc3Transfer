@@ -69,6 +69,10 @@ for name, spec in appdicts.FILES.items():
     ck(set(data) == set(spec['keys']),
        name + ': ключи yaml != ключам страховки')
 
+# 1а. 23.12: значения defaults.yaml совпадают со страховкой appdicts
+ck(DEF == appdicts.FILES['defaults']['fallback'],
+   'defaults.yaml: значения отличаются от appdicts.FALLBACK_DEFAULTS')
+
 # 2. этапы согласованы: GUI == пайплайн, подписи и каркас конфига полны
 ck(set(GUI_STAGES) == set(TR_STAGES),
    'STAGES GUI != STAGES transfer_run (%s vs %s)'
