@@ -1,5 +1,28 @@
 # Список изменений Wc3Transfer
 
+## 23.12 — пайплайн: отключение этапов и сценарий чистого прогона
+
+- `transfer_run.py`: `--skip-stage STAGE` (можно несколько раз) —
+  временно отключить этап на один прогон (`--all`, `--loop`, `--triggers`,
+  `--stage`); конфиг и состав пайплайна не меняются, этап не помечается
+  пройденным, в `--plan` видно «Отключены (--skip-stage)». Неизвестный
+  этап — ошибка с кодом 2.
+- `scripts/run_scenario.py` + `scripts/scenarios/lowwww_clean.json`:
+  повторяемый сценарий чистого прогона LOWWWW (UFS -> импорт CODE-UFS ->
+  сдвиги -> unit_null/region_refs -> SG -> FW -> контроль) вместо
+  временного `run3_clean.ps1` из `%TEMP%`; логи одним UTF-8 файлом в
+  `logs/`. Тяжёлые шаги отключаются, не удаляются: `--skip-heavy`
+  (аудиты и verify, плюс `--skip-stage verify` в `transfer_run --all`),
+  `--skip TAG` (id/группа/тег), `--skip-stage STAGE`; также `--list`,
+  `--only`, `--from`, `--keep-going`.
+- `tests/test_skip_stage.py`: контракт `--skip-stage` (план, конфиг не
+  тронут, неизвестный этап = 2) и пометок отключённых шагов сценария.
+- Доки: `docs/grabli.md` — постоянный журнал граблей (23.12: PS 5.1 и
+  кириллица в `.ps1`, `%TEMP%` для сценариев, порядок аргументов
+  `tool_map_audit`, смешанная кодировка логов, донорский `war3map.j`
+  против doo, штатный exit=1 `tool_region_refs`); `docs/agent-lessons.md`
+  — уроки сессии 23.12.
+
 ## 23.12 — обслуживание: `tool_region_refs` + `war3map.j`
 
 - `tool_region_refs.py`: `load_regions` после `war3map.w3r` читает

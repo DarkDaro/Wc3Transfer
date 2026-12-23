@@ -550,6 +550,13 @@ def main():
     ap.add_argument('--plan', action='store_true')
     ap.add_argument('--dry-run', action='store_true')
     ap.add_argument('--stage')
+    # 23.12: отключение этапов на один прогон без правки конфига и без
+    # удаления этапа из пайплайна (долгие verify/tables/geometry на время
+    # отладки). Этап просто не запускается и не отмечается пройденным.
+    ap.add_argument('--skip-stage', action='append', default=[],
+                    metavar='STAGE',
+                    help='отключить этап на этот прогон (можно несколько '
+                         'раз); этап остаётся в конфиге и пайплайне')
     ap.add_argument('--all', action='store_true')
     ap.add_argument('--loop', action='store_true',
                     help='полный перенос с повторами (авто-расширение deps из кода)')
@@ -601,6 +608,12 @@ def main():
         print('ОШИБКА: неизвестный этап %r. Доступны: %s'
               % (args.stage, ', '.join(STAGES)))
         sys.exit(2)
+    for _sk in args.skip_stage:
+        if _sk not in STAGES:
+            print('ОШИБКА: --skip-stage: неизвестный этап %r. Доступны: %s'
+                  % (_sk, ', '.join(STAGES)))
+            sys.exit(2)
+    skip_stages = set(args.skip_stage)
 
     cfg = load_cfg()
     # 03.11 (аудит): рудименты конфига — видно в начале каждого прогона
@@ -718,6 +731,10 @@ def main():
     if base is None:
         base = STAGES
     stages = [s for s in base if stage_enabled(cfg, s)]
+    # 23.12: --skip-stage выключает этап только в этом прогоне; конфиг
+    # (stage_enabled) не трогаем, этап не помечается пройденным.
+    if skip_stages:
+        stages = [s for s in stages if s not in skip_stages]
 
     # 28.10: грабли маппинга — при смене пары карт старый transfer_mapping
     # применялся к новому приёмнику (531 чужая секция, 457 ложных ошибок
@@ -835,6 +852,8 @@ def main():
         print('Источник:', cfg['source'])
         print('Приёмник:', cfg['target'])
         print('Профиль:', profile, '-> этапы:', ', '.join(stages))
+        if skip_stages:
+            print('Отключены (--skip-stage):', ', '.join(sorted(skip_stages)))
         print('Движок таблиц:', engine, '(legacy = эталон, fast = эксперимент)')
         print('Таблицы:', ', '.join(cfg['tables']))
         # 03.11 (аудит): --plan ронял KeyError на минимальном конфиге
@@ -881,7 +900,7 @@ def main():
         if args.stage or args.all or args.loop:
             print('ОШИБКА: --triggers не сочетается с --stage/--all/--loop')
             sys.exit(2)
-        stages = ['code', 'verify']
+        stages = [s for s in ('code', 'verify') if s not in skip_stages]
 
     if args.all or args.stage or args.dry_run or args.loop or args.triggers:
         # 04.11: ЦЕЛЫЙ прогон (--all/--loop/--dry-run) — сначала полная
@@ -922,6 +941,9 @@ def main():
              ('triggers' if args.triggers else 'all')),
             cfg['source'], cfg['target'],
             time.strftime('%Y-%m-%d %H:%M:%S')))
+        if skip_stages:
+            log(cfg, 'ОТКЛЮЧЕНЫ этапы (--skip-stage): %s'
+                     % ', '.join(sorted(skip_stages)))
         # 25.10 (T5): ограничение code.only_dirs раньше срабатывало тихо:
         # code пишет и verify проверяет ТОЛЬКО выбранные папки trigger/,
         # остальные не переносятся и не проверяются. Предупреждение идёт
@@ -946,9 +968,11 @@ def main():
             # и globals (без них код не скомпилилится). code_cut — опция.
             # 24.10: порядок как в --all (import до tables — renames
             # доступны таблицам в той же итерации)
+            # 23.12: --skip-stage действует и в --loop
             core = [s for s in ['deps', 'import', 'mapping', 'tables',
                                 'code', 'globals', 'code_cut']
-                    if s in stages or s == 'code_cut']
+                    if (s in stages or s == 'code_cut')
+                    and s not in skip_stages]
             for it in range(1, 6):
                 log(cfg, '=== ИТЕРАЦИЯ %d ===' % it)
                 # 20.09: прогресс-бар GUI — этапы этой итерации
@@ -957,10 +981,13 @@ def main():
                 # 03.11 (аудит): registry и на ПЕРВОЙ итерации — на свежей
                 # паре target_id_registry.json нет, mapping падал трейсбеком
                 log(cfg, '@@PROGRESS %d' % (len(core) + 1))
-                r0 = run_stage(cfg, 'registry', args.dry_run)
-                if r0 == 'fail':
-                    log(cfg, 'ОСТАНОВКА: registry упал')
-                    sys.exit(1)
+                if 'registry' in skip_stages:
+                    log(cfg, 'ЭТАП registry: отключён (--skip-stage)')
+                else:
+                    r0 = run_stage(cfg, 'registry', args.dry_run)
+                    if r0 == 'fail':
+                        log(cfg, 'ОСТАНОВКА: registry упал')
+                        sys.exit(1)
                 if not args.dry_run:
                     st['completed'] = [s for s in st.get('completed', []) if s not in core]
                     save_state(cfg, st)
@@ -1010,8 +1037,16 @@ def main():
             return
         # 20.10: --stage вместе с --dry-run больше не запускает ВСЕ этапы
         todo = [args.stage] if args.stage else stages
+        # 23.12: --skip-stage — этап не запускается в этом прогоне
+        if skip_stages:
+            for s in [x for x in todo if x in skip_stages]:
+                log(cfg, 'ЭТАП %s: отключён (--skip-stage)' % s)
+            todo = [s for s in todo if s not in skip_stages]
         # 20.09: прогресс-бар GUI — общее число этапов прогона
         log(cfg, '@@PROGRESS %d' % len(todo))
+        if not todo:
+            log(cfg, 'все этапы отключены (--skip-stage) — выполнять нечего')
+            return
         if args.dry_run:
             print('=== DRY-RUN (запись отключена) ===')
         broken = False   # 03.11 (аудит): после упавшего этапа отметки

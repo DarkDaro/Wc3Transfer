@@ -1,0 +1,185 @@
+{
+  "name": "lowwww_clean",
+  "desc": "Чистый прогон LOWWWW: UFS -> импорт CODE-UFS -> сдвиги -> unit_null/region_refs -> SG -> FW -> контроль. Пути и конфиги под текущую пару карт; для другой пары копия сценария с правкой путей.",
+  "steps": [
+    {
+      "id": "ufs_reset",
+      "group": "ufs",
+      "title": "UFS: сброс прогресса",
+      "cmd": ["transfer_run.py", "--config", "ufs_config.json", "--reset"],
+      "fatal": true
+    },
+    {
+      "id": "ufs_deps",
+      "group": "ufs",
+      "title": "UFS: deps (оголённый донор разрешён)",
+      "cmd": ["transfer_run.py", "--config", "ufs_config.json", "--stage", "deps", "--allow-naked-donor"],
+      "fatal": true
+    },
+    {
+      "id": "ufs_remap",
+      "group": "ufs",
+      "title": "UFS: пересчёт реестра и маппинга",
+      "cmd": ["transfer_run.py", "--config", "ufs_config.json", "--remap"],
+      "fatal": true
+    },
+    {
+      "id": "ufs_all",
+      "group": "ufs",
+      "title": "UFS: полный прогон",
+      "cmd": ["transfer_run.py", "--config", "ufs_config.json", "--all", "--allow-naked-donor"],
+      "fatal": true,
+      "heavy_skip_stages": ["verify"]
+    },
+    {
+      "id": "import_trig",
+      "group": "import",
+      "title": "Импорт триггеров CODE-UFS в 210-UFS (включёнными)",
+      "cmd": ["stage_import_trig.py", "C:\\AgentLetta\\CODE-UFS", "C:\\AgentLetta\\LOWWWW", "--deploy-to", "210-UFS", "--config", "ufs_config.json"],
+      "fatal": true
+    },
+    {
+      "id": "shift_210",
+      "group": "service",
+      "title": "Сдвиг координат 210-UFS (640, 544)",
+      "cmd": ["tool_shift_coords.py", "C:\\AgentLetta\\LOWWWW\\trigger\\210-UFS", "--dx", "640", "--dy", "544", "--apply"],
+      "fatal": true
+    },
+    {
+      "id": "shift_runeslib",
+      "group": "service",
+      "title": "Сдвиг переменных RunesLib (14080, 512)",
+      "cmd": ["tool_shift_coords.py", "C:\\AgentLetta\\LOWWWW\\trigger\\210-UFS\\42-UFS RunesLib.j", "--dx", "14080", "--dy", "512", "--vars", "--apply"],
+      "fatal": true
+    },
+    {
+      "id": "unit_null",
+      "group": "service",
+      "title": "Обнуление битых gg_unit_* в базе",
+      "cmd": ["tool_unit_null.py", "C:\\AgentLetta\\LOWWWW", "--apply"],
+      "fatal": false
+    },
+    {
+      "id": "region_refs",
+      "group": "service",
+      "title": "Ссылки областей и синк war3map.j (code-only области UFS10)",
+      "cmd": ["tool_region_refs.py", "C:\\AgentLetta\\LOWWWW", "--source", "G:\\w3x2lni_enUS_v2.7.2\\UFS10", "--dx", "14080", "--dy", "512", "--apply"],
+      "fatal": false,
+      "note": "exit=1 штатный: 91 gg_rct_* из Disab-триггеров базы отсутствует в w3r и у донора"
+    },
+    {
+      "id": "sg_reset",
+      "group": "sg",
+      "title": "SG: сброс прогресса",
+      "cmd": ["transfer_run.py", "--config", "transfer_config2.json", "--reset"],
+      "fatal": true
+    },
+    {
+      "id": "sg_deps",
+      "group": "sg",
+      "title": "SG: deps",
+      "cmd": ["transfer_run.py", "--config", "transfer_config2.json", "--stage", "deps"],
+      "fatal": true
+    },
+    {
+      "id": "sg_remap",
+      "group": "sg",
+      "title": "SG: пересчёт реестра и маппинга",
+      "cmd": ["transfer_run.py", "--config", "transfer_config2.json", "--remap"],
+      "fatal": true
+    },
+    {
+      "id": "sg_all",
+      "group": "sg",
+      "title": "SG: полный прогон",
+      "cmd": ["transfer_run.py", "--config", "transfer_config2.json", "--all"],
+      "fatal": true,
+      "heavy_skip_stages": ["verify"]
+    },
+    {
+      "id": "fw_reset",
+      "group": "fw",
+      "title": "FW: сброс прогресса",
+      "cmd": ["transfer_run.py", "--config", "transfer_config.json", "--reset"],
+      "fatal": true
+    },
+    {
+      "id": "fw_deps",
+      "group": "fw",
+      "title": "FW: deps",
+      "cmd": ["transfer_run.py", "--config", "transfer_config.json", "--stage", "deps"],
+      "fatal": true
+    },
+    {
+      "id": "fw_remap",
+      "group": "fw",
+      "title": "FW: пересчёт реестра и маппинга",
+      "cmd": ["transfer_run.py", "--config", "transfer_config.json", "--remap"],
+      "fatal": true
+    },
+    {
+      "id": "fw_all",
+      "group": "fw",
+      "title": "FW: полный прогон",
+      "cmd": ["transfer_run.py", "--config", "transfer_config.json", "--all"],
+      "fatal": true,
+      "heavy_skip_stages": ["verify"]
+    },
+    {
+      "id": "check_mapj",
+      "group": "check",
+      "title": "Контроль: war3map.j синхронизирован (dry-run)",
+      "cmd": ["tool_mapj_sync.py", "C:\\AgentLetta\\LOWWWW", "--dry-run"],
+      "fatal": false,
+      "tags": ["heavy", "audit"]
+    },
+    {
+      "id": "check_units",
+      "group": "check",
+      "title": "Контроль: юниты (tool_map_audit units)",
+      "cmd": ["tool_map_audit.py", "units", "C:\\AgentLetta\\LOWWWW"],
+      "fatal": false,
+      "tags": ["heavy", "audit"]
+    },
+    {
+      "id": "check_regions",
+      "group": "check",
+      "title": "Контроль: области (tool_map_audit regions)",
+      "cmd": ["tool_map_audit.py", "regions", "C:\\AgentLetta\\LOWWWW"],
+      "fatal": false,
+      "tags": ["heavy", "audit"]
+    },
+    {
+      "id": "check_bounds",
+      "group": "check",
+      "title": "Контроль: границы координат (tool_map_audit bounds)",
+      "cmd": ["tool_map_audit.py", "bounds", "C:\\AgentLetta\\LOWWWW"],
+      "fatal": false,
+      "tags": ["heavy", "audit"]
+    },
+    {
+      "id": "check_region_refs",
+      "group": "check",
+      "title": "Контроль: неразрешённые gg_rct_* (dry-run)",
+      "cmd": ["tool_region_refs.py", "C:\\AgentLetta\\LOWWWW", "--source", "G:\\w3x2lni_enUS_v2.7.2\\UFS10", "--dx", "14080", "--dy", "512"],
+      "fatal": false,
+      "tags": ["heavy", "audit"]
+    },
+    {
+      "id": "check_unit_null",
+      "group": "check",
+      "title": "Контроль: битые gg_unit_* (dry-run)",
+      "cmd": ["tool_unit_null.py", "C:\\AgentLetta\\LOWWWW"],
+      "fatal": false,
+      "tags": ["heavy", "audit"]
+    },
+    {
+      "id": "check_verify",
+      "group": "check",
+      "title": "Контроль: финальная верификация",
+      "cmd": ["transfer_run.py", "--config", "ufs_config.json", "--stage", "verify", "--allow-naked-donor"],
+      "fatal": true,
+      "tags": ["heavy", "verify", "stage:verify"]
+    }
+  ]
+}
