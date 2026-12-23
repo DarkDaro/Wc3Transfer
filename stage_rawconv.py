@@ -168,7 +168,8 @@ def scan(path, mode='both'):
                 n += sum(1 for m in pat.finditer(s) if dec2raw(int(m.group(0))))
             elif _name == 'hex':
                 # 20.10: hex-режим тоже только печатаемые 4 байта
-                n += sum(1 for m in pat.finditer(s) if dec2raw(int(m.group(1))))
+                n += sum(1 for m in pat.finditer(s)
+                         if dec2raw(int(m.group(1), 16)))
             else:
                 n += len(pat.findall(s))
         out.append((p, n))
