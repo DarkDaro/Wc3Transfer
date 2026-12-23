@@ -547,6 +547,11 @@ def check_donor_naked(cfg):
 def main():
     import argparse
     ap = argparse.ArgumentParser()
+    # 24.12: --config разбирается на уровне модуля (до argparse, см. CFG_PATH
+    # в шапке) и удаляется из argv — здесь только для справки --help.
+    ap.add_argument('--config', metavar='FILE',
+                    help='конфиг карты (по умолчанию transfer_config.json); '
+                         'разбирается до argparse')
     ap.add_argument('--plan', action='store_true')
     ap.add_argument('--dry-run', action='store_true')
     ap.add_argument('--stage')
