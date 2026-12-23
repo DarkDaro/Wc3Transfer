@@ -580,6 +580,10 @@ Fast-движок меняет внутреннюю обработку, но н�
   тесты `test_make_manifest.py`/`test_split_mono.py` дополнены. В
   `PROJECT_MAP.md` исправлен путь манифеста (`log_dir` или
   `<конфиг>_work/logs/`, не `mdlog/transfer/`).
+- 24.12 (тот же проход): `appdicts.py --help` запускал проверку словарей
+  вместо справки — добавлен `-h/--help` с usage; `test_cli_parity` часть C
+  расширена до трёх корневых скриптов (`make_manifest.py`, `split_mono.py`,
+  `appdicts.py`), `test_dicts.py` проверяет справку `appdicts`.
 
 ## 11. История и контекст
 

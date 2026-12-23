@@ -374,6 +374,13 @@ def repair_all(root=None, log=print, fetch=None):
 
 def _main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
+    if '-h' in argv or '--help' in argv:
+        print('использование:\n'
+              '  python appdicts.py           проверить словари\n'
+              '  python appdicts.py --status  проверить словари\n'
+              '  python appdicts.py --repair  докачать битые/потерянные\n'
+              '  python appdicts.py -h | --help')
+        return 0
     if '--repair' in argv:
         fixed, broken = repair_all()
         print('ИТОГ: исправлено %d, осталось битых %d' % (fixed, broken))

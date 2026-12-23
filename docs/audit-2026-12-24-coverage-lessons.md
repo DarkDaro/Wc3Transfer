@@ -215,6 +215,9 @@
 - `PROJECT_MAP.md`: `make_manifest.py` пишет в `log_dir` конфига или
   `<конфиг>_work/logs/`, а не в `mdlog/transfer/`; у `split_mono.py`
   отмечен `-h/--help`.
+- `appdicts.py --help` раньше запускал проверку словарей и печатал её
+  вывод (код 0) — теперь `-h/--help` показывает usage; `test_cli_parity`
+  часть C покрывает 3 корневых скрипта, `test_dicts` проверяет справку.
 
 ## Артефакты
 

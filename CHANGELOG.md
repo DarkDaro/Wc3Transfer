@@ -1,5 +1,13 @@
 # Список изменений Wc3Transfer
 
+## 24.12 — фикс: --help у appdicts; гейт корневых CLI (3 скрипта)
+
+- `appdicts.py`: `-h/--help` печатает usage и выходит с кодом 0 (раньше
+  `--help` запускал проверку словарей и печатал её результат как справку).
+  `tests/test_dicts.py` проверяет справку; `tests/test_cli_parity.py`
+  часть C теперь покрывает три корневых скрипта (`make_manifest.py`,
+  `split_mono.py`, `appdicts.py`).
+
 ## 24.12 — фикс: --help у make_manifest и split_mono; гейт корневых CLI
 
 - `make_manifest.py`: `-h/--help` печатает usage и возвращает 0; без

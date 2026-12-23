@@ -217,6 +217,14 @@ t = io.open(os.path.join(HERE, 'transfer_run.py'), encoding='utf-8').read()
 ck("PROFILES = appdicts.load('profiles')" in t,
    'transfer_run не читает profiles')
 
+# 9. --help приложения-валидатора: справка, а не молчаливый прогон проверки
+import subprocess
+_rh = subprocess.run([sys.executable, '-u',
+                      os.path.join(HERE, 'appdicts.py'), '--help'],
+                     capture_output=True, text=True, encoding='utf-8')
+ck(_rh.returncode == 0 and 'appdicts.py --repair' in _rh.stdout,
+   'appdicts.py --help не выводит справку: %r' % (_rh.stdout + _rh.stderr,))
+
 if fails:
     for m in fails:
         print('FAIL: ' + m)

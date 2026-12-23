@@ -279,7 +279,7 @@ elif '--config' not in _tr_help:
     fail('C: transfer_run.py: --help не упоминает --config')
 # 24.12 (пятый проход): пользовательские скрипты в корне тоже обязаны
 # отвечать на --help, а не падать с FileNotFoundError('--help').
-_root_cli = ('make_manifest.py', 'split_mono.py')
+_root_cli = ('make_manifest.py', 'split_mono.py', 'appdicts.py')
 for _rc in _root_cli:
     _rtxt, _rerr = tool_flags_strong(script_path(_rc))
     if _rtxt is None:
