@@ -10,6 +10,17 @@
   `prefix_sub`, как `.j`.
 - Тесты: `tests/test_stage_fixes.py` (C3: GUI `.lml`, `.j` и шапка).
 
+## 23.12 — обслуживание: tool_unit_null (gg_unit_* вне карты -> null)
+
+- `tool_unit_null.py`: сверяет `gg_unit_<тип>_<cr>` в `trigger/**/*.j|.lml|.txt`
+  с парами (тип, creation_number) из `map/war3mapUnits.doo`; ссылки на
+  отсутствующих юнитов заменяет на `null`. В `.j/.txt` только кодовая
+  зона (комментарии/строки целы), в `.lml` — значение узла (`Var :`).
+  Dry-run по умолчанию (код 1 = есть битые), `--apply` с бэкапом
+  `<карта>_unit_null_backup/<штамп>/` и `manifest.txt`, `--active-only`
+  (пропуск Disab/Closed), `--selftest`, идемпотентен.
+- `PROJECT_MAP.md`, `tool_integrity.py` (TOOLS_MIN), `tests/test_unit_null.py`.
+
 ## 23.12 — сдвиг координат: литерал-выражение в скобках
 
 - `stage_code.py`: в `SetUnitPosition(u, 2090., (-8300.+dist))`

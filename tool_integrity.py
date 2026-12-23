@@ -102,7 +102,7 @@ TOOLS_MIN = ['tool_char_clean.py', 'tool_cjass_check.py',
              'tool_region_refs.py',
              'tool_shift_coords.py', 'tool_then_fix.py',
              'tool_trig_scan.py', 'tool_trigger_check.py',
-             'tool_unused_models.py', 'tool_w3r_check.py']
+             'tool_unit_null.py', 'tool_unused_models.py', 'tool_w3r_check.py']
 # вспомогательные stage-модули вне STAGES (cleanup/repair/triggers и пр.)
 AUX_STAGES = ['stage_cleanup.py', 'stage_import_trig.py',
               'stage_rawconv.py', 'stage_repair.py',
