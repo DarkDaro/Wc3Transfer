@@ -40,7 +40,7 @@ description: "Глобальный план утилиты переноса: э�
   `scripts/scenarios/lowwww_clean.json`; `transfer_run.py --skip-stage`
   и `--skip-heavy`/`--skip` отключают тяжёлые шаги, не меняя конфиг;
   `include_monolith=false` в defaults.yaml, фолбэке и всех конфигах.
-- **Тесты**: 63 файла `tests/test_*.py`; `scripts/run_tests.sh` /
+- **Тесты**: 69 файлов `tests/test_*.py`; `scripts/run_tests.sh` /
   `scripts/run_tests.py` / `scripts/run_tests.bat`; GUI-аудиты — обёртка
   `tests/test_gui_audits.py`.
 - **Карта приложения** (`PROJECT_MAP.md`): v6.20.0, 7 вкладок (Ctrl+1…7),

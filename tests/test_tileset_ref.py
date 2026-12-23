@@ -1,0 +1,83 @@
+# -*- coding: utf-8 -*-
+# Контракт tileset_ref (24.12): справочник тайлсетов — 18 классических
+# букв и 5 Reforged/кампаний, плитки 4 символа с буквой тайлсета,
+# обрывы 4 символа, буквы не повторяются, текстовый вывод для кнопки
+# «Копировать всё» содержит шапку, все тайлсеты и Reforged.
+# Запуск: py -3.14 tests/test_tileset_ref.py
+# Коды: 0 — ок, 1 — провал.
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, ROOT)
+import tileset_ref as T  # noqa: E402
+
+fails = []
+
+
+def check(name, cond, extra=''):
+    print(('ok   ' if cond else 'FAIL ') + name
+          + ((' — ' + extra) if extra and not cond else ''))
+    if not cond:
+        fails.append(name)
+
+
+check('классических тайлсетов 18', len(T.TILESETS) == 18,
+      str(len(T.TILESETS)))
+check('Reforged/кампаний 5', len(T.REFORGED_TILESETS) == 5,
+      str(len(T.REFORGED_TILESETS)))
+letters = [x[0] for x in T.TILESETS] + [x[0] for x in T.REFORGED_TILESETS]
+check('буквы не повторяются', len(set(letters)) == len(letters),
+      str(letters))
+check('порядок классических букв алфавитный',
+      [x[0] for x in T.TILESETS] == sorted(x[0] for x in T.TILESETS),
+      str([x[0] for x in T.TILESETS]))
+
+bad_tiles, bad_cliffs, empty = [], [], []
+for letter, en, ru, tiles, cliffs in T.TILESETS:
+    if not en or not ru or not tiles or not cliffs:
+        empty.append(letter)
+    for tid, ten, tru in tiles:
+        if len(tid) != 4 or tid[0] != letter or not ten or not tru:
+            bad_tiles.append((letter, tid))
+    for cid, cen, cru in cliffs:
+        if len(cid) != 4 or not cid.startswith('C') or not cen or not cru:
+            bad_cliffs.append((letter, cid))
+check('все плитки 4 символа и начинаются с буквы тайлсета',
+      not bad_tiles, str(bad_tiles[:8]))
+check('все обрывы 4 символа на C', not bad_cliffs, str(bad_cliffs[:8]))
+check('нет пустых названий/списков', not empty, str(empty))
+
+bad_rf = []
+for letter, en, ru, ids in T.REFORGED_TILESETS:
+    parts = ids.split()
+    if not en or not ru or len(parts) < 3:
+        bad_rf.append((letter, 'meta'))
+    for pid in parts:
+        if len(pid) != 4 or pid[0] != letter:
+            bad_rf.append((letter, pid))
+check('Reforged: id 4 символа с буквой тайлсета', not bad_rf,
+      str(bad_rf[:8]))
+
+all_tiles = [t[0] for _l, _e, _r, ts, _cs in T.TILESETS for t in ts]
+check('id плиток уникальны', len(all_tiles) == len(set(all_tiles)),
+      '%d vs %d' % (len(all_tiles), len(set(all_tiles))))
+check('плиток в справочнике больше 100', len(all_tiles) > 100,
+      str(len(all_tiles)))
+
+txt = T.tilesets_text()
+check('текст: шапка', txt.startswith('Словарь тайлсетов и ground-плиток WC3'))
+check('текст: все классические тайлсеты',
+      all(('%s = %s (%s)' % (l, en, ru)) in txt
+          for l, en, ru, _ts, _cs in T.TILESETS))
+check('текст: плитки и обрывы попали',
+      '  Adrt  Dirt' in txt and 'Земля' in txt
+      and 'обрывы: CAgr (Grass Cliff), CAdi (Dirt Cliff)' in txt, txt[:600])
+check('текст: блок Reforged', 'Reforged/кампании (patch 3.0):' in txt
+      and 'P = Cityscape Ruins' in txt and 'Pdrt ' in txt)
+check('строк в тексте достаточно', len(txt.splitlines()) > 100,
+      str(len(txt.splitlines())))
+
+print('\nИТОГ: %s' % ('PASS' if not fails else 'FAIL: ' + ', '.join(fails)))
+sys.exit(0 if not fails else 1)

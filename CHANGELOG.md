@@ -1,5 +1,18 @@
 # Список изменений Wc3Transfer
 
+## 24.12 — фикс: путь split_mono в корне диска; тесты 6 модулей (69 тестов)
+
+- `split_mono.py`: `default_out()` для карты прямо в корне диска
+  (`C:\map\...`) терял слеш (`C:split_mono` — относительный путь от
+  текущего каталога диска) — теперь корень диска получает `os.sep`.
+- `tests/test_split_mono.py`: распил/сборка байт в байт, дубли функций,
+  `--no-num`, `--only`/`--header`, `--plan`, непустой каталог, CLI.
+- Новые `tests/test_*.py`: `test_tool_dup_check`, `test_make_manifest`,
+  `test_tileset_ref`, `test_deob2`, `test_build_exe` — покрыты
+  оставшиеся корневые модули без собственных тестов.
+- Счётчики 63 -> 69 в README RU/ENG, overview, roadmap,
+  project-wc3transfer, `scripts/gh_set_repo_desc.py`.
+
 ## 23.12 — тесты: отдельные тесты инструментов и этапов (63 теста)
 
 - Новые `tests/test_*.py`: `test_tool_map_diff`, `test_tool_unused_models`,

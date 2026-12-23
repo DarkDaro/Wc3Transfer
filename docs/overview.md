@@ -26,7 +26,7 @@ description: "МАСТЕР-заметка по Утилите Трансфер (
 
 ## Состояние (23.12, v6.20.0)
 
-- 63 файла `tests/test_*.py` (CI — матрица 3.10–3.13), полный прогон —
+- 69 файлов `tests/test_*.py` (CI — матрица 3.10–3.13), полный прогон —
   `bash scripts/run_tests.sh` или `python scripts/run_tests.py`.
 - GUI v6.20.0: 7 вкладок (Ctrl+1…7, включая «Аудит»), 81 кнопка
   `self.b_*` / 25 подокон (гейт `tests/audit_gui_buttons_map.py` на AST),
