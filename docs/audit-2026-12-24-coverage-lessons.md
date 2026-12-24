@@ -279,6 +279,11 @@ PASS; полный прогон не-GUI тестов — 60/60 PASS. Тяжёл
   `docs/project-wc3transfer.md`, `docs/audit-2026-12-23-scripts-consistency.md`,
   `docs/audit-2026-12-24-coverage-lessons.md`, `docs/grabli.md`,
   `docs/agent-lessons.md`, `scripts/gh_set_repo_desc.py`.
+- Шестой проход (25.12): `build_exe.py`, `deob2.py`,
+  `scripts/add_help_flags.py`, `scripts/gh_set_repo_desc.py`,
+  `scripts/pipeline.sh`, `scripts/run_tests.sh`, `tests/test_build_exe.py`,
+  `tests/test_cli_parity.py`, `tests/test_integrity_registry.py`; коммиты
+  `f3e4f08` (код/тесты) и `634e8c1` (доки/метафайлы).
 
 ## Следующие шаги
 
