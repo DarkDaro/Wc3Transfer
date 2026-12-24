@@ -134,8 +134,21 @@ def insert_block(src, path):
     return ''.join(lines[:last_import]) + '\n' + block + '\n' + ''.join(lines[last_import:])
 
 
+USAGE = (
+    'Запуск: python scripts/add_help_flags.py [--plan|--check] '
+    '[--reguard] [--batch 1|2]\n'
+    '  --plan, --check — показать tool_*.py без --help, ничего не менять\n'
+    '  --batch 1|2     — пропатчить половину найденных инструментов\n'
+    '  --reguard       — починить старые блоки без __main__-гарда\n'
+    '  -h, --help      — эта справка\n'
+)
+
+
 def main():
     argv = sys.argv[1:]
+    if '-h' in argv or '--help' in argv:
+        print(USAGE, end='')
+        return
     tools = sorted(
         os.path.join(ROOT, f) for f in os.listdir(ROOT)
         if f.startswith('tool_') and f.endswith('.py'))

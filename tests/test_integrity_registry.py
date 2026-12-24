@@ -4,7 +4,9 @@
 # (CORE/TOOLS_MIN/AUX_STAGES/BATS/BATS_ANSI/BATS_OWNER/GATES/GATES_AUX)
 # покрывают все корневые .py/.bat и скрипты tests/, а само дерево,
 # карта PROJECT_MAP.md и самотест (13/13) зелёные.
+import glob
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -98,6 +100,41 @@ def main():
     _ver = T._load_app_version(HERE)
     _check('E5 версия PROJECT_MAP совпадает с APP_VERSION',
            bool(_ver) and ('v' + _ver) in pmap, str(_ver))
+
+    # F1 (25.12): каждый корневой .py упомянут хотя бы в одном тесте —
+    # зелёные гейты и клики GUI не заменяют покрытие модуля (урок 13).
+    test_files = sorted(glob.glob(os.path.join(HERE, 'tests', 'test_*.py')))
+    tests_txt = '\n'.join(open(p, encoding='utf-8').read()
+                          for p in test_files)
+    no_test = []
+    for f in sorted(root_py):
+        stem = f[:-3]
+        pat = r'(?<![A-Za-z0-9_])' + re.escape(stem) + r'(?![A-Za-z0-9_])'
+        if not re.search(pat, tests_txt):
+            no_test.append(f)
+    _check('F1 каждый корневой .py упомянут в tests/test_*.py',
+           not no_test, str(no_test))
+
+    # F2 (25.12): счётчик тестов в доках сверяется с фактом, а не правится
+    # руками «на память» (урок 15: 53 -> 63 -> 69 -> 70 -> 71).
+    n = len(test_files)
+    ns = str(n)
+    docs = {
+        'README.md': f'все {ns} тест',
+        'README_EN.md': f'all {ns} project tests',
+        'docs/overview.md': f'{ns} файл `tests/test_*.py`',
+        'docs/roadmap.md': f'{ns} файл `tests/test_*.py`',
+        'docs/project-wc3transfer.md': f'{ns} тест',
+        'scripts/gh_set_repo_desc.py': f'{ns}/{ns}',
+    }
+    bad_cnt = []
+    for rel, needle in docs.items():
+        p = os.path.join(HERE, rel)
+        txt = open(p, encoding='utf-8').read() if os.path.exists(p) else ''
+        if needle not in txt:
+            bad_cnt.append('%s (%s)' % (rel, needle))
+    _check('F2 счётчик тестов совпадает в README RU/ENG и доках',
+           not bad_cnt, str(bad_cnt))
 
     print('---')
     if FAILED:

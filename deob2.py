@@ -14,7 +14,7 @@ MAPF = 'rename_map.csv'
 DEFAULT_OUT = OUT
 DEFAULT_MAP = MAPF
 
-USAGE = ('usage: python deob.py [input.j] [-o output.j] [-m rename_map.csv]\n'
+USAGE = ('usage: python deob2.py [input.j] [-o output.j] [-m rename_map.csv]\n'
          '  input.j         map script to deobfuscate (default: HOTS.j)\n'
          '  -o, --output    output file (default: <input>_deobfuscated.j)\n'
          '  -m, --map       rename-map CSV (default: rename_map.csv)')

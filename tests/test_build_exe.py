@@ -73,5 +73,16 @@ finally:
     subprocess.run = real_run
     os.path.getsize = real_getsize
 
+# 25.12: --help — справка код 0 и сборка не запускается (PyInstaller
+# не вызывается; проверяем по выводу и быстрому выходу).
+r = subprocess.run([sys.executable, os.path.join(ROOT, 'build_exe.py'),
+                    '--help'], capture_output=True, timeout=30)
+out = (r.stdout or b'').decode('utf-8', 'replace')
+check('--help -> код 0 и usage с именем скрипта',
+      r.returncode == 0 and 'build_exe.py' in out and '--onefile' in out,
+      'код %s, вывод %r' % (r.returncode, out[:120]))
+check('--help не запускает сборку',
+      'СБОРКА:' not in out and 'PyInstaller' in out, out[:120])
+
 print('\nИТОГ: %s' % ('PASS' if not fails else 'FAIL: ' + ', '.join(fails)))
 sys.exit(0 if not fails else 1)

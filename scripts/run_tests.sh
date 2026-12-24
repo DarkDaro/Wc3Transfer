@@ -28,6 +28,20 @@ set -uo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO_DIR"
 
+case "${1:-}" in
+    -h|--help)
+        echo "Запуск: bash scripts/run_tests.sh [подстрока] [--list]"
+        echo "  без аргументов — все tests/test_*.py"
+        echo "  подстрока — только тесты, в имени которых она есть"
+        echo "  --list — показать имена тестов и выйти"
+        exit 0 ;;
+    --list)
+        for t in tests/test_*.py; do
+            basename "$t" .py
+        done
+        exit 0 ;;
+esac
+
 # тесты, которым нужен реальный дисплей (создают окна tkinter)
 GUI_DISPLAY_TESTS=" test_clip_menu test_nav_gui test_nav_tabs_gui test_settings_apply_gui test_preflight_gui test_update_gui test_repair_tools_gui test_check_tools_gui test_integrity_start test_gui_audits test_then_fix_gui "
 TIMEOUT_SECS="${RUN_TESTS_TIMEOUT:-180}"

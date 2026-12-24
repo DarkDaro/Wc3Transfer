@@ -22,6 +22,17 @@ set -uo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO_DIR"
 
+# 25.12: на Windows без python3 в PATH — лончер py -3.14 (как в run_tests.bat)
+PY=python3
+if ! command -v python3 >/dev/null 2>&1; then
+    if command -v py >/dev/null 2>&1; then
+        PY="py -3.14"
+    else
+        echo "pipeline: python3/py не найден" >&2
+        exit 2
+    fi
+fi
+
 QUIET=0
 RUN_TESTS=0
 for _arg in "$@"; do
@@ -50,11 +61,11 @@ else
     n_total=$(printf '%s\n' "$py_files" | wc -l)
     n_ok=0
     while IFS= read -r f; do
-        if python3 -m py_compile "$f" 2>/dev/null; then
+        if $PY -m py_compile "$f" 2>/dev/null; then
             n_ok=$((n_ok + 1))
         else
             red "  ✗ $f"
-            python3 -m py_compile "$f" 2>&1 | sed 's/^/    /' | head -10
+            $PY -m py_compile "$f" 2>&1 | sed 's/^/    /' | head -10
             fail=1
         fi
     done <<< "$py_files"
@@ -70,11 +81,11 @@ else
     n_total=$(printf '%s\n' "$json_files" | wc -l)
     n_ok=0
     while IFS= read -r f; do
-        if python3 -c "import json,sys; json.load(open(sys.argv[1], encoding='utf-8'))" "$f" 2>/dev/null; then
+        if $PY -c "import json,sys; json.load(open(sys.argv[1], encoding='utf-8'))" "$f" 2>/dev/null; then
             n_ok=$((n_ok + 1))
         else
             red "  ✗ $f"
-            python3 -c "import json,sys; json.load(open(sys.argv[1], encoding='utf-8'))" "$f" 2>&1 | sed 's/^/    /'
+            $PY -c "import json,sys; json.load(open(sys.argv[1], encoding='utf-8'))" "$f" 2>&1 | sed 's/^/    /'
             fail=1
         fi
     done <<< "$json_files"

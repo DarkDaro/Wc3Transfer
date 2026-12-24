@@ -3,7 +3,18 @@
 # DarkDaro/Wc3Transfer через GitHub API. Токен читается из
 # /home/z/my-project/.gt в память процесса (не в argv, не в лог).
 import json
+import sys
 import urllib.request
+
+USAGE = (
+    'Запуск: python scripts/gh_set_repo_desc.py\n'
+    'Один раз меняет description и topics репозитория DarkDaro/Wc3Transfer\n'
+    'через GitHub API; токен читается из .gt (файл нужен только при запуске).\n'
+    'Флаги: -h, --help — эта справка.\n'
+)
+if '-h' in sys.argv[1:] or '--help' in sys.argv[1:]:
+    print(USAGE, end='')
+    raise SystemExit(0)
 
 TOKEN_PATH = '/home/z/my-project/.gt'
 REPO = 'DarkDaro/Wc3Transfer'

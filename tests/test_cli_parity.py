@@ -279,7 +279,10 @@ elif '--config' not in _tr_help:
     fail('C: transfer_run.py: --help не упоминает --config')
 # 24.12 (пятый проход): пользовательские скрипты в корне тоже обязаны
 # отвечать на --help, а не падать с FileNotFoundError('--help').
-_root_cli = ('make_manifest.py', 'split_mono.py', 'appdicts.py')
+# 25.12: + deob2, app_update, build_exe (у build_exe не было ни --help,
+# ни __main__-гарда: --help уходил в сборку PyInstaller).
+_root_cli = ('make_manifest.py', 'split_mono.py', 'appdicts.py',
+             'deob2.py', 'app_update.py', 'build_exe.py')
 for _rc in _root_cli:
     _rtxt, _rerr = tool_flags_strong(script_path(_rc))
     if _rtxt is None:
@@ -287,8 +290,20 @@ for _rc in _root_cli:
     elif len(_rtxt.strip()) < 40 or _rc not in _rtxt:
         fail('C: %s: --help пустой/без имени скрипта (%d симв.)'
              % (_rc, len(_rtxt.strip())))
-print('C: --help проверен у %d tool_*.py, transfer_run.py и %d корневых скриптов'
-      % (len(_tools), len(_root_cli)))
+# 25.12: служебные скрипты scripts/ — тоже с --help (без токена/правок).
+_script_cli = ('scripts/run_tests.py', 'scripts/run_scenario.py',
+               'scripts/add_help_flags.py', 'scripts/gh_set_repo_desc.py')
+for _sc in _script_cli:
+    _stxt, _serr = tool_flags_strong(script_path(_sc))
+    _sbase = os.path.basename(_sc)
+    if _stxt is None:
+        fail('C: %s: --help не отработал: %s' % (_sc, _serr))
+    elif len(_stxt.strip()) < 40 or _sbase not in _stxt:
+        fail('C: %s: --help пустой/без имени скрипта (%d симв.)'
+             % (_sc, len(_stxt.strip())))
+print('C: --help проверен у %d tool_*.py, transfer_run.py, %d корневых '
+      'и %d служебных скриптов'
+      % (len(_tools), len(_root_cli), len(_script_cli)))
 
 # ---------- Итог ----------
 for n in notes:
