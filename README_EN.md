@@ -152,13 +152,23 @@ require confirmation):
   (`safety.tool_timeout_min`);
 - logs and backup folders of maintenance operations are set in the
   config (`cleanup.*`, `trigclean.*`, `repair.*`, `rawconv.backup_dir`);
+- `-h/--help` for user-facing and service CLIs: `transfer_run.py`,
+  `tool_*.py`, `deob2.py`, `make_manifest.py`, `split_mono.py`,
+  `appdicts.py`, `app_update.py`, `build_exe.py` (`--help` prints usage
+  before any build/write and exits with code 0), `scripts/run_tests.py`,
+  `scripts/run_scenario.py`, `scripts/add_help_flags.py`,
+  `scripts/gh_set_repo_desc.py`; gated by `tests/test_cli_parity.py`
+  part C;
 - application integrity: tool_integrity.py checks rule and register
   consistency (full lists of core, tools, auxiliary modules, batches and
   GUI gates; all root scripts and `tool_*.py` mentioned in
   `PROJECT_MAP.md`, no dead script references and the project map version
   matches `APP_VERSION`; one shared brace counter; archived files in
   place; self-test 13/13) — via a button on "Settings", in the background
-  at startup, and after an update from the GUI/batch (23.12).
+  at startup, and after an update from the GUI/batch (23.12);
+  `tests/test_integrity_registry.py` additionally checks that every root
+  `.py` is mentioned in tests and that the test count in README RU/ENG
+  and docs matches reality (25.12);
 
 ## Interface
 

@@ -15,11 +15,13 @@ description: "МАСТЕР-заметка по Утилите Трансфер (
 
 ## Владение и актуальность (важно)
 
-- **Разработку ведёт ДРУГОЙ агент** (open-code) в `C:\AgentLetta\scripts\transfer`.
-  Наши правки — без явного запроса НЕ делать; при разборе чужих правок СНАЧАЛА
-  читать доку репо: `README.md`, `PROJECT_MAP.md`, `DEVELOPMENT.md`,
-  `CHANGELOG.md`, `GUI_GUIDE.md` — репо приоритетнее этой памяти.
-- Репо git: branch main, автор коммитов DarkDaro. Пуш — со стороны рабочей машины.
+- Рабочая копия репозитория — `C:\AgentLetta\scripts\transfer`; правки
+  вносятся по явному запросу автора. Перед работой читать доку репо:
+  `README.md`, `PROJECT_MAP.md`, `DEVELOPMENT.md`, `CHANGELOG.md`,
+  `GUI_GUIDE.md` — репо приоритетнее этой заметки.
+- Репо git: branch main, автор коммитов DarkDaro; коммиты и пуш в
+  `origin/main` после зелёных гейтов (правила — `AGENTS.md` и
+  `.config/opencode/AGENTS.md` рабочей машины).
 - Интерпретатор: `py -3.14` (есть пустой 3.15). Вход в GUI —
   `python transfer_gui_ctk.py` или лаунчер `Утилита переноса.bat`
   (сверяется с GitHub и обновляет копию); CLI — `transfer_run.py`.
@@ -27,7 +29,10 @@ description: "МАСТЕР-заметка по Утилите Трансфер (
 ## Состояние (24.12, v6.20.0)
 
 - 71 файл `tests/test_*.py` (CI — матрица 3.10–3.13), полный прогон —
-  `bash scripts/run_tests.sh` или `python scripts/run_tests.py`.
+  `bash scripts/run_tests.sh` или `python scripts/run_tests.py`; счётчик
+  в README RU/ENG и доках сверяет гейт `test_integrity_registry` F2,
+  покрытие корневых `.py` тестами — F1 (25.12); аудит покрытия/уроков —
+  `docs/audit-2026-12-24-coverage-lessons.md`.
 - GUI v6.20.0: 7 вкладок (Ctrl+1…7, включая «Аудит»), 81 кнопка
   `self.b_*` / 25 подокон (гейт `tests/audit_gui_buttons_map.py` на AST),
   все галочки подокон и главного окна читаются из конфига карты и
@@ -58,6 +63,8 @@ description: "МАСТЕР-заметка по Утилите Трансфер (
 - Детали и история — `CHANGELOG.md`, `docs/roadmap.md`,
   `docs/run-2026-12-23-clean-4runs.md`,
   `docs/audit-2026-12-23-project-map.md`,
+  `docs/audit-2026-12-23-scripts-consistency.md`,
+  `docs/audit-2026-12-24-coverage-lessons.md`,
   `docs/audit-2026-12-20-scripts-consistency-plan.md`.
 - Открыто: пересохранение LOWWWW в World Editor и сборка JASSHelper,
   проверка в игре (TD-09); TD-10 и TD-26 — контроль.

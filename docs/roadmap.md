@@ -3,6 +3,29 @@ description: "Глобальный план утилиты переноса: э�
 ---
 # Transfer: глобальный план
 
+## Состояние (25.12): v6.20.0 — аудит покрытия и консистентности скриптов
+
+- **Аудит 24.12** (`docs/audit-2026-12-24-coverage-lessons.md`): все 4
+  конфига карт дополнены ключами фолбэка (`fw_config.json` +15,
+  `code.only_dirs` во все), 16 новых `tests/test_*.py` (10 + 6), 71 тест;
+  исправлены `stage_rawconv` (hex), `tool_w3r_check --help`,
+  `split_mono.default_out`, `validate_cfg` (границы `geometry.offset` по
+  `w3e`), `tool_then_fix --selftest` под CRLF. Тяжёлые GUI-аудиты
+  пройдены 24.12 (6/6), с тех пор GUI не менялся — не перезапускались.
+- **25.12 (консистентность скриптов)**: `build_exe.py --help` запускал
+  сборку PyInstaller (не было `__main__`-гарда и справки) — добавлены
+  `-h/--help`, `main()` под гардом; `deob2.py` USAGE исправлен на
+  `deob2.py`; `-h/--help` у `scripts/add_help_flags.py`,
+  `scripts/gh_set_repo_desc.py`, `scripts/run_tests.sh` (+`--list`);
+  `scripts/pipeline.sh` берёт `py -3.14`, если `python3` нет в PATH.
+  Гейты: `test_cli_parity` часть C — 6 корневых + 4 служебных CLI;
+  `test_integrity_registry` F1 (каждый корневой `.py` упомянут в тестах)
+  и F2 (счётчик 71 в README RU/ENG и доках совпадает с фактом).
+  README RU/ENG, overview, project-wc3transfer обновлены до факта.
+- **Открыто**: TD-09 (пересохранение LOWWWW в World Editor и сборка
+  JASSHelper, проверка в игре), TD-10/TD-26 — контроль; боевые прогоны
+  требуют машины с редактором/игрой.
+
 ## Состояние (23.12): v6.20.0 — настройки в конфиг карты, автоген World Editor, прогон LOWWWW
 
 - **GUI v6.20.0**: все галочки подокон и главного окна читаются из конфига

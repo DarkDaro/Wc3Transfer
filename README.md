@@ -150,6 +150,12 @@ English version: [README_EN.md](README_EN.md).
   лимита) и сервисных инструментов (`safety.tool_timeout_min`);
 - журналы и резервные каталоги операций обслуживания назначаются в конфиге
   (`cleanup.*`, `trigclean.*`, `repair.*`, `rawconv.backup_dir`);
+- справка `-h/--help` у пользовательских и служебных CLI: `transfer_run.py`,
+  `tool_*.py`, `deob2.py`, `make_manifest.py`, `split_mono.py`,
+  `appdicts.py`, `app_update.py`, `build_exe.py` (`--help` печатает usage
+  до сборки/записи и выходит с кодом 0), `scripts/run_tests.py`,
+  `scripts/run_scenario.py`, `scripts/add_help_flags.py`,
+  `scripts/gh_set_repo_desc.py`; гейт — `tests/test_cli_parity.py` часть C;
 - целостность приложения: tool_integrity.py сверяет согласованность
   правил и регистров (полные списки ядра, инструментов, вспомогательных
   модулей, батников и GUI-гейтов; все корневые скрипты и `tool_*.py`
@@ -157,6 +163,9 @@ English version: [README_EN.md](README_EN.md).
   версии карты с `APP_VERSION` нет; счётчик скобок один на всех, архивные
   файлы на месте; самотест 13/13) — кнопкой на «Настройках» или фоном
   при старте, а также после обновления из GUI/батника (23.12);
+  `tests/test_integrity_registry.py` дополнительно проверяет, что каждый
+  корневой `.py` упомянут в тестах и что счётчик тестов в README RU/ENG
+  и доках совпадает с фактом (25.12);
 - обновление сохраняет файлы пользователя: все `*config*.json`,
   `transfer_set.py`, `dictionaries/*.local.yaml` через `app_update.py`.
 

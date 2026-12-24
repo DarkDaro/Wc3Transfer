@@ -3,8 +3,9 @@
 - Назначение: перенос объектов/код/ассеты/геометрия между картами Warcraft 3
   в lni-формате (w3x2lni), плюс обслуживание одной карты (чистка, починка,
   деобфускация JASS, конвертер равкодов).
-- Публичный репо: https://github.com/DarkDaro/Wc3Transfer. Пуш всегда
-  делает автор из VS Code, агент только готовит коммиты локально.
+- Публичный репо: https://github.com/DarkDaro/Wc3Transfer. Коммиты и пуш в
+  `main` (origin/main) после зелёных гейтов, автор коммитов DarkDaro;
+  рабочая машина пушит через настроенный remote.
 - Ключевые файлы: `transfer_gui_ctk.py` (GUI, CustomTkinter),
   `transfer_run.py` (оркестратор этапов), `stage_*.py` (этапы),
   `make_manifest.py`, `Утилита переноса.bat` (лаунчер),
@@ -24,12 +25,15 @@
 - Этапы пайплайна: registry → deps → import → mapping → tables → code →
   code_cut → globals → geometry → testspawn → verify; режим раскладки
   кода: `code.folders` = "flat" | "folders".
-- Состояние (24.12): GUI v6.20.0; 71 тест; `we_autogen.py` (префикс
+- Состояние (25.12): GUI v6.20.0; 71 тест; `we_autogen.py` (префикс
   автоген-функций World Editor при импорте/переносе кода), `tool_mapj_sync.py`
   (синк `war3map.j` с w3r/doo), сценарий прогона `scripts/run_scenario.py`
-  + `scripts/scenarios/lowwww_clean.json`, `--skip-stage`; прогон LOWWWW
-  выполнен (verify 0 ошибок, 9 предупреждений), ждёт пересохранения в WE
-  (подробности — docs/roadmap.md, docs/overview.md, CHANGELOG.md).
+  + `scripts/scenarios/lowwww_clean.json`, `--skip-stage`; справка
+  `-h/--help` у всех пользовательских/служебных CLI; гейты покрытия
+  корневых модулей и счётчика тестов; прогон LOWWWW выполнен (verify
+  0 ошибок, 9 предупреждений), ждёт пересохранения в WE (подробности —
+  docs/roadmap.md, docs/overview.md, CHANGELOG.md,
+  docs/audit-2026-12-24-coverage-lessons.md).
 - Редактор триггеров WC3 НЕ поддерживает вложенные папки, но поддерживает
   несколько папок верхнего уровня.
 - Диагностические скрипты (`_diag_*`, `_t_*`, `_patch_*`) — под gitignore,

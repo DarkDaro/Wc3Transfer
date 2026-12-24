@@ -1,5 +1,33 @@
 # Список изменений Wc3Transfer
 
+## 25.12 — фикс: --help у build_exe и служебных CLI; гейты покрытия и счётчиков
+
+- `build_exe.py`: `-h/--help` печатает usage и выходит с кодом 0 до запуска
+  PyInstaller; сборка перенесена в `main()` под `__main__`-гард. Раньше
+  `--help` уходил в сборку (зависание до таймаута) — скрипт выпал из
+  прошлого аудита, потому что фильтр смотрел только файлы с `__main__`.
+- `deob2.py`: USAGE печатал `python deob.py` вместо `deob2.py` — исправлено.
+- `tests/test_cli_parity.py`: часть C проверяет `--help` у 6 корневых CLI
+  (`make_manifest.py`, `split_mono.py`, `appdicts.py`, `deob2.py`,
+  `app_update.py`, `build_exe.py`) и 4 служебных скриптов (`run_tests.py`,
+  `run_scenario.py`, `add_help_flags.py`, `gh_set_repo_desc.py`);
+  `scripts/add_help_flags.py` и `scripts/gh_set_repo_desc.py` получили
+  `-h/--help` до чтения токена и записи файлов.
+- `scripts/run_tests.sh`: `-h/--help` и `--list` как у `run_tests.py`;
+  `scripts/pipeline.sh`: если `python3` нет в PATH (Windows), берётся
+  `py -3.14`.
+- `tests/test_integrity_registry.py`: гейт F1 — каждый корневой `.py`
+  упомянут в `tests/test_*.py`; гейт F2 — счётчик тестов в README RU/ENG,
+  `docs/overview.md`, `docs/roadmap.md`, `docs/project-wc3transfer.md` и
+  `scripts/gh_set_repo_desc.py` обязан совпадать с числом файлов (71).
+- README RU/ENG: раздел «Общий сервис» описывает `--help` всех
+  пользовательских и служебных CLI и новые гейты покрытия/счётчиков.
+- `docs/overview.md`, `docs/project-wc3transfer.md`: убраны устаревшие
+  пометки про разработку другим агентом и пуш только автором; ссылки на
+  актуальный аудит. `docs/audit-2026-12-24-coverage-lessons.md` — шестой
+  проход (25.12); уроки — `docs/grabli.md` п. 17, `docs/agent-lessons.md`
+  п. 18.
+
 ## 24.12 — фикс: --help у appdicts; гейт корневых CLI (3 скрипта)
 
 - `appdicts.py`: `-h/--help` печатает usage и выходит с кодом 0 (раньше

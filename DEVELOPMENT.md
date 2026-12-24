@@ -584,6 +584,24 @@ Fast-движок меняет внутреннюю обработку, но н�
   вместо справки — добавлен `-h/--help` с usage; `test_cli_parity` часть C
   расширена до трёх корневых скриптов (`make_manifest.py`, `split_mono.py`,
   `appdicts.py`), `test_dicts.py` проверяет справку `appdicts`.
+- 25.12 (консистентность скриптов и README): аудит всех запускаемых
+  скриптов нашёл `build_exe.py --help` — он запускал сборку PyInstaller
+  (зависание до таймаута), потому что у файла не было `__main__`-гарда
+  и прошлый фильтр `--help` пропустил его. Добавлены `-h/--help`,
+  `main()` под `__main__`; исправлен USAGE `deob2.py` (`deob.py` ->
+  `deob2.py`); `scripts/add_help_flags.py` и `scripts/gh_set_repo_desc.py`
+  отвечают на `-h/--help` до чтения токена/правок; `scripts/run_tests.sh`
+  получил `-h/--help`/`--list`, `scripts/pipeline.sh` — фолбэк `py -3.14`
+  при отсутствии `python3`. `test_cli_parity` часть C: 6 корневых CLI и
+  4 служебных скрипта. `test_integrity_registry`: F1 — каждый корневой
+  `.py` упомянут в тестах, F2 — счётчик тестов в README RU/ENG и доках
+  сверяется с фактом (71). README RU/ENG дополнены справкой CLI и
+  гейтами; stale-пометки overview/project-wc3transfer про «другого
+  агента» и пуш только автором приведены к факту.
+- 25.12: `docs/audit-2026-12-24-coverage-lessons.md` — шестой проход
+  (причины поздних находок, сделанное, оставшиеся непроверяемые пункты);
+  `docs/grabli.md` п. 17, `docs/agent-lessons.md` п. 18. Тяжёлые GUI-
+  аудиты не перезапускались (пройдены 24.12 на неизменном GUI).
 
 ## 11. История и контекст
 

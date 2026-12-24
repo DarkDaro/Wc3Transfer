@@ -1,9 +1,9 @@
 ---
-дата: 2026-12-24
+дата: 2026-12-24 (обновлён 2026-12-25, шестой проход)
 проект: Wc3Transfer
 ветка: main
-коммит: d34cd0b
-статус: завершён (код, тесты, доки; тяжёлые GUI-аудиты не перезапускались)
+коммит: 0dd2e26 (база до шестого прохода)
+статус: завершён (код, тесты, доки; тяжёлые GUI-аудиты пройдены 24.12 на неизменном GUI и не перезапускались)
 ---
 
 # Аудит покрытия модулей и конфигов (24.12)
@@ -219,6 +219,56 @@
   вывод (код 0) — теперь `-h/--help` показывает usage; `test_cli_parity`
   часть C покрывает 3 корневых скрипта, `test_dicts` проверяет справку.
 
+## Шестой проход (25.12, «проверь консистентность скриптов, обнови метафайлы и README»)
+
+Почему `build_exe.py --help` не нашёлся раньше:
+- пятый проход брал скрипты «с `__main__`», а у `build_exe.py` не было
+  ни `__main__`-гарда, ни разбора аргументов: код выполнялся на верхнем
+  уровне, и `--help` уходил в `subprocess.run(PyInstaller)` — зависание
+  до таймаута 15 с. Фильтр по `__main__` молча исключил именно такой
+  файл; `test_cli_parity` часть C смотрел только `tool_*.py`,
+  `transfer_run.py` и 3 корневых скрипта, а `tests/test_build_exe.py`
+  подменял `subprocess.run` и не проверял `--help` живым запуском.
+- `scripts/add_help_flags.py` и `scripts/gh_set_repo_desc.py` (служебные,
+  вне гейта) на `--help` выполняли работу/падали на чтении токена;
+  `scripts/run_tests.sh` не имел `--help`/`--list` в отличие от
+  `run_tests.py`; `scripts/pipeline.sh` требовал `python3`, которого на
+  Windows без Git Bash нет.
+- `deob2.py --help` печатал `python deob.py` (имя старого модуля).
+- Счётчики тестов и покрытие корневых модулей тестами оставались
+  ручными: зелёный `tool_integrity` проверял только `TESTS_MIN = 5`.
+
+Сделано:
+- `build_exe.py`: `-h/--help` (код 0, usage, без сборки), сборка в
+  `main()` под `__main__`-гардом; `tests/test_build_exe.py` проверяет
+  справку живым процессом и отсутствие запуска PyInstaller.
+- `deob2.py`: USAGE `python deob2.py`.
+- `tests/test_cli_parity.py` часть C: 6 корневых CLI (`make_manifest.py`,
+  `split_mono.py`, `appdicts.py`, `deob2.py`, `app_update.py`,
+  `build_exe.py`) и 4 служебных (`scripts/run_tests.py`,
+  `scripts/run_scenario.py`, `scripts/add_help_flags.py`,
+  `scripts/gh_set_repo_desc.py`); у двух последних добавлен `-h/--help`
+  до чтения токена и записи.
+- `scripts/run_tests.sh`: `-h/--help` и `--list` (паритет с `.py`);
+  `scripts/pipeline.sh`: фолбэк `py -3.14`, если `python3` нет в PATH.
+- `tests/test_integrity_registry.py`: F1 — каждый корневой `.py` упомянут
+  в `tests/test_*.py`; F2 — число тестов (71) обязано стоять в README
+  RU/ENG, `docs/overview.md`, `docs/roadmap.md`,
+  `docs/project-wc3transfer.md`, `scripts/gh_set_repo_desc.py`.
+- README RU/ENG: добавлен пункт про `--help` пользовательских и служебных
+  CLI и новые гейты; `docs/overview.md` и `docs/project-wc3transfer.md`
+  очищены от stale-пометок «другой агент»/«пуш только автором», добавлен
+  актуальный аудит в ссылки. `PROJECT_MAP.md` — дата 25.12, строки
+  `build_exe.py`, `deob2.py`, `scripts/*`, `run_tests.*`.
+
+Проверка: `py_compile` изменённых; `test_build_exe`, `test_cli_parity`,
+`test_deob2`, `test_app_update`, `test_make_manifest`, `test_split_mono`,
+`test_dicts`, `test_integrity_registry`, `test_tool_selftests`,
+`test_scenarios`, `test_validate_cfg`, `tool_integrity --selftest` —
+PASS; полный прогон не-GUI тестов — 60/60 PASS. Тяжёлые GUI-аудиты не
+перезапускались: GUI v6.20.0 и его инфраструктура не менялись, прогон
+24.12 — 6/6 PASS.
+
 ## Артефакты
 
 - Код/тесты: `stage_rawconv.py`, `tool_w3r_check.py`, `split_mono.py`,
@@ -231,6 +281,15 @@
   `docs/agent-lessons.md`, `scripts/gh_set_repo_desc.py`.
 
 ## Следующие шаги
+
+- Новый пользовательский/служебный CLI: `-h/--help` до любых действий
+  (сборка, токен, запись), `__main__`-гард, добавить в `_root_cli` /
+  `_script_cli` `tests/test_cli_parity.py` часть C. Гейт проверяет код 0,
+  длину и имя скрипта, но не полноту списка флагов — её сверяют тесты
+  модуля (`test_build_exe`, `test_make_manifest`, `test_split_mono` и т.п.).
+- Новый `tests/test_*.py` подхватывается раннером, а счётчик в README/
+  доках теперь ловит F2 (`test_integrity_registry`): обновить все места
+  из `docs/grabli.md` п. 15 после добавления файла.
 
 - При добавлении модуля/этапа сразу писать `tests/test_<имя>.py` и
   обновлять счётчики; при изменении ключа фолбэка — прогонять
