@@ -1,5 +1,15 @@
 # Список изменений Wc3Transfer
 
+## 28.12 — доки: краткие README RU/ENG, подробности в метафайлах
+
+- `README.md`, `README_EN.md` перестроены: «О проекте/About» с кратким
+  описанием (~190 знаков), затем Features, Usage, Examples, таблица
+  документации и ссылки. Подробные этапы, инструменты, GUI и конфиг
+  ушли в `docs/overview.md`, `DEVELOPMENT.md`, `GUI_GUIDE.md`, `UI_DESIGN.md`,
+  `PROJECT_MAP.md`, `CHANGELOG.md`, `docs/roadmap.md`.
+- `scripts/gh_set_repo_desc.py`: описание репозитория приведено к тому же
+  краткому тексту (191 знак), счётчик `71/71` сохранён.
+
 ## 25.12 — фикс: --help у build_exe и служебных CLI; гейты покрытия и счётчиков
 
 - `build_exe.py`: `-h/--help` печатает usage и выходит с кодом 0 до запуска

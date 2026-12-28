@@ -19,9 +19,9 @@ if '-h' in sys.argv[1:] or '--help' in sys.argv[1:]:
 TOKEN_PATH = '/home/z/my-project/.gt'
 REPO = 'DarkDaro/Wc3Transfer'
 DESCRIPTION = (
-    'Перенос и обслуживание карт Warcraft 3 в lni-формате (w3x2lni): '
-    'объекты, триггеры, ассеты, геометрия. GUI на CustomTkinter, '
-    'автотесты 71/71, CI на Python 3.10-3.13.'
+    'Утилита для карт Warcraft 3 в lni-формате (w3x2lni): переносит '
+    'объекты, JASS-код, ассеты и геометрию между картами, а также чистит, '
+    'проверяет и чинит одну карту без донора. GUI, 71/71 тестов.'
 )
 TOPICS = ['warcraft3', 'w3x2lni', 'jass', 'python', 'customtkinter']
 
