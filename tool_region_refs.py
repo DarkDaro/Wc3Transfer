@@ -23,9 +23,10 @@
 #   python tool_region_refs.py <lni-карта> --source <донор> --dx N --dy N --apply
 # Флаги: --source, --dx, --dy, --apply, --units-list, --quiet, --selftest.
 # Коды: 0 — всё разрешено, 1 — есть неразрешённые ссылки, 2 — ошибка входа.
-import io, os, re, sys, time, shutil
+import io, os, re, sys, time, shutil, json
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import cfgwork
 import stage_geometry as sg
 import stage_code as sc
 
@@ -141,6 +142,170 @@ def doo_unit_types(map_root):
         return types, num, names
     except Exception:
         return set(), 0, set()
+
+
+def _norm_bounds(rec):
+    return (min(rec['left'], rec['right']),
+            min(rec['bottom'], rec['top']),
+            max(rec['left'], rec['right']),
+            max(rec['bottom'], rec['top']))
+
+
+def _rec_shift_eq(trec, srec, dx, dy, eps=1.0):
+    """29.12: границы области приёмника совпадают с границами донора
+    после сдвига (dx, dy) — та же область, уже перенесённая."""
+    tl, tb, tr, tt = _norm_bounds(trec)
+    sl = min(srec['left'], srec['right']) + dx
+    sr = max(srec['left'], srec['right']) + dx
+    sb = min(srec['bottom'], srec['top']) + dy
+    st = max(srec['bottom'], srec['top']) + dy
+    return (abs(tl - sl) <= eps and abs(tr - sr) <= eps
+            and abs(tb - sb) <= eps and abs(tt - st) <= eps)
+
+
+def _ordered_regions(root):
+    """29.12: области карты (w3r, затем code-only из war3map.j).
+    -> [(gg_rct_var, raw_name, rec)] в порядке w3r."""
+    _recs, by_var, _raw, _data, _w = load_regions(root)
+    out, seen = [], set()
+    p = os.path.join(root, 'map', 'war3map.w3r')
+    try:
+        w = sg.parse_w3r(io.open(p, 'rb').read())
+        for r in w['recs']:
+            raw = r['name'].split(b'\x00', 1)[0].decode('utf-8', 'replace')
+            var = 'gg_rct_' + sanitize(raw)
+            if var in by_var and var not in seen:
+                seen.add(var)
+                out.append((var, raw, r))
+    except Exception:
+        pass
+    for var, rec in by_var.items():
+        if var in seen:
+            continue
+        seen.add(var)
+        raw = rec['name'].split(b'\x00', 1)[0].decode('utf-8', 'replace')
+        out.append((var, raw, rec))
+    return out
+
+
+def plan_transfer_regions(src_root, tgt_root, dx, dy):
+    """29.12: план переноса областей донора в w3r приёмника со сдвигом
+    (dx, dy) и разводом конфликтов имён (как plan_unit_transfer для юнитов).
+    Для каждой области донора gg_rct_X:
+      - в приёмнике есть та же область (границы совпадают после сдвига):
+        уже перенесена (existing), при другом имени ref_map на неё;
+      - имя занято областью с другими границами (конфликт с приёмником):
+        берётся первое свободное X_2, X_3... (прежняя копия донора с
+        теми же границами переиспользуется), ref_map[X] = новое имя;
+      - имени нет: добавляется с прежним именем.
+    Возвращает dict: add [{raw, var, rec}], ref_map, existing, noname,
+    conflicts [(старое имя, новое имя)], dx, dy."""
+    s_items = _ordered_regions(src_root)
+    t_items = _ordered_regions(tgt_root)
+    t_by_raw, t_by_var = {}, {}
+    for var, raw, rec in t_items:
+        t_by_raw.setdefault(raw, rec)
+        t_by_var.setdefault(var, rec)
+    planned_raw, planned_var = {}, {}
+    add, ref_map, conflicts = [], {}, []
+    existing = noname = 0
+    for var, raw, rec in s_items:
+        if b'\x00' not in rec['name']:
+            noname += 1
+            continue
+        base = raw
+        cand = base
+        n = 2
+        while True:
+            cvar = 'gg_rct_' + sanitize(cand)
+            trec = t_by_raw.get(cand)
+            if trec is None:
+                trec = t_by_var.get(cvar)
+            prec = planned_raw.get(cand)
+            if prec is None:
+                prec = planned_var.get(cvar)
+            ex = trec if trec is not None else prec
+            if ex is not None:
+                if _rec_shift_eq(ex, rec, dx, dy):
+                    if trec is not None:
+                        existing += 1
+                    if cvar != var:
+                        ref_map[var] = cvar
+                    break
+                if n >= 1000:
+                    raise ValueError('область %s: нет свободного имени' % var)
+                cand = '%s_%d' % (base, n)
+                n += 1
+                continue
+            add.append({'raw': cand, 'var': cvar, 'rec': rec})
+            planned_raw[cand] = rec
+            planned_var[cvar] = rec
+            if cvar != var:
+                ref_map[var] = cvar
+            if cand != base:
+                conflicts.append((base, cand))
+            break
+    return {'add': add, 'ref_map': ref_map, 'existing': existing,
+            'noname': noname, 'conflicts': conflicts, 'dx': dx, 'dy': dy}
+
+
+def apply_transfer_regions(tgt_root, plan):
+    """29.12: записать добавления плана transfer_regions в war3map.w3r
+    приёмника (границы сдвигаются на dx, dy плана). -> число записей."""
+    add = plan.get('add') or []
+    if not add:
+        return 0
+    dx = float(plan.get('dx') or 0.0)
+    dy = float(plan.get('dy') or 0.0)
+    t_recs, _by_var, _raw, data, w = load_regions(tgt_root)
+    max_id = max([r['id'] for r in t_recs] or [0])
+    new_recs = []
+    for item in add:
+        d = item['rec']
+        max_id += 1
+        nm = item['raw'].encode('utf-8') + b'\x00'
+        new_recs.append(sg._w3r_rec_bytes(
+            d['left'] + dx, d['bottom'] + dy,
+            d['right'] + dx, d['top'] + dy, nm, max_id, d['tail']))
+    tail = data[w['consumed']:]
+    nb = bytearray(data[:w['consumed']] + b''.join(new_recs) + tail)
+    nb[4:8] = (w['count'] + len(new_recs)).to_bytes(4, 'little')
+    chk = sg.parse_w3r(bytes(nb))
+    if chk['count'] != w['count'] + len(new_recs):
+        raise AssertionError('w3r перечитан неверно')
+    wp = os.path.join(tgt_root, 'map', 'war3map.w3r')
+    sg.atomic_write(wp, bytes(nb))
+    return len(new_recs)
+
+
+def save_region_ref_map(cfgp, src, tgt, dx, dy, ref_map, added=0,
+                        existing=0, conflicts=None):
+    """29.12: сохранить карту gg_rct донор -> приёмник в work-каталог
+    конфига (region_ref_map.json) — индекс переноса областей."""
+    d = {
+        'source': str(src).replace(os.sep, '/'),
+        'target': str(tgt).replace(os.sep, '/'),
+        'offset': [dx, dy],
+        'ref_map': dict(ref_map or {}),
+        'added': added,
+        'existing': existing,
+        'conflicts': [list(c) for c in (conflicts or [])],
+    }
+    p = cfgwork.file(cfgp, 'region_ref_map.json')
+    io.open(p, 'wb').write(
+        json.dumps(d, ensure_ascii=False, indent=1).encode('utf-8'))
+    return p
+
+
+RCT_REF_RE = re.compile(r'gg_rct_[A-Za-z0-9_]+')
+
+
+def map_region_refs_text(text, ref_map):
+    """29.12: ссылки gg_rct_* в тексте кода/GUI по карте переноса."""
+    if not ref_map:
+        return text
+    return RCT_REF_RE.sub(
+        lambda m: ref_map.get(m.group(0), m.group(0)), text)
 
 
 def plan_regions(tgt_root, src_root, dx, dy):

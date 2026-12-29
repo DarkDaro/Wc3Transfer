@@ -930,6 +930,148 @@ check('stage_code: map_units=false не переносит и не мапит',
           os.path.join(tgtu, 'map', 'war3mapUnits.doo'))['recs']) == 1,
       str(_cu_off))
 
+# ---------- L. stage_code: перенос/маппинг областей gg_rct со сдвигом ----------
+def _mk_w3r(path, recs):
+    b = bytearray((5).to_bytes(4, 'little') + len(recs).to_bytes(4, 'little'))
+    for _i, (_nm, _l, _bo, _r, _t) in enumerate(recs, 1):
+        b += _w3r_rec(_l, _bo, _r, _t, _nm, _i)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'wb') as _f:
+        _f.write(bytes(b))
+
+
+def _w3r_rec(l, bo, r, t, nm, rid):
+    import stage_geometry as _sgw
+    return _sgw._w3r_rec_bytes(l, bo, r, t, nm.encode('utf-8') + b'\x00',
+                               rid, b'\x00' * 4 + b'\x00' + b'\xff\x80\x80\xff')
+
+
+tmpr = tempfile.mkdtemp(prefix='stfix_rctmap_')
+srcr = os.path.join(tmpr, 'donor')
+tgtr = os.path.join(tmpr, 'target')
+_mk_doo(os.path.join(srcr, 'map', 'war3mapUnits.doo'), [('n001', 5)])
+_mk_doo(os.path.join(tgtr, 'map', 'war3mapUnits.doo'), [('n002', 5)])
+_mk_w3r(os.path.join(srcr, 'map', 'war3map.w3r'),
+        [('Arena', 0, 0, 10, 10), ('Clash', 100, 100, 200, 200)])
+_mk_w3r(os.path.join(tgtr, 'map', 'war3map.w3r'), [('Clash', 0, 0, 50, 50)])
+wr(os.path.join(srcr, 'trigger', 'Cat', '1-R.j'),
+   'function InitTrig_R takes nothing returns nothing\r\n'
+   '    call SetRect(gg_rct_Arena, 1, 2, 3, 4)\r\n'
+   '    call GetRectCenter(gg_rct_Clash)\r\n'
+   'endfunction\r\n')
+wr(os.path.join(srcr, 'trigger', 'Cat', '2-G.lml'),
+   'Action\r\n'
+   '    SetRect\r\n'
+   '        Var   : gg_rct_Clash\r\n'
+   '        Const : 1\r\n')
+wr(os.path.join(tgtr, 'trigger', 'catalog.lml'), "'FW': 'FW'\n")
+wr(os.path.join(tgtr, 'trigger', 'code.j'), 'globals\r\nendglobals\r\n')
+
+
+def _rcfg(**code_extra):
+    c = {
+        'enabled': True,
+        'folders': 'folders_rename',
+        'deploy_to': 'FW',
+        'include_monolith': False,
+        'shift_coords': {'enabled': False, 'dx': 0.0, 'dy': 0.0},
+        'func_prefix': 'FW',
+        'func_prefix_enabled': True,
+        'update_catalog': True,
+        'null_broken_gguits': True,
+        'map_units': False,
+        'map_regions': True,
+        'allow_b': True,
+        'header_mode': 'append',
+    }
+    c.update(code_extra)
+    return c
+
+
+cfgr = os.path.join(tmpr, 'r.json')
+wr(cfgr, json.dumps({
+    'source': srcr.replace('\\', '/'),
+    'target': tgtr.replace('\\', '/'),
+    'mapping': {'pkl': 'transfer_mapping.pkl'},
+    'geometry': {'enabled': False, 'offset': [1000.0, 500.0],
+                 'types': {'decor': False, 'units': False, 'regions': False}},
+    'code': _rcfg(),
+}, ensure_ascii=False))
+wr(cfgwork.file(cfgr, 'transfer_mapping.json'), '{}')
+sys.argv = ['stage_code.py', cfgr]
+bufr = io.StringIO()
+with contextlib.redirect_stdout(bufr):
+    stage_code.main()
+_rj = _rlml = ''
+for _dp, _ds, _fs in os.walk(tgtr):
+    for _f in _fs:
+        if _f == '1-R.j':
+            _rj = rd(os.path.join(_dp, _f))
+        elif _f == '2-G.lml':
+            _rlml = rd(os.path.join(_dp, _f))
+import stage_geometry as _sgm
+_wrecs = _sgm.parse_w3r(
+    io.open(os.path.join(tgtr, 'map', 'war3map.w3r'), 'rb').read())['recs']
+_wby = {r['name'].split(b'\x00', 1)[0].decode(): r for r in _wrecs}
+check('stage_code: области донора добавлены в w3r со сдвигом offset',
+      set(_wby) == {'Clash', 'Clash_2', 'Arena'}
+      and _wby['Arena']['left'] == 1000.0 and _wby['Arena']['bottom'] == 500.0
+      and _wby['Clash_2']['left'] == 1100.0 and _wby['Clash_2']['top'] == 700.0
+      and _wby['Clash']['left'] == 0.0,
+      str({k: (v['left'], v['bottom'], v['right'], v['top'])
+           for k, v in _wby.items()}) + '\n' + bufr.getvalue()[-400:])
+check('stage_code: конфликт области -> gg_rct_Clash_2 в .j и .lml',
+      'SetRect(gg_rct_Arena, 1, 2, 3, 4)' in _rj
+      and 'GetRectCenter(gg_rct_Clash_2)' in _rj
+      and 'gg_rct_Clash)' not in _rj.replace('gg_rct_Clash_2', '')
+      and 'Var   : gg_rct_Clash_2' in _rlml,
+      _rj + '\n' + _rlml)
+check('stage_code: карта областей region_ref_map.json сохранена',
+      os.path.isfile(cfgwork.file(cfgr, 'region_ref_map.json'))
+      and json.load(io.open(cfgwork.file(cfgr, 'region_ref_map.json'),
+                            'rb'))['ref_map'].get('gg_rct_Clash')
+      == 'gg_rct_Clash_2',
+      bufr.getvalue()[-400:])
+# повторный прогон: области не задваиваются, ссылки те же
+bufr2 = io.StringIO()
+with contextlib.redirect_stdout(bufr2):
+    stage_code.main()
+_wrecs2 = _sgm.parse_w3r(
+    io.open(os.path.join(tgtr, 'map', 'war3map.w3r'), 'rb').read())['recs']
+_rj2 = ''
+for _dp, _ds, _fs in os.walk(tgtr):
+    if '1-R.j' in _fs:
+        _rj2 = rd(os.path.join(_dp, '1-R.j'))
+check('stage_code: повторный прогон не дублирует области',
+      len(_wrecs2) == 3 and 'gg_rct_Clash_2' in _rj2
+      and 'gg_rct_Arena' in _rj2,
+      str(len(_wrecs2)) + '\n' + _rj2 + bufr2.getvalue()[-300:])
+# map_regions=false — области не добавляются и ссылки не мапятся
+_mk_w3r(os.path.join(tgtr, 'map', 'war3map.w3r'), [('Clash', 0, 0, 50, 50)])
+wr(cfgr, json.dumps({
+    'source': srcr.replace('\\', '/'),
+    'target': tgtr.replace('\\', '/'),
+    'mapping': {'pkl': 'transfer_mapping.pkl'},
+    'geometry': {'enabled': False, 'offset': [1000.0, 500.0],
+                 'types': {'decor': False, 'units': False, 'regions': False}},
+    'code': _rcfg(map_regions=False),
+}, ensure_ascii=False))
+sys.argv = ['stage_code.py', cfgr]
+bufr3 = io.StringIO()
+with contextlib.redirect_stdout(bufr3):
+    stage_code.main()
+_wrecs3 = _sgm.parse_w3r(
+    io.open(os.path.join(tgtr, 'map', 'war3map.w3r'), 'rb').read())['recs']
+_rj3 = ''
+for _dp, _ds, _fs in os.walk(tgtr):
+    if '1-R.j' in _fs:
+        _rj3 = rd(os.path.join(_dp, '1-R.j'))
+check('stage_code: map_regions=false не трогает w3r и ссылки',
+      len(_wrecs3) == 1 and 'GetRectCenter(gg_rct_Clash)' in _rj3
+      and 'gg_rct_Clash_2' not in _rj3
+      and 'gg_rct_Arena' in _rj3,
+      _rj3 + '\n' + bufr3.getvalue()[-300:])
+
 print('ВСЕ ПРОВЕРКИ ПРОЙДЕНЫ' if not FAILED
       else 'ПРОВАЛ: %s' % ', '.join(FAILED))
 sys.exit(0 if not FAILED else 1)

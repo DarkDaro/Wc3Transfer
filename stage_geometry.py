@@ -1076,15 +1076,111 @@ def place_w3e(src_map, tgt_map, dx, dy, dry, cfg_w3e, cfgp=None):
     return merged_h
 
 
+def _w3r_sanitize(name):
+    return re.sub(r'[^0-9A-Za-z_]', '_', name)
+
+
+def _w3r_bounds_eq(rec, x0, x1, y0, y1, eps=1.0):
+    return (abs(min(rec['left'], rec['right']) - x0) <= eps
+            and abs(max(rec['left'], rec['right']) - x1) <= eps
+            and abs(min(rec['bottom'], rec['top']) - y0) <= eps
+            and abs(max(rec['bottom'], rec['top']) - y1) <= eps)
+
+
+def _plan_merge_parsed(s_w, t_w, dx, dy, prefix, bounds=None):
+    """29.12: план переноса областей донора в w3r приёмника (без записи).
+    Имя донора получает префикс '<prefix> ' ('' = без префикса).
+    Конфликт имён: если в приёмнике то же итоговое имя уже есть с теми же
+    границами (после сдвига) — дубль (повторный прогон); если границы
+    другие — имя занято, берётся свободное <имя>_2, _3... и
+    ref_map[старое gg_rct_*] = новое имя. bounds = (x0, y0, x1, y1):
+    полностью внешние записи пропускаются."""
+    by_raw, by_var = {}, {}
+    for r in t_w['recs']:
+        raw = r['name'].split(b'\x00', 1)[0].decode('utf-8', 'replace')
+        by_raw.setdefault(raw, r)
+        by_var.setdefault('gg_rct_' + _w3r_sanitize(raw), r)
+    pref = (prefix + ' ') if prefix else ''
+    bx0, by0, bx1, by1 = bounds if bounds else (None, None, None, None)
+    added = dup = out_side = tail_warn = noname = 0
+    conflicts, ref_map, new_items = [], {}, []
+    for r in s_w['recs']:
+        if b'\x00' not in r['name']:
+            noname += 1
+            continue
+        src_raw = r['name'].split(b'\x00', 1)[0].decode('utf-8', 'replace')
+        x0 = min(r['left'], r['right']) + dx
+        x1 = max(r['left'], r['right']) + dx
+        y0 = min(r['bottom'], r['top']) + dy
+        y1 = max(r['bottom'], r['top']) + dy
+        if bx0 is not None and (x1 < bx0 or x0 > bx1 or y1 < by0 or y0 > by1):
+            out_side += 1
+            continue
+        base = pref + src_raw
+        old_var = 'gg_rct_' + _w3r_sanitize(src_raw)
+        cand = base
+        n = 2
+        while True:
+            cvar = 'gg_rct_' + _w3r_sanitize(cand)
+            ex = by_raw.get(cand)
+            if ex is None:
+                ex = by_var.get(cvar)
+            if ex is not None:
+                if _w3r_bounds_eq(ex, x0, x1, y0, y1):
+                    dup += 1
+                    if cvar != old_var:
+                        ref_map[old_var] = cvar
+                    break
+                if n >= 1000:
+                    raise ValueError('w3r: область %s — нет свободного имени'
+                                     % base)
+                cand = '%s_%d' % (base, n)
+                n += 1
+                continue
+            # 03.11/23.12: у стандартного хвоста weather = 4 нуля и пустой
+            # звук (один NUL); иначе ссылка на погоду/звук уедет как есть.
+            if r['weather'] != b'\x00' * 4 or r['sound'] != b'\x00':
+                tail_warn += 1
+            added += 1
+            by_raw[cand] = {'left': r['left'] + dx, 'bottom': r['bottom'] + dy,
+                            'right': r['right'] + dx, 'top': r['top'] + dy}
+            by_var[cvar] = by_raw[cand]
+            if cand != base:
+                conflicts.append((base, cand))
+            if cvar != old_var:
+                ref_map[old_var] = cvar
+            new_items.append((r, cand))
+            break
+    return {'added': added, 'dup': dup, 'out': out_side,
+            'tail_warn': tail_warn, 'noname': noname,
+            'conflicts': conflicts, 'ref_map': ref_map,
+            'new_items': new_items}
+
+
+def plan_merge_w3r(src_map, tgt_map, dx, dy, prefix, bounds=None):
+    """29.12: план merge_w3r без записи (для этапа code: какие имена
+    gg_rct_* получат области донора). None — нет файла/версии не совпали."""
+    sp = os.path.join(src_map, 'war3map.w3r')
+    tp = os.path.join(tgt_map, 'war3map.w3r')
+    if not os.path.exists(sp) or not os.path.exists(tp):
+        return None
+    s_w = parse_w3r(io.open(sp, 'rb').read())
+    t_w = parse_w3r(io.open(tp, 'rb').read())
+    if s_w['version'] != t_w['version']:
+        return None
+    return _plan_merge_parsed(s_w, t_w, dx, dy, prefix, bounds)
+
+
 def merge_w3r(src_map, tgt_map, dx, dy, prefix, dry, bounds=None, log=None):
     """Перенос областей донора в w3r приёмника со сдвигом (dx, dy).
     Имя получает префикс '<prefix> ' (prefix '' = без префикса), id —
     новый уникальный (max приёмника + 1), хвост копируется как есть.
-    Повторный прогон не задваивает: область с тем же итоговым именем =
-    пропуск (поэтому и после смены offset дублей не будет — имя это
-    идентичность перенесённой области). bounds = (x0, y0, x1, y1) — поле
-    приёмника: полностью внешние записи пропускаются, частично внешние
-    остаются (редактор области за границей терпит). Возвращает статистику
+    Повторный прогон не задваивает: область с тем же итоговым именем и
+    теми же границами (после сдвига) = дубль; имя занято областью с
+    другими границами — берётся <имя>_2, _3... (ref_map для ссылок
+    gg_rct_*). bounds = (x0, y0, x1, y1) — поле приёмника: полностью
+    внешние записи пропускаются, частично внешние остаются (редактор
+    области за границей терпит). Возвращает статистику (в т.ч. ref_map)
     или None (нет файла/версии не совпали)."""
     _p = log if log is not None else print
     sp = os.path.join(src_map, 'war3map.w3r')
@@ -1109,50 +1205,37 @@ def merge_w3r(src_map, tgt_map, dx, dy, prefix, dry, bounds=None, log=None):
     if t_w['consumed'] != len(t_b):
         _p('w3r ВНИМАНИЕ: у приёмника за последней записью %d лишних байт — '
            'записи после них в дедупе не учтены' % (len(t_b) - t_w['consumed']))
-    have = set(r['name'] for r in t_w['recs'])
-    max_id = max([r['id'] for r in t_w['recs']] or [0])
-    pref = (prefix + ' ').encode('utf-8') if prefix else b''
-    bx0, by0, bx1, by1 = bounds if bounds else (None, None, None, None)
-    added = dup = out_side = tail_warn = noname = 0
-    new_recs = []
-    for r in s_w['recs']:
-        if b'\x00' not in r['name']:
-            noname += 1
-            continue
-        fname = pref + r['name']
-        if fname in have:
-            dup += 1
-            continue
-        x0 = min(r['left'], r['right']) + dx
-        x1 = max(r['left'], r['right']) + dx
-        y0 = min(r['bottom'], r['top']) + dy
-        y1 = max(r['bottom'], r['top']) + dy
-        if bx0 is not None and (x1 < bx0 or x0 > bx1 or y1 < by0 or y0 > by1):
-            out_side += 1
-            continue
-        # 03.11/23.12: у стандартного хвоста weather = 4 нуля и пустой
-        # звук (один NUL); иначе ссылка на погоду/звук уедет как есть.
-        if r['weather'] != b'\x00' * 4 or r['sound'] != b'\x00':
-            tail_warn += 1  # ссылка на погоду/звук уедет как есть
-        max_id += 1
-        new_recs.append(_w3r_rec_bytes(r['left'] + dx, r['bottom'] + dy,
-                                       r['right'] + dx, r['top'] + dy,
-                                       fname, max_id, r['tail']))
-        have.add(fname)
-        added += 1
+    plan = _plan_merge_parsed(s_w, t_w, dx, dy, prefix, bounds)
+    added, dup = plan['added'], plan['dup']
     _p('w3r: было %d, добавится %d, пропущено (вне поля) %d, уже есть %d'
-       % (t_w['count'], added, out_side, dup)
+       % (t_w['count'], added, plan['out'], dup)
        + (' (повторный прогон — вставки уже стоят)' if dup else ''))
-    if noname:
-        _p('w3r: %d областей донора без NUL в имени — пропущены (имя не собрать)' % noname)
-    if tail_warn:
+    if plan['noname']:
+        _p('w3r: %d областей донора без NUL в имени — пропущены (имя не собрать)'
+           % plan['noname'])
+    if plan['conflicts']:
+        _p('w3r: конфликтов имён с приёмником %d (переименовано: %s%s)'
+           % (len(plan['conflicts']),
+              ', '.join('%s -> %s' % c for c in plan['conflicts'][:8]),
+              ' ...' if len(plan['conflicts']) > 8 else ''))
+    if plan['tail_warn']:
         _p('w3r ВНИМАНИЕ: %d областей донора ссылаются на погоду/звук '
-           '(хвост не нулевой) — ссылки уезжают как есть' % tail_warn)
+           '(хвост не нулевой) — ссылки уезжают как есть' % plan['tail_warn'])
+    stats = {'added': added, 'dup': dup, 'out': plan['out'],
+             'tail_warn': plan['tail_warn'], 'noname': plan['noname'],
+             'conflicts': plan['conflicts'], 'ref_map': plan['ref_map']}
     if dry:
         _p('(dry-run: w3r не записан)')
-        return {'added': added, 'dup': dup, 'out': out_side,
-                'tail_warn': tail_warn, 'noname': noname}
+        return stats
     if added:
+        max_id = max([r['id'] for r in t_w['recs']] or [0])
+        new_recs = []
+        for r, cand in plan['new_items']:
+            max_id += 1
+            new_recs.append(_w3r_rec_bytes(
+                r['left'] + dx, r['bottom'] + dy,
+                r['right'] + dx, r['top'] + dy,
+                cand.encode('utf-8') + b'\x00', max_id, r['tail']))
         # 03.11: вставки идут ДО родного хвоста приёмника (мусорные байты
         # за последней записью), иначе парсер читает хвост как запись.
         tail = t_b[t_w['consumed']:]
@@ -1169,8 +1252,68 @@ def merge_w3r(src_map, tgt_map, dx, dy, prefix, dry, bounds=None, log=None):
             % (chk['count'], chk['consumed'], t_w['count'] + added, expect)
         _p('w3r записан: %d областей (было %d), разбор чист'
            % (chk['count'], t_w['count']))
-    return {'added': added, 'dup': dup, 'out': out_side,
-            'tail_warn': tail_warn, 'noname': noname}
+    return stats
+
+
+def save_region_ref_map(cfgp, src, tgt, dx, dy, ref_map,
+                        added=0, dup=0, conflicts=None):
+    """29.12: сохранить карту gg_rct донор -> приёмник в work-каталог
+    конфига (region_ref_map.json) — индекс переноса областей."""
+    d = {
+        'source': str(src).replace(os.sep, '/'),
+        'target': str(tgt).replace(os.sep, '/'),
+        'offset': [dx, dy],
+        'ref_map': dict(ref_map or {}),
+        'added': added,
+        'dup': dup,
+        'conflicts': [list(c) for c in (conflicts or [])],
+    }
+    p = cfgwork.file(cfgp, 'region_ref_map.json')
+    io.open(p, 'wb').write(
+        json.dumps(d, ensure_ascii=False, indent=1).encode('utf-8'))
+    return p
+
+
+def planned_region_ref_map(src_root, tgt_root, cfg):
+    """29.12: карта gg_rct донор -> имя в приёмнике, которую применит
+    этап geometry (префикс geometry.regions.prefix, сдвиг offset,
+    развод конфликтов имён). Этап code по ней переписывает ссылки в
+    переносимом коде до переименования областей в w3r."""
+    geo = cfg.get('geometry') or {}
+    if not geo.get('enabled'):
+        return {}
+    types = geo.get('types') or {}
+    if types.get('regions') is False:
+        return {}
+    off = geo.get('offset')
+    if not (isinstance(off, (list, tuple)) and len(off) == 2):
+        return {}
+    rconf = geo.get('regions') or {}
+    if not isinstance(rconf, dict):
+        rconf = {}
+    prefix = rconf.get('prefix')
+    if prefix is None:
+        prefix = os.path.basename(os.path.normpath(src_root))
+    try:
+        dx, dy = float(off[0]), float(off[1])
+        t = parse_w3e(os.path.join(tgt_root, 'map', 'war3map.w3e'))
+        bx0, by0 = t['cx'], t['cy']
+        bx1 = bx0 + t['Mx'] * 128.0
+        by1 = by0 + t['My'] * 128.0
+        pb = geo.get('playable')
+        if (isinstance(pb, (list, tuple)) and len(pb) == 4
+                and all(isinstance(v, (int, float)) for v in pb)
+                and pb[2] > pb[0] and pb[3] > pb[1]):
+            bounds = tuple(float(v) for v in pb)
+        else:
+            bounds = parse_w3i_playable(os.path.join(tgt_root, 'map'),
+                                        bx0, by0, bx1, by1) or (bx0, by0, bx1, by1)
+        plan = plan_merge_w3r(os.path.join(src_root, 'map'),
+                              os.path.join(tgt_root, 'map'),
+                              dx, dy, prefix, bounds=bounds)
+        return (plan or {}).get('ref_map') or {}
+    except (ValueError, OSError):
+        return {}
 
 
 def auto_offset(src, tgt):
@@ -1487,8 +1630,17 @@ def main():
             rprefix = os.path.basename(os.path.normpath(src))
             print('w3r: префикс областей — "%s" (geometry.regions.prefix не задан)'
                   % rprefix)
-        merge_w3r(src_map, tgt_map, dx, dy, rprefix, dry,
-                  bounds=(PX0, PY0, PX1, PY1))
+        rstat = merge_w3r(src_map, tgt_map, dx, dy, rprefix, dry,
+                          bounds=(PX0, PY0, PX1, PY1))
+        if rstat and not dry and (rstat.get('added') or rstat.get('ref_map')):
+            try:
+                save_region_ref_map(
+                    cfgp, src, tgt, dx, dy, rstat.get('ref_map') or {},
+                    added=rstat.get('added', 0), dup=rstat.get('dup', 0),
+                    conflicts=rstat.get('conflicts'))
+            except Exception as _ex:
+                print('w3r ВНИМАНИЕ: region_ref_map.json не сохранён (%s)'
+                      % _ex)
     else:
         print('w3r: перенос областей отключён (geometry.types.regions = false)')
 

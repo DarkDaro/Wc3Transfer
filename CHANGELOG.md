@@ -1,5 +1,36 @@
 # Список изменений Wc3Transfer
 
+## 29.12 — перенос: маппинг и перенос областей (w3r) со сдвигом и разводом конфликтов — v6.22.0
+
+- `tool_region_refs.py`: `plan_transfer_regions` / `apply_transfer_regions` /
+  `map_region_refs_text` / `save_region_ref_map` — перенос всех областей
+  донора в `war3map.w3r` приёмника со сдвигом `geometry.offset`: совпадающие
+  по границам (после сдвига) считаются уже перенесёнными (повторный прогон
+  не задваивает), занятое имя с другими границами разводится суффиксом
+  `_2`, `_3...` с картой `gg_rct_донор -> gg_rct_приёмник` в
+  `<конфиг>_work/region_ref_map.json`.
+- `stage_code.py`: `code.map_regions` (по умолчанию true) — области донора
+  добавляются в w3r приёмника до копирования кода, ссылки `gg_rct_*` в
+  `.j`, шапке и GUI `.lml` переписываются на новые имена (как `gg_unit_*`
+  в 6.21.0). При включённой geometry (`types.regions`) переносит она, а
+  code берёт её план (`stage_geometry.planned_region_ref_map`); сдвиг у
+  `sync_regions` теперь тоже `geometry.offset` (а не 0,0 при выключенной
+  geometry). `map_regions=false` отключает и финальную сверку областей.
+- `stage_geometry.py`: `merge_w3r` разводит конфликты имён (раньше область
+  донора с тем же именем и другими границами молча пропускалась как
+  «уже есть»); план вынесен в `plan_merge_w3r`, `save_region_ref_map`.
+- `transfer_gui_ctk.py` (v6.22.0): галочка «Переносить области (w3r) и
+  маппить gg_rct» (`code.map_regions`) на вкладке кода, сохранение и
+  загрузка из конфига.
+- Тесты: `tests/test_tool_region_refs.py` (план/запись/повтор/текст),
+  `tests/test_w3r_format.py` (конфликт и повтор `merge_w3r`),
+  `tests/test_stage_fixes.py` (L: перенос w3r со сдвигом, перепись ссылок
+  `.j`/`.lml`, `region_ref_map.json`, повтор, `map_regions=false`).
+- FW-прогон `stage code`: w3r 254 -> 307 (+53 области, 51 конфликт имён
+  разведён `_2`), все 152 ссылки `gg_rct_*` в перенесённом коде на месте,
+  `war3map.j` дописал 53 `CreateRegions` и 53 `rect`-глобала; повторный
+  прогон без дублей.
+
 ## 29.12 — перенос: маппинг и индексация gg_unit на этапе code, настройки в GUI — v6.21.0
 
 - `stage_code.py`: `code.map_units` (по умолчанию true) — юниты донора

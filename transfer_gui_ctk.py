@@ -45,7 +45,7 @@ import app_update  # 23.12 (v6.19.0): список файлов пользова
 # 07.11: версия приложения — в заголовке окна, шапке и на вкладке
 # «Настройки». Правило: любое изменение transfer_gui_ctk.py повышает
 # версию (фича — второй разряд, фикс/правка — третий) в том же коммите.
-APP_VERSION = '6.21.0'
+APP_VERSION = '6.22.0'
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(HERE, 'transfer_config.json')
@@ -2799,6 +2799,18 @@ class App(ctk.CTk):
                      "<конфиг>_work/unit_ref_map.json (её пишут этап geometry\n"
                      "и этап code). Выкл — только авто-индексация и явная\n"
                      "code.unit_ref_map (code.use_geometry_map).")
+        # 29.12: перенос и маппинг областей gg_rct на вкладке кода
+        self.v_mapregions = tk.BooleanVar(value=True)
+        c15 = ctk.CTkCheckBox(colL, text="Переносить области (w3r) и маппить gg_rct",
+                              variable=self.v_mapregions, font=FONT_SMALL,
+                              checkbox_width=18, checkbox_height=18)
+        c15.pack(anchor="w")
+        Tooltip(c15, "Области донора добавляются в war3map.w3r приёмника\n"
+                     "со сдвигом geometry.offset; если имя занято областью\n"
+                     "приёмника с другими границами, донор получает <имя>_2\n"
+                     "и ссылки gg_rct_* в переносимом коде переписываются\n"
+                     "(code.map_regions). Карта — region_ref_map.json.\n"
+                     "При включённой geometry (types.regions) переносит она.")
         # 03.11: globals.report_conflicts — конфиг↔UI вместе
         self.v_grep = tk.BooleanVar(value=True)
         cgr = ctk.CTkCheckBox(colL, text="Глобалы: отчёт о конфликтах имён",
@@ -5458,6 +5470,7 @@ class App(ctk.CTk):
         # 29.12: маппинг gg_unit и карта юнитов geometry — конфиг↔UI вместе
         cfg.setdefault('code', {})['map_units'] = bool(self.v_mapunits.get())
         cfg.setdefault('code', {})['use_geometry_map'] = bool(self.v_geommap.get())
+        cfg.setdefault('code', {})['map_regions'] = bool(self.v_mapregions.get())
         # 03.11: globals.report_conflicts — 23.12: пишем явно (round-trip)
         cfg.setdefault('globals', {})['report_conflicts'] = bool(self.v_grep.get())
         # 25.10 (T5): видимое ограничение only_dirs; пусто = ключа нет
@@ -5775,6 +5788,7 @@ class App(ctk.CTk):
         # 29.12: маппинг gg_unit и карта юнитов geometry — восстановление
         self.v_mapunits.set(self.cfg.get('code', {}).get('map_units', True))
         self.v_geommap.set(self.cfg.get('code', {}).get('use_geometry_map', True))
+        self.v_mapregions.set(self.cfg.get('code', {}).get('map_regions', True))
         # 03.11: globals.report_conflicts — восстановление
         self.v_grep.set(bool(self.cfg.get('globals', {}).get('report_conflicts', True)))
         self.t_excl.delete('1.0', 'end')

@@ -71,6 +71,49 @@ if os.path.isfile(p):
 else:
     print('  (файла нет — пропуск)')
 
+print('2b) 29.12: merge_w3r — конфликт имён и повторный прогон')
+import tempfile  # noqa: E402
+import shutil  # noqa: E402
+
+_tmp = tempfile.mkdtemp(prefix='w3r_merge_')
+
+
+def _mk_map(root, recs):
+    d = os.path.join(root, 'map')
+    os.makedirs(d, exist_ok=True)
+    b = bytearray((5).to_bytes(4, 'little') + len(recs).to_bytes(4, 'little'))
+    for i, (nm, l, bo, r, t) in enumerate(recs, 1):
+        b += sg._w3r_rec_bytes(l, bo, r, t, nm.encode('utf-8') + b'\x00',
+                               i, b'\x00' * 4 + b'\x00' + b'\xff\x80\x80\xff')
+    io.open(os.path.join(d, 'war3map.w3r'), 'wb').write(bytes(b))
+
+
+_sm = os.path.join(_tmp, 'src')
+_tm = os.path.join(_tmp, 'tgt')
+_mk_map(_sm, [('Clash', 0, 0, 10, 10), ('Own', 5, 5, 6, 6)])
+_mk_map(_tm, [('Clash', 0, 0, 10, 10), ('Keep', 1, 1, 2, 2)])
+_st = sg.merge_w3r(os.path.join(_sm, 'map'), os.path.join(_tm, 'map'),
+                   100.0, 200.0, '', dry=False)
+_wm = sg.parse_w3r(io.open(os.path.join(_tm, 'map', 'war3map.w3r'),
+                           'rb').read())
+_bm = {r['name'].split(b'\x00', 1)[0].decode(): r for r in _wm['recs']}
+check('конфликт имени (другие границы) -> Clash_2 со сдвигом',
+      'Clash_2' in _bm and _bm['Clash_2']['left'] == 100.0
+      and _bm['Clash']['left'] == 0.0 and 'Own' in _bm,
+      str(sorted(_bm)))
+check('ref_map: gg_rct_Clash -> gg_rct_Clash_2',
+      (_st or {}).get('ref_map') == {'gg_rct_Clash': 'gg_rct_Clash_2'},
+      str(_st))
+_st2 = sg.merge_w3r(os.path.join(_sm, 'map'), os.path.join(_tm, 'map'),
+                    100.0, 200.0, '', dry=False)
+_wm2 = sg.parse_w3r(io.open(os.path.join(_tm, 'map', 'war3map.w3r'),
+                            'rb').read())
+check('повторный прогон не задваивает области',
+      len(_wm2['recs']) == len(_wm['recs']) and _st2['added'] == 0
+      and _st2['dup'] == 2,
+      'added=%s dup=%s n=%d' % (_st2['added'], _st2['dup'], len(_wm2['recs'])))
+shutil.rmtree(_tmp, ignore_errors=True)
+
 print()
 if fails:
     print('провалено (%d): %s' % (len(fails), '; '.join(fails)))

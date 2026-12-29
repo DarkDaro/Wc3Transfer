@@ -1076,6 +1076,60 @@ def main():
         except Exception as ex:
             print('ВНИМАНИЕ: маппинг gg_unit не выполнен (%s)' % ex)
 
+    # 29.12: области (w3r) — перенос/маппинг gg_rct_* как у gg_unit:
+    # области донора добавляются в w3r приёмника со сдвигом (geometry.offset),
+    # конфликты имён разводятся суффиксом _2, _3... с переписью ссылок в
+    # переносимом коде. При включённой geometry (types.regions) области
+    # переносит она — берём её план (planned_region_ref_map).
+    _rgeo = cfg.get('geometry') or {}
+    _rgt = _rgeo.get('types') or {}
+    _reg_geo = bool(_rgeo.get('enabled') and _rgt.get('regions', True))
+    reg_ref_map = {}
+    if (cfg.get('code') or {}).get('map_regions', True):
+        try:
+            import tool_region_refs as _trr
+            if _reg_geo:
+                import stage_geometry as _sgr
+                reg_ref_map = _sgr.planned_region_ref_map(src, tgt, cfg) or {}
+                if reg_ref_map:
+                    print('области gg_rct: переносит этап geometry, ссылок '
+                          'в коде по её плану: %d' % len(reg_ref_map))
+            else:
+                _roff = _rgeo.get('offset')
+                if isinstance(_roff, (list, tuple)) and len(_roff) == 2:
+                    _rdx, _rdy = float(_roff[0]), float(_roff[1])
+                else:
+                    _rsc = (cfg.get('code') or {}).get('shift_coords') or {}
+                    _rdx = float(_rsc.get('dx') or 0.0) if _rsc.get('enabled') else 0.0
+                    _rdy = float(_rsc.get('dy') or 0.0) if _rsc.get('enabled') else 0.0
+                _rplan = _trr.plan_transfer_regions(src, tgt, _rdx, _rdy)
+                reg_ref_map = _rplan.get('ref_map') or {}
+                if not dry and _rplan.get('add'):
+                    _trr.apply_transfer_regions(tgt, _rplan)
+                    _trr.save_region_ref_map(
+                        cfgp, src, tgt, _rdx, _rdy, reg_ref_map,
+                        added=len(_rplan['add']),
+                        existing=_rplan.get('existing', 0),
+                        conflicts=_rplan.get('conflicts'))
+                print('области gg_rct: добавить %d%s, уже есть %d, '
+                      'конфликтов имён %d, переименовано ссылок %d'
+                      % (len(_rplan['add']), ' (dry-run)' if dry else '',
+                         _rplan.get('existing', 0),
+                         len(_rplan.get('conflicts') or []),
+                         len(reg_ref_map)))
+                for _old, _new in (_rplan.get('conflicts') or [])[:10]:
+                    print('  gg_rct: %s -> %s' % (_old, _new))
+        except Exception as ex:
+            print('ВНИМАНИЕ: маппинг областей не выполнен (%s)' % ex)
+
+    def _rct_map_text(text):
+        # 29.12: старое имя gg_rct донора -> имя области приёмника.
+        if not reg_ref_map:
+            return text
+        return re.sub(r'gg_rct_[A-Za-z0-9_]+',
+                      lambda m: reg_ref_map.get(m.group(0), m.group(0)),
+                      text)
+
     def _gg_map_text(text):
         # 29.12: старое имя gg_unit донора -> имя юнита приёмника.
         if not unit_ref_map:
@@ -1104,7 +1158,8 @@ def main():
         # на отсутствующий тип = undefined переменная -> каскад ошибок.
         # 23.12: общий проход для .j, шапки и GUI-.lml (раньше .lml
         # оставался с донорскими gg_unit_*). 29.12: сначала маппинг на
-        # юнитов приёмника, затем null для оставшихся битых.
+        # юнитов/области приёмника, затем null для оставшихся битых.
+        text = _rct_map_text(text)
         text = _gg_map_text(text)
         if not (cfg['code'].get('null_broken_gguits', True)
                 and map_units is not None):
@@ -1123,6 +1178,7 @@ def main():
         # битую GUI-ссылку (VARIABLE с именем null). Правильный GUI-null
         # для юнита — пресет UnitNull (TriggerData: UnitNull=null).
         # В custom script (Const : 'call F(gg_unit_...)') остаётся null.
+        text = _rct_map_text(text)
         text = _gg_map_text(text)
         if not (cfg['code'].get('null_broken_gguits', True)
                 and map_units is not None):
@@ -2338,7 +2394,8 @@ def main():
     # области, на которые ссылается дерево, берутся у донора со сдвигом
     # geometry.offset; занятые имена получают _2 с переписью ссылок.
     # Отключается code.sync_region_refs = false.
-    if not dry and cfg.get('code', {}).get('sync_region_refs', True):
+    if not dry and cfg.get('code', {}).get('map_regions', True) and \
+            cfg.get('code', {}).get('sync_region_refs', True):
         _geo = cfg.get('geometry') or {}
         _gt = _geo.get('types') or {}
         if _geo.get('enabled') and _gt.get('regions', True):
@@ -2347,8 +2404,11 @@ def main():
         else:
             try:
                 import tool_region_refs as _trr
-                if _geo.get('enabled'):
-                    _off = _geo.get('offset') or [0.0, 0.0]
+                # 29.12: тот же сдвиг, что у переноса областей/юнитов:
+                # geometry.offset (если задан), иначе shift_coords кода
+                _go = _geo.get('offset')
+                if isinstance(_go, (list, tuple)) and len(_go) == 2:
+                    _off = _go
                 elif shift_xy:
                     _off = shift_xy
                 else:

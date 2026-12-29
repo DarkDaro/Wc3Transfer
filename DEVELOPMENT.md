@@ -200,7 +200,13 @@ LmlParse.h; script/core/slk/frontend_lml.lua).
   use_geometry_map (true: брать карту из `unit_ref_map.json`),
   unit_ref_map ({старое: новое} поверх); при включённом
   `geometry.types.units` юнитов переносит этап geometry, code только
-  ждёт её карту; функции с именами автогенерации
+  ждёт её карту; map_regions (true: все области донора добавляются в
+  `map/war3map.w3r` приёмника со сдвигом `geometry.offset`, занятые имена
+  с другими границами получают `_2`, `_3...`, ссылки `gg_rct_*` в `.j`/
+  GUI `.lml` переписываются, карта — `<конфиг>_work/region_ref_map.json`;
+  при включённой geometry с `types.regions` переносит она, code берёт её
+  план; false отключает и финальную сверку областей); функции с именами
+  автогенерации
   World Editor (`we_autogen.py`) получают префикс из deploy_to, даже
   когда func_prefix выключен; битый `gg_unit_*` в `.lml` заменяется на
   `Preset: UnitNull` (в custom script — `null`), `trig_sub` действует
