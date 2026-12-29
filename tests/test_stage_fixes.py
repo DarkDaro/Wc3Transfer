@@ -356,7 +356,9 @@ wr(os.path.join(srcg, 'trigger', 'Cat', '1-G.lml'),
    "        Const : 'Stand Work'\r\n"
    '    SetUnitAnimation\r\n'
    '        Var   : gg_unit_n001_0001\r\n'
-   "        Const : 'Stand Work'\r\n")
+   "        Const : 'Stand Work'\r\n"
+   '    CustomScript\r\n'
+   "        Const : 'call KillUnit(gg_unit_ncop_0057)'\r\n")
 wr(os.path.join(tgtg, 'trigger', 'catalog.lml'), "'FW': 'FW'\n")
 wr(os.path.join(tgtg, 'trigger', 'code.j'), 'globals\r\nendglobals\r\n')
 os.makedirs(os.path.join(tgtg, 'map'))
@@ -394,10 +396,15 @@ for _dp, _ds, _fs in os.walk(tgtg):
     for _f in _fs:
         if _f == '1-G.lml':
             _glml = rd(os.path.join(_dp, _f))
-check('stage_code: gg_unit вне карты -> null в GUI .lml',
-      _glml is not None and 'Var   : null' in _glml
-      and 'gg_unit_n001_0001' in _glml and 'ncop' not in _glml,
+check('stage_code: gg_unit вне карты -> Preset UnitNull в GUI .lml',
+      _glml is not None and 'Preset: UnitNull' in _glml
+      and 'Var   : null' not in _glml
+      and 'Var   : gg_unit_n001_0001' in _glml
+      and 'Var   : gg_unit_ncop_0057' not in _glml,
       bufg.getvalue()[-300:] + '\n' + str(_glml))
+check('stage_code: gg_unit вне карты -> null в custom script .lml',
+      _glml is not None and 'KillUnit(null)' in _glml and 'ncop' not in _glml,
+      str(_glml))
 
 # 23.12: тот же null-конверт GUI .lml отключается конфигом карты
 tmpg2 = tempfile.mkdtemp(prefix='stfix_gglml_off_')
@@ -445,6 +452,59 @@ for _dp, _ds, _fs in os.walk(tgtg2):
 check('stage_code: null_broken_gguits=false оставляет gg_unit в GUI .lml',
       _glml2 is not None and 'Var   : gg_unit_ncop_0057' in _glml2,
       bufg2.getvalue()[-300:] + '\n' + str(_glml2))
+
+# 29.12: конфликтные имена триггеров переименовываются и в GUI .lml
+tmpt = tempfile.mkdtemp(prefix='stfix_trglml_')
+srct = os.path.join(tmpt, 'donor')
+tgtt = os.path.join(tmpt, 'target')
+wr(os.path.join(srct, 'trigger', 'Cat', '1-OldTrig.lml'),
+   'Event\r\n    MapInitialization\r\n')
+wr(os.path.join(srct, 'trigger', 'Cat', '2-Ref.lml'),
+   'Action\r\n'
+   '    TriggerExecute\r\n'
+   '        Var   : gg_trg_OldTrig\r\n')
+wr(os.path.join(tgtt, 'trigger', 'catalog.lml'),
+   "'Native': 'Native'\n"
+   "    '2-Native': 'OldTrig'\n")
+wr(os.path.join(tgtt, 'trigger', 'code.j'), 'globals\r\nendglobals\r\n')
+cfgt = os.path.join(tmpt, 'c.json')
+wr(cfgt, json.dumps({
+    'source': srct.replace('\\', '/'),
+    'target': tgtt.replace('\\', '/'),
+    'mapping': {'pkl': 'transfer_mapping.pkl'},
+    'code': {
+        'enabled': True,
+        'folders': 'folders_rename',
+        'deploy_to': 'SG',
+        'include_monolith': False,
+        'shift_coords': {'enabled': False, 'dx': 0.0, 'dy': 0.0},
+        'func_prefix': 'SG',
+        'func_prefix_enabled': True,
+        'update_catalog': True,
+        'null_broken_gguits': False,
+        'allow_b': True,
+        'header_mode': 'append',
+    },
+}, ensure_ascii=False))
+wr(cfgwork.file(cfgt, 'transfer_mapping.json'), '{}')
+sys.argv = ['stage_code.py', cfgt]
+buft = io.StringIO()
+with contextlib.redirect_stdout(buft):
+    stage_code.main()
+_reflml = _catlml = None
+for _dp, _ds, _fs in os.walk(tgtt):
+    for _f in _fs:
+        if _f == '2-Ref.lml':
+            _reflml = rd(os.path.join(_dp, _f))
+        elif _f == 'catalog.lml':
+            _catlml = rd(os.path.join(_dp, _f))
+check('stage_code: gg_trg_ в GUI .lml переименован при конфликте',
+      _reflml is not None and 'gg_trg_SG_OldTrig' in _reflml
+      and 'gg_trg_OldTrig' not in _reflml.replace('gg_trg_SG_OldTrig', ''),
+      buft.getvalue()[-400:] + '\n' + str(_reflml))
+check('stage_code: запись каталога конфликтного GUI-триггера переименована',
+      _catlml is not None and 'SG_OldTrig' in _catlml,
+      str(_catlml))
 
 
 # ---------- D. stage_verify: свои секции по новым ID ----------
@@ -716,6 +776,32 @@ check('globals: parse_decl понимает модификаторы vJass',
       == ('group', 'Group', False),
       str(stage_globals.parse_decl(
           'private constant group Group = CreateGroup()')))
+
+# ---------- J. stage_globals: variable.lml сохраняет Def донора ----------
+_vlt = ('ModSelect: boolean\n'
+        '    Def   : true\n'
+        'SpreeKill: integer\n'
+        '    Array : 10\n'
+        '    Def   : 0\n'
+        'Hero: unit\n'
+        '    Array : 10\n')
+_vlf = stage_globals.vl_parse_full(_vlt)
+check('globals: vl_parse_full читает тип/Array/Def',
+      _vlf['ModSelect']['def'] == 'true'
+      and _vlf['SpreeKill']['array'] == 10
+      and _vlf['SpreeKill']['def'] == '0'
+      and _vlf['Hero']['def'] is None,
+      str(_vlf))
+check('globals: vl_parse совместим (тип, array)',
+      stage_globals.vl_parse(_vlt)['SpreeKill'] == ('integer', 10),
+      str(stage_globals.vl_parse(_vlt)))
+_vlblk = stage_globals.vl_format_entries(
+    [('ModSelect', 'boolean', 0, 'true'),
+     ('SpreeKill', 'integer', 10, '0')])
+check('globals: vl_format_entries пишет Def и Array',
+      _vlblk == ('ModSelect: boolean\n    Def   : true\n'
+                 'SpreeKill: integer\n    Array : 10\n    Def   : 0'),
+      repr(_vlblk))
 
 print('ВСЕ ПРОВЕРКИ ПРОЙДЕНЫ' if not FAILED
       else 'ПРОВАЛ: %s' % ', '.join(FAILED))

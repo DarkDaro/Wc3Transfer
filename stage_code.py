@@ -920,6 +920,19 @@ def main():
                   'null-конверт работает по старому' % ex)
             geom_unit_refs = set()
 
+    def _gg_broken(ref):
+        # битая ссылка gg_unit_<тип>_<cr>: типа нет в doo или нет пары
+        # (тип, creation_number) — редактор такую переменную не объявит.
+        if ref in map_unit_refs or ref in geom_unit_refs:
+            return False
+        mm = re.match(r'gg_unit_([A-Za-z0-9]{4})_', ref)
+        typ = mm.group(1) if mm else ''
+        if ((typ.lower() not in map_units and typ not in map_units)
+                or ref not in map_unit_refs):
+            null_hits.add(ref)
+            return True
+        return False
+
     def _gg_null_text(text):
         # 21.09: битые gg_unit_XXX_YYYY -> null (включено по умолчанию).
         # Юнит-тип сверяется с map/war3mapUnits.doo ПРИЁМНИКА: редактор
@@ -933,17 +946,30 @@ def main():
 
         def _rep(m):
             ref = m.group(0)
-            if ref in map_unit_refs or ref in geom_unit_refs:
-                return ref
-            # 23.12: тип есть, но пары (тип, creation_number) нет —
-            # редактор такую переменную не объявит, тоже null.
-            if (m.group(1).lower() not in map_units
-                    and m.group(1) not in map_units) or \
-                    ref not in map_unit_refs:
-                null_hits.add(ref)
+            if _gg_broken(ref):
                 return 'null'
             return ref
         return re.sub(r'gg_unit_([A-Za-z0-9]{4})_\w+', _rep, text)
+
+    def _gg_null_lml(text):
+        # 29.12: в GUI-.lml gg_unit_* — имя переменной редактора в
+        # строке 'Var : gg_unit_...'; подстановка 'Var : null' давала
+        # битую GUI-ссылку (VARIABLE с именем null). Правильный GUI-null
+        # для юнита — пресет UnitNull (TriggerData: UnitNull=null).
+        # В custom script (Const : 'call F(gg_unit_...)') остаётся null.
+        if not (cfg['code'].get('null_broken_gguits', True)
+                and map_units is not None):
+            return text
+
+        def _rep_var(m):
+            ref = m.group(3)
+            if _gg_broken(ref):
+                return m.group(1) + 'Preset: UnitNull' + m.group(4)
+            return m.group(0)
+        text = re.sub(
+            r'(?m)^([ \t]*)Var([ \t]*):[ \t]*(gg_unit_[A-Za-z0-9_]+)[ \t]*(\r?)$',
+            _rep_var, text)
+        return _gg_null_text(text)
 
     # 20.09 fix №3: однопроходная замена литералов. Цикл замен подряд
     # давал ЦЕПНЫЕ подмены (A001->B002, затем свежевставленный B002->X003).
@@ -1310,6 +1336,7 @@ def main():
     _pair = [os.path.normcase(os.path.abspath(src)),
              os.path.normcase(os.path.abspath(tgt))]
     trig_rename = {}      # старое значение -> новое (с префиксом)
+    trig_sub = None       # замена InitTrig_/gg_trg_ конфликтных триггеров
 
     trig_ident_map = {}   # InitTrig_CE4 -> InitTrig_LIA_CE4 (+ gg_trg_)
     old_m0 = deploy_manifest.load_manifest(cfgp, expect_pair=_pair)
@@ -1711,8 +1738,14 @@ def main():
                 body = prefix_sub(body)
             if autogen_sub is not None:
                 body = autogen_sub(body)
-            # 23.12: битые gg_unit_* в теле GUI-триггера -> null (как в .j)
-            body = _gg_null_text(body)
+            # 29.12: конфликтные имена триггеров (InitTrig_/gg_trg_) в
+            # теле GUI-триггера тоже переименовываются — иначе lml
+            # ссылался на старый триггер приёмника вместо FW_<имя>.
+            if trig_sub is not None:
+                body = trig_sub(body)
+            # 23.12: битые gg_unit_* в теле GUI-триггера -> Preset UnitNull
+            # (29.12: для Var : gg_unit_*; в custom script — null)
+            body = _gg_null_lml(body)
             io.open(d, 'wb').write(body.encode('utf-8'))
             if _enc != 'utf-8':
                 print('ВНИМАНИЕ: GUI-.lml донора %s был не в UTF-8 — '

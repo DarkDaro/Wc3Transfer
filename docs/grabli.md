@@ -155,3 +155,17 @@ description: "Журнал граблей Wc3Transfer: что сломалось
     `__main__`; тест справки гонять отдельным процессом и убеждаться,
     что `--help` ничего не запускает и не пишет. Гейт —
     `tests/test_cli_parity.py` часть C (6 корневых + 4 служебных CLI).
+
+18. **`variable.lml` без `Def` теряет значения по умолчанию, а `null`
+    в GUI `.lml` — не имя переменной.** 29.12 после свежего FW-прогона:
+    `vl_parse` отдавал только `(тип, array)`, и 28 дописанных FW-переменных
+    лишились `Def` (`ModSelect: true` -> false, `SpreeKill: 0`, `FlagAlive: true`).
+    Тогда же `_gg_null_text` менял `Var : gg_unit_*` на `Var : null`:
+    в `.lml` `Var` — тип VARIABLE, ссылка на несуществующую переменную
+    `null`, правильный GUI-null для юнита — `Preset: UnitNull`
+    (`TriggerData.txt`: `UnitNull=0,unit,null`), в `Const`-скрипте — `null`.
+    И конфликтные `gg_trg_*` переименовывались в `.j` и шапке, но не в
+    теле GUI `.lml`. Правило: при переносе GUI-пар прогонять все
+    подстановки (`lml_sub`, `prefix_sub`, `trig_sub`, `_gg_null_lml`),
+    парсить `variable.lml` целиком (тип, `Array`, `Def`), а GUI-null
+    ставить пресетом по типу параметра. Подробности — `CHANGELOG.md`.

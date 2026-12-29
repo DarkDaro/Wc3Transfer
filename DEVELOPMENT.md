@@ -196,7 +196,9 @@ LmlParse.h; script/core/slk/frontend_lml.lua).
   func_prefix, func_prefix_enabled (галочка «Префикс функций»),
   update_catalog, null_broken_ggunit; функции с именами автогенерации
   World Editor (`we_autogen.py`) получают префикс из deploy_to, даже
-  когда func_prefix выключен;
+  когда func_prefix выключен; битый `gg_unit_*` в `.lml` заменяется на
+  `Preset: UnitNull` (в custom script — `null`), `trig_sub` действует
+  и на GUI-тело;
 - `import_trig` (импорт триггеров отдельной папки, вне пайплайна):
   disabled, deploy_to (папка в trigger/), map_units, use_geometry_map,
   null_broken_gguits, unit_ref_map ({старое: новое}), autogen_prefix

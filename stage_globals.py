@@ -64,31 +64,53 @@ def parse_decl(line):
         return None
     return (d[0], d[1], d[2])
 
+def vl_parse_full(text):
+    """variable.lml -> {имя: {'type', 'array', 'def'}}.
+    Формат: 'Имя: тип' + опц. строки '    Array : N' и '    Def   : V'.
+    Правки полей идут до следующей записи (верхний уровень без отступа)."""
+    out = {}
+    cur = None
+    for l in text.splitlines():
+        m = re.match(r"([A-Za-z_]\w*)\s*:\s*(\w+)\s*$", l)
+        if m:
+            cur = m.group(1)
+            out[cur] = {'type': m.group(2), 'array': 0, 'def': None}
+            continue
+        if cur is None:
+            continue
+        if not l.strip():
+            continue
+        if not l[0].isspace():
+            cur = None
+            continue
+        m2 = re.match(r"\s*Array\s*:\s*(\d+)\s*$", l)
+        if m2:
+            out[cur]['array'] = int(m2.group(1))
+            continue
+        m3 = re.match(r"\s*Def\s*:\s*(.*?)\s*$", l)
+        if m3:
+            out[cur]['def'] = m3.group(1)
+    return out
+
 def vl_parse(text):
     """variable.lml -> {имя: (тип, array_size)}.
-    Формат: 'Имя: тип' + опц. строка '    Array : N' (флаг записи).
-    array_size = N при наличии флага, иначе 0.
-    21.09 фикс A: флаг читается ТОЛЬКО до следующей записи/непустой
-    строки — раньше окно k+1:k+3 приписывало Array-флаг соседней
-    переменной. 21.09: N любое (не только 1)."""
-    out = {}
-    lines = text.splitlines()
-    for k, l in enumerate(lines):
-        m = re.match(r"(\w+)\s*:\s*(\w+)\s*$", l)
-        if not m:
-            continue
-        arr = 0
-        for x in lines[k + 1:]:
-            # 'Array : N' (любое число) — флаг массива записи
-            m2 = re.match(r"\s*Array\s*:\s*(\d+)\s*$", x)
-            if m2:
-                arr = int(m2.group(1))
-                break
-            if not x.strip():
-                continue    # пустые строки между записью и флагом
-            break    # иная строка (в т.ч. следующая запись) — флага нет
-        out[m.group(1)] = (m.group(2), arr)
-    return out
+    array_size = N при наличии флага Array, иначе 0."""
+    return {n: (e['type'], e['array'])
+            for n, e in vl_parse_full(text).items()}
+
+def vl_format_entries(entries):
+    """Записи дописки variable.lml: (имя, тип, array_size, def)
+    -> блок строк (Def и Array донора сохраняются, иначе редактор
+    терял значение по умолчанию: ModSelect=true -> false)."""
+    parts = []
+    for n, t, a, d in entries:
+        s = '%s: %s' % (n, t)
+        if a:
+            s += '\n    Array : %d' % a
+        if d is not None:
+            s += '\n    Def   : %s' % d
+        parts.append(s)
+    return '\n'.join(parts)
 
 def collect_target_globals(tgt, skip_paths=None):
     """Имя -> (тип, array) по глобалам приёмника.
@@ -288,8 +310,8 @@ def main():
     # 20.09: стоит ДО ранних return-ов (keep=0 не должен мешать).
     # 21.09: vl_p/vl_src_p/vl_sync определены выше (фикс B).
     if vl_sync:
-        vl_dst = vl_parse(io.open(vl_p, 'rb').read().decode('utf-8-sig', errors='replace'))
-        vl_src = vl_parse(io.open(vl_src_p, 'rb').read().decode('utf-8-sig', errors='replace'))
+        vl_dst = vl_parse_full(io.open(vl_p, 'rb').read().decode('utf-8-sig', errors='replace'))
+        vl_src = vl_parse_full(io.open(vl_src_p, 'rb').read().decode('utf-8-sig', errors='replace'))
         # 22.10: одно имя с другим типом или array флагом донора
         # молча пропускалось (n in vl_dst) и редактор тихо использовал
         # чужой тип. Теперь такой конфликт виден в отчёте.
@@ -301,27 +323,30 @@ def main():
         # array(1).
         vl_prefix = (cfg.get('code', {}).get('deploy_to') or cfgwork.default_deploy(cfg)).strip() + '_'
         vl_conf = []
-        for n, (t, a) in vl_src.items():
+        for n, e in vl_src.items():
+            t, a, d = e['type'], e['array'], e['def']
             if n in vl_dst:
-                t2, a2 = vl_dst[n]
+                e2 = vl_dst[n]
+                t2, a2 = e2['type'], e2['array']
                 if t2 != t or bool(a) != bool(a2):
-                    vl_conf.append((vl_prefix + n, t, a, n))
+                    vl_conf.append((vl_prefix + n, t, a, d, n))
                     print('ВНИМАНИЕ variable.lml: %s тип донора %s%s vs приёмника %s%s -> дописана под именем %s'
                           % (n, t, ' array(%d)' % a if a else '',
                              t2, ' array(%d)' % a2 if a2 else '', vl_prefix + n))
-        vl_add = [(n, t, a) for n, (t, a) in vl_src.items() if n not in vl_dst]
+        vl_add = [(n, e['type'], e['array'], e['def'])
+                  for n, e in vl_src.items() if n not in vl_dst]
         # 24.10: конфликтные под новыми именами — в ту же дописку
         exist_names = set(vl_dst)
-        for nn, t, a, _old in vl_conf:
+        for nn, t, a, d, _old in vl_conf:
             if nn not in exist_names:
-                vl_add.append((nn, t, a))
+                vl_add.append((nn, t, a, d))
         if dry:
             print('variable.lml: не хватает %d из донора (dry-run, не пишу)' % len(vl_add))
         elif vl_add:
             # 21.09: Array-флаг с РЕАЛЬНЫМ размером донора (не всегда 1)
-            block = '\n'.join('%s: %s\n%s' % (n, t, ('    Array : %d' % a) if a else '')
-                              for n, t, a in vl_add)
-            block = block.replace('\n\n', '\n')
+            # 29.12: Def донора тоже пишем — иначе значение по умолчанию
+            # терялось (ModSelect/FlagAlive true становились false).
+            block = vl_format_entries(vl_add)
             # 09.11: EOL дописки — в стиле существующего variable.lml
             # (CRLF-файл не должен превратиться в смесь CRLF+LF)
             _vb = io.open(vl_p, 'rb').read()
@@ -330,7 +355,7 @@ def main():
             io.open(vl_p, 'ab').write(
                 (_vnl + block.replace('\n', _vnl) + _vnl).encode('utf-8'))
             print('variable.lml: добавлено %d переменных' % len(vl_add))
-            for n, t, a in vl_add:
+            for n, t, a, _d in vl_add:
                 print('   %s%s : %s' % (t, (' array(%d)' % a) if a else '', n))
         else:
             print('variable.lml: приёмник уже полный')

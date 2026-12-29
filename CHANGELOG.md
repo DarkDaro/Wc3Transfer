@@ -1,5 +1,21 @@
 # Список изменений Wc3Transfer
 
+## 29.12 — перенос: GUI-переменные FW — Def, UnitNull и gg_trg в .lml
+
+- `stage_globals.vl_parse` через `vl_parse_full` сохраняет `Def` донора;
+  `vl_sync` дописывает `Def   : ...` вместе с `Array` (обычные и
+  конфликтные `<deploy_to>_<имя>`). Раньше 28 FW-переменных попали в
+  `variable.lml` без значения по умолчанию (`ModSelect`/`FlagAlive`
+  true превращались в false).
+- `stage_code._gg_null_lml`: в GUI `.lml` битый `gg_unit_*` заменяется
+  на `Preset: UnitNull` (TriggerData), а не на `Var : null`; в custom
+  script (`Const : '...'`) остаётся `null`.
+- `stage_code`: `trig_sub` применяется и к телу GUI `.lml`, поэтому
+  переименованные при конфликте триггеры (`FW_CreepDenayHPCheck`,
+  `FW_DamageEventSystemMain` и др.) ссылаются на новое имя в каталоге.
+- `tests/test_stage_fixes.py`: регрессии по `Def`/`Array`, `UnitNull`,
+  custom script и переименованию `gg_trg_` в `.lml`.
+
 ## 28.12 — доки: краткие README RU/ENG, подробности в метафайлах
 
 - `README.md`, `README_EN.md` перестроены: «О проекте/About» с кратким
