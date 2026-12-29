@@ -194,7 +194,13 @@ LmlParse.h; script/core/slk/frontend_lml.lua).
   означает UFS), folders (раскладка flat/folders), include_monolith
   (по умолчанию false), allow_b, only_dirs, header_mode (append),
   func_prefix, func_prefix_enabled (галочка «Префикс функций»),
-  update_catalog, null_broken_ggunit; функции с именами автогенерации
+  update_catalog, null_broken_gguits, map_units (true: юниты донора
+  планируются и вставляются в `map/war3mapUnits.doo` приёмника, карта
+  `gg_unit` пишется в `<конфиг>_work/unit_ref_map.json`),
+  use_geometry_map (true: брать карту из `unit_ref_map.json`),
+  unit_ref_map ({старое: новое} поверх); при включённом
+  `geometry.types.units` юнитов переносит этап geometry, code только
+  ждёт её карту; функции с именами автогенерации
   World Editor (`we_autogen.py`) получают префикс из deploy_to, даже
   когда func_prefix выключен; битый `gg_unit_*` в `.lml` заменяется на
   `Preset: UnitNull` (в custom script — `null`), `trig_sub` действует

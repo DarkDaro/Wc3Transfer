@@ -5,7 +5,7 @@
 # Литералы: 'Xyyy' в одинарных кавычках. Заменяются ТОЛЬКО ID из маппинга,
 # у которых old != new. B-литералы: проверка контекста не автоматизирована —
 # B-замены требуют подтверждения (выводятся в отчёт, заменяются только с --allow-b).
-import io, os, sys, json, re
+import io, os, sys, json, re, math, struct
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work
 import deploy_manifest
@@ -757,6 +757,148 @@ def doo_unit_ref_names(p):
     return {sg.unit_ref_name(r['uid'], r['cr']) for r in w['recs']}
 
 
+def plan_code_unit_refs(src, tgt, mp, cfgp, cfg, dry=False, log=print):
+    """29.12: карта gg_unit донора -> имя юнита приёмника для этапа code.
+    code.map_units: юниты донора индексируются и вставляются в
+    war3mapUnits.doo приёмника (тип по transfer_mapping, сдвиг
+    geometry.offset, свободные пары (тип, creation_number), конфликты
+    имён переименовываются с учётом юнитов приёмника); карта пишется в
+    <конфиг>_work/unit_ref_map.json. code.use_geometry_map: брать готовую
+    карту из unit_ref_map.json. Явные карты code.unit_ref_map и
+    import_trig.unit_ref_map — поверх. При включённом geometry.types.units
+    юнитов переносит этап geometry — здесь только пусто.
+    Возвращает dict: ref_map, valid_names, added, skipped, dup, collisions.
+    """
+    import stage_geometry as sg
+    code = cfg.get('code') or {}
+    out = {'ref_map': {}, 'valid_names': set(), 'added': 0,
+           'skipped': 0, 'dup': 0, 'collisions': []}
+    if not code.get('map_units', True):
+        return out
+    geo = cfg.get('geometry') or {}
+    if geo.get('enabled') and \
+            (geo.get('types') or {}).get('units', True) is not False:
+        return out
+    tu = os.path.join(tgt, 'map', 'war3mapUnits.doo')
+    if not os.path.isfile(tu):
+        return out
+    try:
+        t_parsed = sg.parse_units_doo(io.open(tu, 'rb').read())
+    except Exception as ex:
+        log('ВНИМАНИЕ: doo приёмника не прочитан (%s) — gg_unit не '
+            'сопоставляю' % ex)
+        return out
+    t_names = {sg.unit_ref_name(r['uid'], r['cr'])
+               for r in t_parsed['recs']}
+    valid = set(t_names)
+    ref_map = {}
+    auto_map = {}
+    for d in ((cfg.get('import_trig') or {}).get('unit_ref_map'),
+              code.get('unit_ref_map')):
+        if isinstance(d, dict):
+            for k, v in d.items():
+                ref_map[str(k)] = str(v)
+    if code.get('use_geometry_map', True) and cfgp:
+        try:
+            p = cfgwork.file(cfgp, 'unit_ref_map.json')
+            if os.path.isfile(p):
+                d = json.load(io.open(p, 'rb'))
+                if isinstance(d, dict) and isinstance(d.get('ref_map'), dict):
+                    t_sv = d.get('target') or ''
+                    if (not t_sv or os.path.normcase(os.path.abspath(t_sv))
+                            == os.path.normcase(os.path.abspath(tgt))):
+                        for k, v in d['ref_map'].items():
+                            ref_map.setdefault(str(k), str(v))
+        except Exception as ex:
+            log('ВНИМАНИЕ: карта юнитов geometry не прочитана (%s)' % ex)
+    su = os.path.join(src, 'map', 'war3mapUnits.doo')
+    if os.path.isfile(su):
+        try:
+            s_parsed = sg.parse_units_doo(io.open(su, 'rb').read())
+            off = geo.get('offset')
+            if isinstance(off, (list, tuple)) and len(off) == 2:
+                dx, dy = float(off[0]), float(off[1])
+            else:
+                dx, dy = 0.0, 0.0
+            bounds = None
+            heights = Mx = My = None
+            cx = cy = None
+            tw_p = os.path.join(tgt, 'map', 'war3map.w3e')
+            try:
+                tw = sg.parse_w3e(tw_p)
+                bx0, by0 = tw['cx'], tw['cy']
+                bx1 = bx0 + tw['Mx'] * 128.0
+                by1 = by0 + tw['My'] * 128.0
+                bounds = sg.parse_w3i_playable(
+                    os.path.join(tgt, 'map'), bx0, by0, bx1, by1) \
+                    or (bx0, by0, bx1, by1)
+                cx, cy = bx0, by0
+                if geo.get('recount_z', True):
+                    heights, Mx, My = sg.read_w3e_heights(tw_p)
+            except Exception:
+                pass
+            plan = sg.plan_unit_transfer(
+                s_parsed['recs'], t_parsed['recs'], mp,
+                sg.scan_unit_ref_names(tgt), sg.scan_unit_ref_names(src),
+                dx, dy, bounds=bounds)
+            out['added'] = len(plan['added'])
+            out['skipped'] = plan['skipped']
+            out['dup'] = plan['dup']
+            out['collisions'] = list(plan['collisions'])
+            for rec in plan['added']:
+                if heights is not None:
+                    nz = sg.terrain_z(heights, Mx, My, rec['x'], rec['y'],
+                                      cx, cy)
+                    nz = float(math.floor(nz / 2.0) * 2.0)
+                    raw = bytearray(rec['raw'])
+                    struct.pack_into('<f', raw, 16, nz)
+                    rec['raw'] = bytes(raw)
+                    rec['z'] = nz
+                valid.add(sg.unit_ref_name(rec['uid'], rec['cr']))
+            if plan['added'] and not dry:
+                recs = list(t_parsed['recs']) + list(plan['added'])
+                data = sg.units_doo_bytes(
+                    recs, t_parsed.get('version', 8),
+                    t_parsed.get('subversion', 11),
+                    t_parsed.get('tail', b''))
+                io.open(tu, 'wb').write(data)
+                chk = sg.parse_units_doo(io.open(tu, 'rb').read())
+                if len(chk['recs']) != len(recs):
+                    log('ВНИМАНИЕ: war3mapUnits.doo перечитан неверно: '
+                        '%d != %d' % (len(chk['recs']), len(recs)))
+            for a, b in plan['ref_map'].items():
+                auto_map[a] = b
+            if plan['ref_map'] and cfgp and not dry:
+                try:
+                    sg.save_unit_ref_map(cfgp, src, tgt, dx, dy,
+                                         plan['ref_map'], out['added'],
+                                         out['skipped'], out['dup'])
+                except Exception as ex:
+                    log('ВНИМАНИЕ: unit_ref_map.json не сохранён (%s)' % ex)
+        except Exception as ex:
+            log('ВНИМАНИЕ: юниты донора не сопоставлены (%s)' % ex)
+    ref_map = {a: b for a, b in ref_map.items()
+               if a not in t_names and b in valid and a != b}
+    # авто-карта: старое имя донора могло совпасть с именем юнита приёмника
+    # (пара тип+cr занята) — тогда донорский юнит получил новое имя, и
+    # ссылки донорского кода переписываются на него.
+    for a, b in auto_map.items():
+        if a != b and b in valid:
+            ref_map[a] = b
+    if ref_map:
+        log('gg_unit донора -> юниты приёмника: %d пар' % len(ref_map))
+    if out['added']:
+        log('юниты донора в doo: добавлено %d%s, пропущено %d, дублей %d, '
+            'конфликтов имён %d'
+            % (out['added'], ' (dry-run)' if dry else '', out['skipped'],
+               out['dup'], len(out['collisions'])))
+    for old, occ, new in out['collisions'][:10]:
+        log('  gg_unit: %s (занято %s) -> %s' % (old, occ, new))
+    out['ref_map'] = ref_map
+    out['valid_names'] = valid | set(ref_map.values())
+    return out
+
+
 def cat_parse_flags(text):
     """catalog.lml донора -> {плоский ключ: [флаги]}.
     21.09 фикс C: перенос флагов Run/Closed/Comment. Структура каталога:
@@ -919,6 +1061,28 @@ def main():
             print('планирование gg_unit для geometry не удалось (%s) — '
                   'null-конверт работает по старому' % ex)
             geom_unit_refs = set()
+    # 29.12: code.map_units — юниты донора индексируются в doo приёмника
+    # (свободные пары тип+creation_number), ссылки gg_unit_* переписываются
+    # на имена приёмника; code.use_geometry_map — готовая карта из
+    # unit_ref_map.json; code.unit_ref_map — явные пары.
+    unit_ref_map = {}
+    if map_units is not None:
+        try:
+            _cu = plan_code_unit_refs(src, tgt, mp, cfgp, cfg,
+                                      dry=dry, log=print)
+            unit_ref_map = _cu.get('ref_map') or {}
+            map_unit_refs = set(map_unit_refs) | set(
+                _cu.get('valid_names') or ())
+        except Exception as ex:
+            print('ВНИМАНИЕ: маппинг gg_unit не выполнен (%s)' % ex)
+
+    def _gg_map_text(text):
+        # 29.12: старое имя gg_unit донора -> имя юнита приёмника.
+        if not unit_ref_map:
+            return text
+        return re.sub(r'gg_unit_[A-Za-z0-9_]+',
+                      lambda m: unit_ref_map.get(m.group(0), m.group(0)),
+                      text)
 
     def _gg_broken(ref):
         # битая ссылка gg_unit_<тип>_<cr>: типа нет в doo или нет пары
@@ -939,7 +1103,9 @@ def main():
         # объявляет gg_unit только для юнитов, стоящих на карте. Ссылка
         # на отсутствующий тип = undefined переменная -> каскад ошибок.
         # 23.12: общий проход для .j, шапки и GUI-.lml (раньше .lml
-        # оставался с донорскими gg_unit_*).
+        # оставался с донорскими gg_unit_*). 29.12: сначала маппинг на
+        # юнитов приёмника, затем null для оставшихся битых.
+        text = _gg_map_text(text)
         if not (cfg['code'].get('null_broken_gguits', True)
                 and map_units is not None):
             return text
@@ -957,6 +1123,7 @@ def main():
         # битую GUI-ссылку (VARIABLE с именем null). Правильный GUI-null
         # для юнита — пресет UnitNull (TriggerData: UnitNull=null).
         # В custom script (Const : 'call F(gg_unit_...)') остаётся null.
+        text = _gg_map_text(text)
         if not (cfg['code'].get('null_broken_gguits', True)
                 and map_units is not None):
             return text

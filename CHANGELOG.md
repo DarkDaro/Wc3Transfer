@@ -1,5 +1,32 @@
 # Список изменений Wc3Transfer
 
+## 29.12 — перенос: маппинг и индексация gg_unit на этапе code, настройки в GUI — v6.21.0
+
+- `stage_code.py`: `code.map_units` (по умолчанию true) — юниты донора
+  планируются и вставляются в `map/war3mapUnits.doo` приёмника (тип по
+  `transfer_mapping`, сдвиг `geometry.offset`, высота по рельефу,
+  свободные пары тип+creation_number, конфликты имён переименовываются
+  с учётом юнитов приёмника); карта `gg_unit донор -> юнит приёмника`
+  пишется в `<конфиг>_work/unit_ref_map.json`. `code.use_geometry_map`
+  (true) читает готовую карту из этого файла, `code.unit_ref_map` и
+  `import_trig.unit_ref_map` — явные пары поверх. При включённом
+  `geometry.types.units` юнитов по-прежнему переносит `stage_geometry`
+  (code только ждёт её карту).
+- Ссылки `gg_unit_*` в `.j`, шапке и GUI `.lml` сначала переписываются
+  на имена приёмника (`_gg_map_text`), затем оставшиеся битые уходят в
+  `null`/`Preset: UnitNull` (`null_broken_gguits`). Повторный прогон не
+  задваивает юнитов: занятые пары из doo пропускаются.
+- `transfer_gui_ctk.py` (v6.21.0): на вкладке кода рядом с «Битые
+  gg_unit» — галочки «Маппить gg_unit на юнитов приёмника»
+  (`code.map_units`) и «Брать карту юнитов из geometry»
+  (`code.use_geometry_map`); сохранение и загрузка из конфига.
+- `tests/test_stage_fixes.py` (K): вставка юнитов в doo с занятыми
+  парами, маппинг в `.j` и GUI `.lml`, `unit_ref_map.json`, повторный
+  прогон без дублей, `map_units=false`.
+- FW-прогон `stage code`: `war3mapUnits.doo` 81 -> 185 записей
+  (добавлено 104, конфликтов 0), 103 пары `gg_unit` в карте, в FW-коде
+  старых `gg_unit` донора не осталось.
+
 ## 29.12 — перенос: GUI-переменные FW — Def, UnitNull и gg_trg в .lml
 
 - `stage_globals.vl_parse` через `vl_parse_full` сохраняет `Def` донора;

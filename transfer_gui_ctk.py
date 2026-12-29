@@ -45,7 +45,7 @@ import app_update  # 23.12 (v6.19.0): список файлов пользова
 # 07.11: версия приложения — в заголовке окна, шапке и на вкладке
 # «Настройки». Правило: любое изменение transfer_gui_ctk.py повышает
 # версию (фича — второй разряд, фикс/правка — третий) в том же коммите.
-APP_VERSION = '6.20.0'
+APP_VERSION = '6.21.0'
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(HERE, 'transfer_config.json')
@@ -2776,7 +2776,29 @@ class App(ctk.CTk):
         c12 = ctk.CTkCheckBox(colL, text="Битые gg_unit → null (юниты вне карты)", variable=self.v_ggnul,
                               font=FONT_SMALL, checkbox_width=18, checkbox_height=18)
         c12.pack(anchor="w")
-        Tooltip(c12, "Ссылки на юнитов, которых нет на карте приёмника\n(торговцы донора) заменяются на null.\nСверка с war3mapUnits.doo приёмника. Выключи, если\nдобавишь юнитов на карту и хочешь живые переменные.")
+        Tooltip(c12, "Ссылки на юнитов, которых нет на карте приёмника\n(торговцы донора) заменяются на null (в GUI .lml — UnitNull).\nСверка с war3mapUnits.doo приёмника. Выключи, если\nдобавишь юнитов на карту и хочешь живые переменные.")
+        # 29.12: маппинг gg_unit и карта geometry — те же настройки, что в
+        # окне «Импорт триггеров», теперь и на вкладке кода
+        self.v_mapunits = tk.BooleanVar(value=True)
+        c13 = ctk.CTkCheckBox(colL, text="Маппить gg_unit на юнитов приёмника",
+                              variable=self.v_mapunits, font=FONT_SMALL,
+                              checkbox_width=18, checkbox_height=18)
+        c13.pack(anchor="w")
+        Tooltip(c13, "Юниты донора индексируются и вставляются в\n"
+                     "war3mapUnits.doo приёмника: тип по маппингу, сдвиг\n"
+                     "geometry.offset, свободные пары (тип, creation_number),\n"
+                     "конфликты имён переименовываются с учётом юнитов\n"
+                     "приёмника. Ссылки gg_unit_* в .j и GUI-.lml получают\n"
+                     "имена приёмника (code.map_units). Карта — unit_ref_map.json.")
+        self.v_geommap = tk.BooleanVar(value=True)
+        c14 = ctk.CTkCheckBox(colL, text="Брать карту юнитов из geometry (unit_ref_map.json)",
+                              variable=self.v_geommap, font=FONT_SMALL,
+                              checkbox_width=18, checkbox_height=18)
+        c14.pack(anchor="w")
+        Tooltip(c14, "Читать готовую карту gg_unit донор -> приёмник из\n"
+                     "<конфиг>_work/unit_ref_map.json (её пишут этап geometry\n"
+                     "и этап code). Выкл — только авто-индексация и явная\n"
+                     "code.unit_ref_map (code.use_geometry_map).")
         # 03.11: globals.report_conflicts — конфиг↔UI вместе
         self.v_grep = tk.BooleanVar(value=True)
         cgr = ctk.CTkCheckBox(colL, text="Глобалы: отчёт о конфликтах имён",
@@ -5433,6 +5455,9 @@ class App(ctk.CTk):
             cfg['code']['folders'] = 'flat'
         # 21.09: null-конверт битых gg_unit — конфиг↔UI вместе
         cfg.setdefault('code', {})['null_broken_gguits'] = self.v_ggnul.get()
+        # 29.12: маппинг gg_unit и карта юнитов geometry — конфиг↔UI вместе
+        cfg.setdefault('code', {})['map_units'] = bool(self.v_mapunits.get())
+        cfg.setdefault('code', {})['use_geometry_map'] = bool(self.v_geommap.get())
         # 03.11: globals.report_conflicts — 23.12: пишем явно (round-trip)
         cfg.setdefault('globals', {})['report_conflicts'] = bool(self.v_grep.get())
         # 25.10 (T5): видимое ограничение only_dirs; пусто = ключа нет
@@ -5747,6 +5772,9 @@ class App(ctk.CTk):
             pass
         # 21.09: null-конверт битых gg_unit — восстановление из конфига
         self.v_ggnul.set(self.cfg.get('code', {}).get('null_broken_gguits', True))
+        # 29.12: маппинг gg_unit и карта юнитов geometry — восстановление
+        self.v_mapunits.set(self.cfg.get('code', {}).get('map_units', True))
+        self.v_geommap.set(self.cfg.get('code', {}).get('use_geometry_map', True))
         # 03.11: globals.report_conflicts — восстановление
         self.v_grep.set(bool(self.cfg.get('globals', {}).get('report_conflicts', True)))
         self.t_excl.delete('1.0', 'end')

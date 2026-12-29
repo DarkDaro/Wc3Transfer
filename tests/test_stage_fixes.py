@@ -803,6 +803,133 @@ check('globals: vl_format_entries пишет Def и Array',
                  'SpreeKill: integer\n    Array : 10\n    Def   : 0'),
       repr(_vlblk))
 
+# ---------- K. stage_code: маппинг и индексация gg_unit по doo приёмника ----------
+def _mk_doo(path, units, base=0.0):
+    recs = b''
+    for _i, (_uid, _cr) in enumerate(units):
+        u = bytearray(111)
+        u[0:4] = _uid.encode('ascii')
+        # разные координаты: иначе plan_unit_transfer считает юнита
+        # донора дублем уже стоящего юнита приёмника
+        struct.pack_into('<ff', u, 8, base + 100.0 + _i * 500.0,
+                         base + 100.0 + _i * 250.0)
+        struct.pack_into('<i', u, 107, _cr)
+        recs += bytes(u)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'wb') as _f:
+        _f.write(b'W3do' + struct.pack('<2iI', 8, 11, len(units)) + recs)
+
+
+tmpu = tempfile.mkdtemp(prefix='stfix_ggmap_')
+srcu = os.path.join(tmpu, 'donor')
+tgtu = os.path.join(tmpu, 'target')
+_mk_doo(os.path.join(srcu, 'map', 'war3mapUnits.doo'),
+        [('n001', 5), ('n002', 5)], base=10000.0)
+_mk_doo(os.path.join(tgtu, 'map', 'war3mapUnits.doo'), [('n002', 5)])
+wr(os.path.join(srcu, 'trigger', 'Cat', '1-U.j'),
+   'function InitTrig_U takes nothing returns nothing\r\n'
+   '    call SetUnitAnimation(gg_unit_n001_0005, "Stand Work")\r\n'
+   '    call SetUnitAnimation(gg_unit_n002_0005, "Stand Work")\r\n'
+   '    call SetUnitAnimation(gg_unit_e000_0099, "Stand Work")\r\n'
+   'endfunction\r\n')
+wr(os.path.join(srcu, 'trigger', 'Cat', '2-G.lml'),
+   'Action\r\n'
+   '    SetUnitAnimation\r\n'
+   '        Var   : gg_unit_n001_0005\r\n'
+   "        Const : 'Stand Work'\r\n"
+   '    SetUnitAnimation\r\n'
+   '        Var   : gg_unit_e000_0099\r\n'
+   "        Const : 'Stand Work'\r\n")
+wr(os.path.join(tgtu, 'trigger', 'catalog.lml'), "'FW': 'FW'\n")
+wr(os.path.join(tgtu, 'trigger', 'code.j'), 'globals\r\nendglobals\r\n')
+cfgu = os.path.join(tmpu, 'c.json')
+wr(cfgu, json.dumps({
+    'source': srcu.replace('\\', '/'),
+    'target': tgtu.replace('\\', '/'),
+    'mapping': {'pkl': 'transfer_mapping.pkl'},
+    'code': {
+        'enabled': True,
+        'folders': 'folders_rename',
+        'deploy_to': 'FW',
+        'include_monolith': False,
+        'shift_coords': {'enabled': False, 'dx': 0.0, 'dy': 0.0},
+        'func_prefix': 'FW',
+        'func_prefix_enabled': True,
+        'update_catalog': True,
+        'null_broken_gguits': True,
+        'map_units': True,
+        'use_geometry_map': True,
+        'allow_b': True,
+        'header_mode': 'append',
+    },
+}, ensure_ascii=False))
+wr(cfgwork.file(cfgu, 'transfer_mapping.json'),
+   json.dumps({'unit:n001': 'n002'}, ensure_ascii=False))
+sys.argv = ['stage_code.py', cfgu]
+bufu = io.StringIO()
+with contextlib.redirect_stdout(bufu):
+    stage_code.main()
+_utxt = _ulml = ''
+for _dp, _ds, _fs in os.walk(tgtu):
+    for _f in _fs:
+        if _f == '1-U.j':
+            _utxt = rd(os.path.join(_dp, _f))
+        elif _f == '2-G.lml':
+            _ulml = rd(os.path.join(_dp, _f))
+_udo = stage_code._parse_units(
+    os.path.join(tgtu, 'map', 'war3mapUnits.doo'))
+_uref = {r['uid'] + '_' + str(r['cr']) for r in _udo['recs']}
+check('stage_code: юниты донора добавлены в doo с учётом занятых пар',
+      _uref == {'n002_5', 'n002_100', 'n002_101'},
+      str(sorted(_uref)) + '\n' + bufu.getvalue()[-400:])
+check('stage_code: gg_unit донора -> новое имя юнита приёмника (.j)',
+      'SetUnitAnimation(gg_unit_n002_0100, "Stand Work")' in _utxt
+      and 'SetUnitAnimation(gg_unit_n002_0101, "Stand Work")' in _utxt
+      and 'gg_unit_n001_0005' not in _utxt
+      and 'SetUnitAnimation(null, "Stand Work")' in _utxt,
+      str(_utxt))
+check('stage_code: gg_unit в GUI .lml -> имя юнита / UnitNull',
+      'Var   : gg_unit_n002_0100' in _ulml
+      and 'Var   : gg_unit_e000_0099' not in _ulml
+      and 'Preset: UnitNull' in _ulml,
+      str(_ulml))
+check('stage_code: карта unit_ref_map.json сохранена',
+      os.path.isfile(cfgwork.file(cfgu, 'unit_ref_map.json'))
+      and json.load(io.open(cfgwork.file(cfgu, 'unit_ref_map.json'),
+                            'rb'))['ref_map'].get('gg_unit_n001_0005')
+      == 'gg_unit_n002_0100',
+      bufu.getvalue()[-400:])
+# повторный прогон: юниты не задваиваются, ссылки те же
+wr(os.path.join(srcu, 'trigger', 'Cat', '1-U.j'),
+   'function InitTrig_U takes nothing returns nothing\r\n'
+   '    call SetUnitAnimation(gg_unit_n001_0005, "Stand Work")\r\n'
+   '    call SetUnitAnimation(gg_unit_n002_0005, "Stand Work")\r\n'
+   'endfunction\r\n')
+bufu2 = io.StringIO()
+with contextlib.redirect_stdout(bufu2):
+    stage_code.main()
+_udo2 = stage_code._parse_units(
+    os.path.join(tgtu, 'map', 'war3mapUnits.doo'))
+_utxt2 = ''
+for _dp, _ds, _fs in os.walk(tgtu):
+    if '1-U.j' in _fs:
+        _utxt2 = rd(os.path.join(_dp, '1-U.j'))
+check('stage_code: повторный прогон не дублирует юнитов',
+      len(_udo2['recs']) == 3
+      and 'gg_unit_n002_0100' in _utxt2
+      and 'gg_unit_n002_0101' in _utxt2,
+      str(len(_udo2['recs'])) + '\n' + _utxt2 + bufu2.getvalue()[-300:])
+# map_units=false — юниты донора не добавляются и ссылки не мапятся
+_mk_doo(os.path.join(tgtu, 'map', 'war3mapUnits.doo'), [('n002', 5)])
+_cu_off = stage_code.plan_code_unit_refs(
+    srcu, tgtu, {'unit:n001': 'n002'}, cfgu,
+    {'code': {'map_units': False}})
+check('stage_code: map_units=false не переносит и не мапит',
+      not _cu_off['ref_map'] and _cu_off['added'] == 0
+      and len(stage_code._parse_units(
+          os.path.join(tgtu, 'map', 'war3mapUnits.doo'))['recs']) == 1,
+      str(_cu_off))
+
 print('ВСЕ ПРОВЕРКИ ПРОЙДЕНЫ' if not FAILED
       else 'ПРОВАЛ: %s' % ', '.join(FAILED))
 sys.exit(0 if not FAILED else 1)
