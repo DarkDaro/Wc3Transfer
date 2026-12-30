@@ -129,6 +129,11 @@ r1 = stage_geometry.parse_w3i_playable(d, FX0, FY0, FX1, FY1)
 r2b = stage_geometry.parse_w3i_playable(d, FX0, FY0, FX1, FY1)
 check('результаты идентичны', r1 == r2b and r1 == (-25600.0, -13440.0, 18304.0, 14208.0), str(r1))
 
+print('13) tool_map_resize: расширение поля + w3i (сдвиг origin, camera_bound)')
+import tool_map_resize as tmr  # noqa: E402
+rc = tmr.selftest()
+check('selftest tool_map_resize код 0', rc == 0, 'rc=%r' % rc)
+
 print()
 if fails:
     print('ПРОВАЛЕНО (%d): %s' % (len(fails), '; '.join(fails)))
