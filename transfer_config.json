@@ -1,7 +1,7 @@
 {
   "_comment": "Конфиг переноса объектов между lni-картами. Заполнить под пару карт, затем: python transfer_run.py --plan",
   "source": "C:/w3x2lni_enUS_v2.7.2/ForestWarriors2",
-  "target": "C:/AgentLetta/LOWWWW",
+  "target": "C:/AgentLetta/LOWWWWTEST",
   "name": "FW",
   "tables": [
     "unit",
@@ -60,7 +60,7 @@
     "folders": "folders_rename",
     "only_dirs": [],
     "shift_coords": {
-      "enabled": false,
+      "enabled": true,
       "dx": 0.0,
       "dy": 0.0
     },
@@ -71,20 +71,23 @@
     "func_prefix": "FW",
     "update_catalog": true,
     "null_broken_gguits": true,
+    "map_units": true,
+    "map_regions": true,
+    "use_geometry_map": true,
     "func_prefix_enabled": true
   },
   "geometry": {
-    "enabled": false,
-    "_comment_0411": "геометрия FW отключена (23.12): поле 129x129 не вмещается в свободные места LOWWWW, перезапись ломала рельеф; offset [-5248, -4608] оставлен для справки",
+    "enabled": true,
+    "_comment_3112": "полный перенос FW: ландшафт 129x129 в левый нижний угол 352x288 (offset [-18432, -13824] = origin LOWWWWTEST - origin FW), плюс декор, юниты и области",
     "offset": [
-      -5248.0,
-      -4608.0
+      -18432.0,
+      -13824.0
     ],
     "recount_z": true,
     "types": {
-      "decor": false,
-      "units": false,
-      "regions": false
+      "decor": true,
+      "units": true,
+      "regions": true
     },
     "w3e": {
       "enabled": true,
@@ -113,7 +116,7 @@
     },
     "auto_offset": false,
     "regions": {
-      "prefix": "SG"
+      "prefix": "FW"
     }
   },
   "testspawn": {
@@ -162,7 +165,7 @@
     "import": true,
     "code": true,
     "code_cut": false,
-    "geometry": false,
+    "geometry": true,
     "testspawn": true,
     "verify": true,
     "globals": true

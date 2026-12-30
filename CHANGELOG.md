@@ -1,5 +1,15 @@
 # Список изменений Wc3Transfer
 
+## 31.12 — конфиг: полный перенос FW в LOWWWWTEST
+
+- `transfer_config.json`: target `C:/AgentLetta/LOWWWWTEST` (352x288),
+  geometry включена: offset `[-18432, -13824]` (ландшафт 129x129 в левый
+  нижний угол, проверено прогоном 31.12), `types` decor/units/regions = true,
+  `w3e.enabled` = true, префикс областей `FW` (был leftover `SG`).
+- `code`: включены `map_units`, `map_regions`, `use_geometry_map`;
+  `shift_coords` включён с нулями (берёт `geometry.offset`) — триггеры FW
+  переносятся вместе с координатами. `stage_enabled.geometry = true`.
+
 ## 31.12 — доки: AGENTS.md сжат до специфики Wc3Transfer
 
 - `AGENTS.md` репозитория (универсальное руководство 1.2 плюс локальная
