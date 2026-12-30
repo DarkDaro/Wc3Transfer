@@ -11,8 +11,9 @@
 Расширение идёт в одну сторону (bottom|top|left|right) на N клеток,
 N кратно 32; поле не больше 480x480. Старые клетки/мир-координаты
 сохраняются: при bottom/top сдвигаются строки, при left/right — столбцы
-и origin (cx/cy, shift 128 юнитов на клетку). Новые клетки — граничный
-заполнитель, wpm — 0xCE, shd — 0.
+и origin (cx/cy, shift 128 юнитов на клетку). Новые клетки — копия
+граничной строки/столбца (как делает сам WorldEdit при расширении),
+wpm — копия граничной 4-пиксельной полосы, shd — 0.
 
 CLI:
   python tool_map_resize.py <карта> <bottom|top|left|right> <клеток> [--apply]
@@ -61,7 +62,6 @@ import stage_geometry as sg
 
 MAX_SIDE = 480
 STEP = 32
-WPM_FILL = 0xCE
 WPM_MAGIC = b'MP3W'
 SIDE_NAMES = {'bottom': 'низ', 'top': 'верх', 'left': 'лево', 'right': 'право'}
 REL_FILES = ('map/war3map.w3e', 'map/war3map.wpm', 'map/war3map.shd',
@@ -167,29 +167,9 @@ def patch_w3i_ini(text, old_mx, old_my, new_mx, new_my, side, cells):
     }
 
 
-def fill_pattern(m):
-    """Шаблон новой вершины: самый частый граничный паттерн карты
-    ((b6 & 0xF0) == 0xF0); если границ нет — безопасный сухой 0x12."""
-    from collections import Counter
-    tiles = m['tiles']
-    Mx, My = m['Mx'], m['My']
-    c = Counter()
-    for j in range(My):
-        base = j * Mx * 7
-        for i in range(Mx):
-            o = base + i * 7
-            g = tiles[o:o + 7]
-            if (g[6] & 0xF0) == 0xF0:
-                c[g] += 1
-    if c:
-        return bytes(c.most_common(1)[0][0])
-    tex = 0
-    if m['ng'] > 9:
-        tex = 9
-    return bytes((0x00, 0x20, 0x00, 0x20, tex, 0x00, 0x12))
-
-
 def build_w3e(m, side, cells):
+    """Новые вершины — продолжение граничной строки/столбца (edge clamp):
+    углы берутся из граничной вершины. Так же расширяет поле WorldEdit."""
     old_mx, old_my = m['Mx'], m['My']
     add = {'bottom': (0, 0, cells, 0), 'top': (0, 0, 0, cells),
            'left': (cells, 0, 0, 0), 'right': (0, cells, 0, 0)}[side]
@@ -198,37 +178,64 @@ def build_w3e(m, side, cells):
     new_my = old_my + add_b + add_t
     new_cx = m['cx'] - add_l * 128.0
     new_cy = m['cy'] - add_b * 128.0
-    fill = fill_pattern(m)
-    row_fill = fill * new_mx
     old_tiles = m['tiles']
-    out = bytearray()
-    old_row_bytes = old_mx * 7
+    out = bytearray(new_mx * new_my * 7)
     for nj in range(new_my):
-        oj = nj - add_b
-        if 0 <= oj < old_my:
-            o = oj * old_row_bytes
-            old_row = old_tiles[o:o + old_row_bytes]
-            out += fill * add_l + old_row + fill * add_r
-        else:
-            out += row_fill
+        sj = min(max(nj - add_b, 0), old_my - 1)
+        srow = sj * old_mx * 7
+        drow = nj * new_mx * 7
+        for ni in range(new_mx):
+            si = min(max(ni - add_l, 0), old_mx - 1)
+            so = srow + si * 7
+            do = drow + ni * 7
+            out[do:do + 7] = old_tiles[so:so + 7]
     head = m['head'][:-16] + struct.pack('<2i2f', new_mx, new_my,
                                          new_cx, new_cy)
+    corner = old_tiles[:7]
     return head + bytes(out), {
         'Mx': new_mx, 'My': new_my, 'cx': new_cx, 'cy': new_cy,
-        'add': add, 'fill': fill,
+        'add': add, 'fill': corner,
     }
 
 
-def build_grid(body, old_w, old_h, add_l, add_r, add_b, add_t, fill):
+def build_grid(body, old_w, old_h, add_l, add_r, add_b, add_t, fill=None):
+    """Новые полосы — продолжение граничной 4-пиксельной полосы (по
+    аналогии с WE); при fill не None — сплошная заливка (shd=0)."""
     px_l, px_r = add_l * 4, add_r * 4
     px_b, px_t = add_b * 4, add_t * 4
     new_w = old_w + px_l + px_r
     new_h = old_h + px_b + px_t
-    out = bytearray(bytes([fill]) * (new_w * new_h))
-    for r in range(old_h):
-        src = body[r * old_w:(r + 1) * old_w]
-        dst = (r + px_b) * new_w + px_l
-        out[dst:dst + old_w] = src
+    out = bytearray(new_w * new_h)
+    if fill is not None:
+        out[:] = bytes([fill]) * (new_w * new_h)
+    for y in range(new_h):
+        oy = y - px_b
+        if 0 <= oy < old_h:
+            sy = oy
+        elif fill is not None:
+            sy = None
+        elif oy < 0:
+            sy = oy % 4
+        else:
+            sy = old_h - 4 + (oy - old_h) % 4
+        drow = y * new_w
+        if sy is None:
+            continue
+        srow = sy * old_w
+        if px_l == 0 and px_r == 0:
+            out[drow:drow + old_w] = body[srow:srow + old_w]
+            continue
+        for x in range(new_w):
+            ox = x - px_l
+            if 0 <= ox < old_w:
+                sx = ox
+            elif fill is not None:
+                continue
+            elif ox < 0:
+                sx = ox % 4
+            else:
+                sx = old_w - 4 + (ox - old_w) % 4
+            out[drow + x] = body[srow + sx]
     return bytes(out), new_w, new_h
 
 
@@ -273,8 +280,7 @@ def plan_resize(map_dir, side, cells):
                                       new_mx, new_my, side, cells)
     add_l, add_r, add_b, add_t = w3e_info['add']
     wpm_body, new_px_w, new_px_h = build_grid(
-        wpm['body'], wpm['w'], wpm['h'], add_l, add_r, add_b, add_t,
-        WPM_FILL)
+        wpm['body'], wpm['w'], wpm['h'], add_l, add_r, add_b, add_t)
     shd_new, _, _ = build_grid(shd, old_px_w, old_px_h,
                                add_l, add_r, add_b, add_t, 0)
     new_wpm = wpm_bytes(wpm['ver'], new_px_w, new_px_h, wpm_body)
@@ -416,8 +422,8 @@ def print_plan(plan, log=print):
         % (o['map_width'], o['map_height'], n['map_width'], n['map_height'],
            ['%g' % v for v in o['camera_bound']],
            ['%g' % v for v in n['camera_bound']]))
-    log('новый w3e: %d байт; заполнитель вершины %s; wpm 0x%02X, shd 0'
-        % (len(plan['files']['map/war3map.w3e']), plan['fill_hex'], WPM_FILL))
+    log('новый w3e: %d байт; вершина угла %s; wpm — граничная полоса, shd 0'
+        % (len(plan['files']['map/war3map.w3e']), plan['fill_hex']))
 
 
 def selftest():
@@ -491,6 +497,15 @@ def selftest():
     chk('cx не изменился', p['new']['cx'] == old_m['cx'])
     chk('wpm 256x256 -> 256x384',
         (p['new']['px_w'], p['new']['px_h']) == (256, 384))
+    nm = parse_w3e_bytes(p['files']['map/war3map.w3e'])
+    chk('низ w3e — копия граничной строки',
+        nm['tiles'][:nm['Mx'] * 7] == old_m['tiles'][:old_m['Mx'] * 7])
+    owpm = old_wpm['body']
+    ow = old_wpm['w']
+    band = b''.join(owpm[r * ow:(r + 1) * ow] for r in range(4)) * 4
+    nw = p['new']['px_w']
+    chk('низ wpm — копия граничной 4-полосы',
+        p['files']['map/war3map.wpm'][16:16 + 16 * nw] == band)
     tb = parse_w3i_ini(p['files']['table/w3i.ini'].decode('utf-8'))
     chk('w3i map_height 52 -> 84', tb['map_height'] == 84, str(tb))
     chk('w3i camera y0 сдвинут', abs(tb['camera_bound'][1]
