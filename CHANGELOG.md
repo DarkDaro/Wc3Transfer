@@ -1,5 +1,16 @@
 # Список изменений Wc3Transfer
 
+## 31.12 — конфиг: приёмник LOWWWW для FW и триггеры в UFS-прогоне
+
+- `transfer_config.json`: target `C:/AgentLetta/LOWWWW` (пересобранный
+  352x288); offset `[-18432, -13824]` остаётся (origin LOWWWW и
+  LOWWWWTEST совпадают, `-26624,-22016`).
+- `ufs_config.json`: включены триггеры — `code.enabled=true`,
+  `stage_enabled.code=true`, `stage_enabled.globals=true`,
+  `code.shift_coords.enabled=true` (dx/dy=0, берёт `geometry.offset`
+  `[14080, 512]`), `map_units`/`map_regions`/`use_geometry_map=true`;
+  импорт `CODE-UFS` в `210-UFS` (`import_trig`) без изменений.
+
 ## 31.12 — конфиг: полный перенос FW в LOWWWWTEST
 
 - `transfer_config.json`: target `C:/AgentLetta/LOWWWWTEST` (352x288),

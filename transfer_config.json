@@ -1,7 +1,7 @@
 {
   "_comment": "Конфиг переноса объектов между lni-картами. Заполнить под пару карт, затем: python transfer_run.py --plan",
   "source": "C:/w3x2lni_enUS_v2.7.2/ForestWarriors2",
-  "target": "C:/AgentLetta/LOWWWWTEST",
+  "target": "C:/AgentLetta/LOWWWW",
   "name": "FW",
   "tables": [
     "unit",
@@ -78,7 +78,7 @@
   },
   "geometry": {
     "enabled": true,
-    "_comment_3112": "полный перенос FW: ландшафт 129x129 в левый нижний угол 352x288 (offset [-18432, -13824] = origin LOWWWWTEST - origin FW), плюс декор, юниты и области",
+    "_comment_3112": "полный перенос FW: ландшафт 129x129 в левый нижний угол 352x288 (offset [-18432, -13824] = origin приёмника - origin FW), плюс декор, юниты и области",
     "offset": [
       -18432.0,
       -13824.0
