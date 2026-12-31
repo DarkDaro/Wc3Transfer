@@ -56,11 +56,11 @@
     "mode": "service"
   },
   "code": {
-    "enabled": true,
+    "enabled": false,
     "folders": "flat",
     "only_dirs": [],
     "shift_coords": {
-      "enabled": true,
+      "enabled": false,
       "dx": 0.0,
       "dy": 0.0
     },
@@ -71,9 +71,6 @@
     "func_prefix": "LG",
     "update_catalog": true,
     "null_broken_gguits": true,
-    "map_units": true,
-    "map_regions": true,
-    "use_geometry_map": true,
     "func_prefix_enabled": true
   },
   "geometry": {
@@ -150,12 +147,12 @@
     "deps": true,
     "tables": true,
     "import": true,
-    "code": true,
+    "code": false,
     "code_cut": false,
     "geometry": true,
     "testspawn": true,
     "verify": true,
-    "globals": true
+    "globals": false
   },
   "gui": {
     "autolog": true,

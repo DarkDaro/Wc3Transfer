@@ -1,5 +1,20 @@
 # Список изменений Wc3Transfer
 
+## 31.12 — фикс: UFS-прогон без этапа code (триггеры через импорт 210-UFS)
+
+- `ufs_config.json`: `code` и `globals` снова выключены (как до 2f22e0c).
+  Этап code при `deploy_to=UFS` находил в каталоге секцию `210-UFS`,
+  перезаписывал её и писал туда же файлы `code-split *.j`, затирая
+  импорт `CODE-UFS`. Триггеры UFS ставятся импортом
+  `stage_import_trig.py CODE-UFS ... --deploy-to 210-UFS --disabled`
+  (53 файла с флагом `Disab`) со сдвигом: 7 файлов `(640, 544)`,
+  `42-UFS RunesLib.j` — `(14080, 512) --vars`.
+- Прогон UFS на чистый `LOWWWW` (352x288, `--allow-naked-donor`) выполнен:
+  deps 531 секция, remap 531, tables 531, geometry 4225 клеток, doo 9214,
+  юниты 112, области 205, testspawn записан; verify 0 ошибок,
+  8 предупреждений. Импорт `CODE-UFS` в `210-UFS` (53 файла `Disab`) и
+  сдвиги сохранены.
+
 ## 31.12 — конфиг: приёмник LOWWWW для FW и триггеры в UFS-прогоне
 
 - `transfer_config.json`: target `C:/AgentLetta/LOWWWW` (пересобранный
