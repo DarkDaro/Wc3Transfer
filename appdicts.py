@@ -83,6 +83,7 @@ FALLBACK_DEFAULTS = {
     },
     'geometry': {'enabled': False, 'offset': None, 'recount_z': True,
                  'types': {'decor': True, 'units': True, 'regions': True}},
+    'move_area': {'blocks': []},
     'testspawn': {'enabled': False, 'heroes': [], 'items': True, 'rect': 'center'},
     'mapping': {
         'pkl': 'transfer_mapping.pkl', 'registry': 'target_id_registry.json',

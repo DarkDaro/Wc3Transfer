@@ -113,6 +113,9 @@
     },
     "auto_offset": false
   },
+  "move_area": {
+    "blocks": []
+  },
   "testspawn": {
     "enabled": true,
     "heroes": [],

@@ -108,6 +108,11 @@ geometry:
     units: true
     regions: true
 
+# 31.12: перенос блоков tool_move_area.py — src/dst в клетках w3e
+# (i0,j0,i1,j1), applied=true блок пропускается (--force повторяет).
+move_area:
+  blocks: []
+
 # items: true = все предметы из deps; false = без предметов;
 # список = только эти ID
 testspawn:

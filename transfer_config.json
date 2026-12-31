@@ -119,6 +119,43 @@
       "prefix": "FW"
     }
   },
+  "move_area": {
+    "_comment": "tool_move_area.py: src/dst — клетки w3e i0,j0,i1,j1; applied=true блок пропускается (--force повторяет)",
+    "blocks": [
+      {
+        "name": "Ледяной остров левый (DopObl, TeleporArea6)",
+        "src": [
+          127,
+          119,
+          149,
+          140
+        ],
+        "dst": [
+          268,
+          232,
+          290,
+          253
+        ],
+        "applied": true
+      },
+      {
+        "name": "Ледяной остров правый (SecretOBlda, TeleporArea21)",
+        "src": [
+          160,
+          119,
+          174,
+          140
+        ],
+        "dst": [
+          307,
+          232,
+          321,
+          253
+        ],
+        "applied": true
+      }
+    ]
+  },
   "testspawn": {
     "enabled": true,
     "heroes": [],

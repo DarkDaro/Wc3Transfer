@@ -110,6 +110,9 @@
       "prefix": "SG"
     }
   },
+  "move_area": {
+    "blocks": []
+  },
   "testspawn": {
     "enabled": false,
     "heroes": [],

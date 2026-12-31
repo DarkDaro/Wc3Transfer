@@ -100,6 +100,9 @@
       "regions": true
     }
   },
+  "move_area": {
+    "blocks": []
+  },
   "testspawn": {
     "enabled": true,
     "heroes": [
