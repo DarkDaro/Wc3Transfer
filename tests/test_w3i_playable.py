@@ -134,6 +134,11 @@ import tool_map_resize as tmr  # noqa: E402
 rc = tmr.selftest()
 check('selftest tool_map_resize код 0', rc == 0, 'rc=%r' % rc)
 
+print('14) tool_move_area: перенос блока (w3e/wpm/shd/doo/units/w3r/Rect в .j)')
+import tool_move_area as tma  # noqa: E402
+rc = tma.selftest()
+check('selftest tool_move_area код 0', rc == 0, 'rc=%r' % rc)
+
 print()
 if fails:
     print('ПРОВАЛЕНО (%d): %s' % (len(fails), '; '.join(fails)))
