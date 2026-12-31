@@ -33,7 +33,7 @@ p = subprocess.run([sys.executable, os.path.join(ROOT, 'tool_region_refs.py'),
                    encoding='utf-8')
 check('--help код 0', p.returncode == 0, str(p.returncode))
 for fl in ('--source', '--dx', '--dy', '--apply', '--units-list',
-           '--quiet', '--selftest'):
+           '--quiet', '--trg-refs', '--selftest'):
     check('--help содержит %s' % fl, fl in (p.stdout or ''))
 check('--help описывает запуск', 'Запуск:' in (p.stdout or ''))
 
@@ -109,6 +109,31 @@ _mtxt = M.map_region_refs_text(
 check('map_region_refs_text: заменяет только переименованные',
       _mtxt == 'call SetRect(gg_rct_Clash_2,0,0,1,1) // gg_rct_Arena', _mtxt)
 shutil.rmtree(_tmp, ignore_errors=True)
+
+# 6. 31.12: --trg-refs — ссылки gg_trg_* против значений catalog.lml.
+_tmp2 = tempfile.mkdtemp(prefix='trg_refs_')
+os.makedirs(os.path.join(_tmp2, 'trigger', 'FW'))
+os.makedirs(os.path.join(_tmp2, 'trigger', 'UFS'))
+io.open(os.path.join(_tmp2, 'trigger', 'catalog.lml'), 'w',
+        encoding='utf-8').write(
+    "FW:\n    'OK Trig': 'OkTrig'\nUFS:\n    'U Trig': 'UTrig'\n")
+io.open(os.path.join(_tmp2, 'trigger', 'FW', 'a.j'), 'w',
+        encoding='utf-8').write(
+    'call ConditionalTriggerExecute(gg_trg_OkTrig)\n'
+    'call ConditionalTriggerExecute(gg_trg_Missing)\n')
+io.open(os.path.join(_tmp2, 'trigger', 'UFS', 'b.j'), 'w',
+        encoding='utf-8').write(
+    'call ConditionalTriggerExecute(gg_trg_UTrig)\n')
+_r = M.check_trg_refs(_tmp2)
+check('check_trg_refs: найдена 1 битая ссылка из 3',
+      _r['refs'] == 3 and list(_r['missing']) == ['Missing'], str(_r))
+_rf = M.check_trg_refs(_tmp2, ['FW'])
+check('check_trg_refs: фильтр подкаталога FW',
+      _rf['refs'] == 2 and list(_rf['missing']) == ['Missing'], str(_rf))
+_ru = M.check_trg_refs(_tmp2, ['UFS'])
+check('check_trg_refs: фильтр UFS без битых',
+      _ru['refs'] == 1 and not _ru['missing'], str(_ru))
+shutil.rmtree(_tmp2, ignore_errors=True)
 
 print('\nИТОГ: %s' % ('PASS' if not fails else 'FAIL: ' + ', '.join(fails)))
 sys.exit(0 if not fails else 1)

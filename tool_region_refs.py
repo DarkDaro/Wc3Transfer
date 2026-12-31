@@ -21,8 +21,12 @@
 # Режимы:
 #   python tool_region_refs.py <lni-карта> [--source <донор>] [--dx N] [--dy N]
 #   python tool_region_refs.py <lni-карта> --source <донор> --dx N --dy N --apply
-# Флаги: --source, --dx, --dy, --apply, --units-list, --quiet, --selftest.
+# Флаги: --source, --dx, --dy, --apply, --units-list, --quiet, --trg-refs,
+#         --selftest.
 # Коды: 0 — всё разрешено, 1 — есть неразрешённые ссылки, 2 — ошибка входа.
+# --trg-refs (31.12): ссылки gg_trg_* в trigger/**/*.{lml,j,txt} со сверкой
+# значений catalog.lml (идентификатор значения = gg_trg_<значение>); раньше
+# разовый скрипт diag_fw_trgrefs.py — сохранён здесь для повторного запуска.
 import io, os, re, sys, time, shutil, json
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -42,7 +46,14 @@ tool_region_refs.py — справка (--help).
                              [--apply] [--units-list <файл>] [--quiet]
   python tool_region_refs.py --selftest
 
-Флаги: --source, --dx, --dy, --apply, --units-list, --quiet, --selftest
+Флаги: --source, --dx, --dy, --apply, --units-list, --quiet, --trg-refs,
+       --selftest
+
+--trg-refs [подкаталоги] — отдельная проверка: ссылки gg_trg_* в trigger/
+против значений catalog.lml (sections -> 4-пробельные значения, имя
+идентификатора по байтам UTF-8, не-ASCII -> '_'); подкаталоги — через
+запятую, например --trg-refs FW или --trg-refs FW,UFS (по умолчанию всё
+дерево trigger/).
 
 Коды: 0 — всё разрешено, 1 — есть неразрешённые ссылки, 2 — ошибка входа.
 Полное описание — шапка файла и docs/PROJECT_MAP.md.
@@ -105,6 +116,53 @@ def load_regions(map_root):
             'color': b'\xff\x80\x80\xff', 'tail': W3R_CODE_TAIL,
         }
     return recs, by_var, raw, data, w
+
+
+def _trg_ident(x):
+    """Имя переменной gg_trg_* из значения catalog.lml (как делает редактор)."""
+    b = x.encode('utf-8')
+    return ''.join(chr(c) if (48 <= c <= 57 or 65 <= c <= 90
+                              or 97 <= c <= 122 or c == 95) else '_'
+                   for c in b)
+
+
+def check_trg_refs(map_root, dirs=None):
+    """31.12: ссылки gg_trg_* в trigger/**/*.lml|.j|.txt против catalog.lml.
+    dirs — необязательный список подкаталогов trigger/ (например ['FW']);
+    -> {'catalog_values': N, 'refs': N, 'missing': {имя: [файлы]}}."""
+    cat_path = os.path.join(map_root, 'trigger', 'catalog.lml')
+    vals = set()
+    if os.path.isfile(cat_path):
+        cat = io.open(cat_path, encoding='utf-8', errors='replace').read()
+        for line in cat.splitlines():
+            m = re.match(r"\s*'?(.*?)'?\s*:\s*(.*?)\s*$", line)
+            if not m:
+                continue
+            ind = len(line) - len(line.lstrip(' '))
+            if ind == 4:
+                v = m.group(2).strip().strip("'\"")
+                if v:
+                    vals.add(v)
+    have = {_trg_ident(v) for v in vals}
+    refs = {}
+    roots = []
+    for sub in (dirs or ['']):
+        root = os.path.join(map_root, 'trigger', sub) if sub else os.path.join(map_root, 'trigger')
+        if os.path.isdir(root):
+            roots.append(root)
+    for root in roots:
+        for dp, ds, fs in os.walk(root):
+            for f in fs:
+                if not f.endswith(SCAN_EXT):
+                    continue
+                p = os.path.join(dp, f)
+                rel = os.path.relpath(p, map_root).replace(os.sep, '/')
+                t = io.open(p, encoding='utf-8', errors='replace').read()
+                for m in re.finditer(r'gg_trg_([A-Za-z0-9_]+)', t):
+                    refs.setdefault(m.group(1), set()).add(rel)
+    missing = {k: sorted(v) for k, v in refs.items() if k not in have}
+    return {'catalog_values': len(vals), 'refs': len(refs),
+            'missing': missing}
 
 
 def scan_trigger_refs(map_root):
@@ -502,6 +560,19 @@ def main(argv):
     if not os.path.isdir(tgt):
         print('нет папки карты: %s' % tgt)
         return 2
+    if '--trg-refs' in args:
+        trg_dirs = None
+        ti = args.index('--trg-refs')
+        if ti + 1 < len(args) and not args[ti + 1].startswith('--'):
+            trg_dirs = [x for x in args[ti + 1].split(',') if x]
+        r = check_trg_refs(tgt, trg_dirs)
+        log = (lambda *a, **k: None) if quiet else print
+        log('ссылки gg_trg_*: %d, значений catalog.lml: %d, нет в каталоге: %d'
+            % (r['refs'], r['catalog_values'], len(r['missing'])))
+        for k in sorted(r['missing']):
+            log('  ? gg_trg_%s <- %s'
+                % (k, ', '.join(r['missing'][k][:3])))
+        return 1 if r['missing'] else 0
     plan = plan_regions(tgt, src, dx, dy)
     log = (lambda *a, **k: None) if quiet else print
     log('области: ссылок gg_rct_* %d, отсутствуют в w3r %d, '
