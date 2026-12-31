@@ -63,7 +63,6 @@
   "code": {
     "enabled": true,
     "folders": "folders_rename",
-    "only_dirs": [],
     "shift_coords": {
       "enabled": true,
       "dx": 0.0,
@@ -76,7 +75,10 @@
     "func_prefix": "SG",
     "update_catalog": true,
     "null_broken_gguits": true,
-    "func_prefix_enabled": true
+    "func_prefix_enabled": true,
+    "map_units": true,
+    "use_geometry_map": true,
+    "map_regions": true
   },
   "geometry": {
     "enabled": true,
@@ -93,6 +95,9 @@
     },
     "w3e": {
       "enabled": true,
+      "tile_mode": "keep",
+      "water": true,
+      "cliffs": true,
       "cliff_perimeter": false,
       "tile_map": {
         "Cdrd": "Ydrt",
@@ -103,15 +108,9 @@
         "Vrck": "Arck",
         "Zbks": "Xwmb",
         "Zvin": "Avin"
-      },
-      "water": true,
-      "cliffs": true,
-      "tile_mode": "keep"
+      }
     },
-    "auto_offset": false,
-    "regions": {
-      "prefix": ""
-    }
+    "auto_offset": false
   },
   "testspawn": {
     "enabled": true,
