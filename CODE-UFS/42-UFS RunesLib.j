@@ -98,10 +98,10 @@ function RunesLib__RunesLib_Init takes nothing returns nothing
     call TriggerRegisterAnyUnitEventBJ( Trg_2, EVENT_PLAYER_UNIT_PICKUP_ITEM )
     call TriggerAddAction( Trg_2, function RunesLib__Act_2 )
     set RunesLib__Pick_Up_Trg = Trg_2
-    set s__RunesLib__x[1] = 379.
-    set s__RunesLib__y[1] = -444.
-    set s__RunesLib__x[2] = -1666.
-    set s__RunesLib__y[2] = 1025.
+    set s__RunesLib__x[1] = 14459.
+    set s__RunesLib__y[1] = 68.
+    set s__RunesLib__x[2] = 12414.
+    set s__RunesLib__y[2] = 1537.
     set s__RunesLib__Rune_Id[1] = 'rUaq'
     set s__RunesLib__Rune_Id[2] = 'rUao'
     set s__RunesLib__Rune_Id[3] = 'rUap'

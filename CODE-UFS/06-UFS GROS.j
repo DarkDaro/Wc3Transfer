@@ -444,7 +444,7 @@ endfunction
 // ===== GROS2_preload (строки 8514-8520) =====
 function GROS2_preload takes nothing returns nothing
     local unit d
-    set d = CreateUnit( Player( 13 ), 'hUap', 13440.0, -32.0, 0. )
+    set d = CreateUnit( Player( 13 ), 'hUap', 14080.0, 512.0, 0. )
     call RemoveUnit( d )
     set d = null
     call X_PreloadAbility( 'AUd9' )

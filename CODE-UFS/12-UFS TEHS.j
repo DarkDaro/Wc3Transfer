@@ -157,9 +157,9 @@ endfunction
 // ===== TEHS3_preload (строки 9953-9960) =====
 function TEHS3_preload takes nothing returns nothing
     local unit d
-    set d = CreateUnit( Player( 13 ), 'hUar', 13440.0, -32.0, 0. )
+    set d = CreateUnit( Player( 13 ), 'hUar', 14080.0, 512.0, 0. )
     call RemoveUnit( d )
-    set d = CreateUnit( Player( 13 ), 'hUas', 13440.0, -32.0, 0. )
+    set d = CreateUnit( Player( 13 ), 'hUas', 14080.0, 512.0, 0. )
     call RemoveUnit( d )
     set d = null
 endfunction

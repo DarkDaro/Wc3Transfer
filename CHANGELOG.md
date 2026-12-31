@@ -1,5 +1,15 @@
 # Список изменений Wc3Transfer
 
+## 31.12 — обслуж: CODE-UFS в репо уже со сдвигом координат
+
+- 8 файлов `CODE-UFS/` переведены на целевые координаты UFS:
+  7 файлов (36 `CreateUnit` + 80 `Location`) сдвинуты на `(640, 544)`,
+  `42-UFS RunesLib.j` (`s__RunesLib__x/y`) на `(14080, 512) --vars`.
+- Теперь импорт `stage_import_trig.py CODE-UFS ... --deploy-to 210-UFS
+  --disabled` сразу даёт сдвинутые триггеры; ручной сдвиг не нужен.
+- В `ufs_config.json` этапы `code`/`globals` оставлены выключенными:
+  этап `code` при `deploy_to=UFS` затирал секцию `210-UFS`.
+
 ## 31.12 — фикс: UFS-прогон без этапа code (триггеры через импорт 210-UFS)
 
 - `ufs_config.json`: `code` и `globals` снова выключены (как до 2f22e0c).

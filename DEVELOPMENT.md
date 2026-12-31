@@ -215,7 +215,10 @@ LmlParse.h; script/core/slk/frontend_lml.lua).
   disabled, deploy_to (папка в trigger/), map_units, use_geometry_map,
   null_broken_gguits, unit_ref_map ({старое: новое}), autogen_prefix
   (префикс автоген-функций редактора; пусто = из deploy_to, `210-UFS`
-  -> `UFS_`); `map/war3map.j` приёмника не изменяется;
+  -> `UFS_`); `map/war3map.j` приёмника не изменяется; `CODE-UFS/` в
+  репо уже со сдвигом координат UFS (`(640,544)`, RunesLib `(14080,512)`),
+  импорт копирует готовые значения; в `ufs_config.json` `code`/`globals`
+  выключены, т.к. `code` при `deploy_to=UFS` затирает секцию `210-UFS`;
 - `geometry`: enabled, offset [dx,dy], recount_z;
 - `testspawn`: enabled, heroes (пусто означает все из deps), items, rect;
 - `mapping`: mode (smart/replace_std/custom_only), prebuilt_dir (обязательно

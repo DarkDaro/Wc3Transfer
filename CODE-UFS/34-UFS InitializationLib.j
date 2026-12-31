@@ -16,7 +16,7 @@ function InitializationLib__L takes nothing returns nothing
     set s__Team_Name[1] = "Команда #1"
     set s__Team_Name[2] = "Команда #2"
 
-    set d = CreateUnit( Player( 13 ), 'hUaf', 13440.0, -32.0, 0. ) //пехотинец без москитов
+    set d = CreateUnit( Player( 13 ), 'hUaf', 14080.0, 512.0, 0. ) //пехотинец без москитов
     call UnitAddAbility( d, 'AUbg' )
     call UnitAddAbility( d, 'Arav' )
     call UnitAddAbility( d, 'AUge' )
@@ -59,7 +59,7 @@ function InitializationLib__InitializationLib_In takes nothing returns nothing
             endif
 
             //отнимать игроков при ливе кто будет?Смещать плеера онлайн плеер?
-            call CreateUnit( p, 'hUal', 14258.0, 1289.0, 0. )
+            call CreateUnit( p, 'hUal', 14898.0, 1833.0, 0. )
             call SetPlayerAbilityAvailable( p, 'AUcz', FALSE )
             call SetPlayerAbilityAvailable( p, 'AUd9', FALSE )
             call SetPlayerAbilityAvailable( p, 'AUe4', FALSE )

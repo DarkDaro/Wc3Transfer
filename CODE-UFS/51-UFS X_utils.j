@@ -76,7 +76,7 @@ endfunction
 
 // ===== X_PreloadAbility (строки 4081-4086) =====
 function X_PreloadAbility takes integer aid returns nothing
-    local unit d = CreateUnit( Player( 13 ), 'hUaf', 13440.0, -32.0, 0. )
+    local unit d = CreateUnit( Player( 13 ), 'hUaf', 14080.0, 512.0, 0. )
     call UnitAddAbility( d, aid )
     call RemoveUnit( d )
     set d = null

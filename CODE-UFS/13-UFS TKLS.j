@@ -100,7 +100,7 @@ endfunction
 // ===== TKLS3_preload (строки 10253-10258) =====
 function TKLS3_preload takes nothing returns nothing
     call X_PreloadAbility( 'AUf0' )
-    set TKLS3___d = CreateUnit( Player( PLAYER_NEUTRAL_PASSIVE ), 'hUaf', 13440.0, -32.0, 0. )
+    set TKLS3___d = CreateUnit( Player( PLAYER_NEUTRAL_PASSIVE ), 'hUaf', 14080.0, 512.0, 0. )
     call UnitAddAbility( TKLS3___d, 'AUf0' )
     call X_ApplyLife( TKLS3___d )
 endfunction

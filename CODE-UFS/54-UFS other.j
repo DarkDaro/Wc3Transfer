@@ -1343,7 +1343,7 @@ endfunction
 
 // ===== SetUnitMax__I (строки 3688-3695) =====
 function SetUnitMax__I takes nothing returns nothing
-    local unit dummy = CreateUnit( Player( 13 ), 'hUaf', 13440.0, -32.0, 0. )
+    local unit dummy = CreateUnit( Player( 13 ), 'hUaf', 14080.0, 512.0, 0. )
     call SetUnitMax_Life( dummy, 100 )
     call TriggerSleepAction( 0.1 )
     call RemoveUnit( dummy )
@@ -2073,16 +2073,16 @@ endfunction
 
 // ===== DMRevivingLib__L (строки 11375-11386) =====
 function DMRevivingLib__L takes nothing returns nothing
-    set s__DMRevivingLib__Revive_Loc[1] = Location( 15411.0, 1742.0 )
-    set s__DMRevivingLib__Revive_Loc[2] = Location( 13051.0, 1849.0 )
-    set s__DMRevivingLib__Revive_Loc[3] = Location( 11897.0, 1136.0 )
-    set s__DMRevivingLib__Revive_Loc[4] = Location( 11534.0, -178.0 )
-    set s__DMRevivingLib__Revive_Loc[5] = Location( 11119.0, -1019.0 )
-    set s__DMRevivingLib__Revive_Loc[6] = Location( 14852.0, -1417.0 )
-    set s__DMRevivingLib__Revive_Loc[7] = Location( 14524.0, 191.0 )
-    set s__DMRevivingLib__Revive_Loc[8] = Location( 13545.0, -345.0 )
-    set s__DMRevivingLib__Revive_Loc[9] = Location( 13817.0, -1194.0 )
-    set s__DMRevivingLib__Revive_Loc[10] = Location( 12878.0, 701.0 )
+    set s__DMRevivingLib__Revive_Loc[1] = Location( 16051.0, 2286.0 )
+    set s__DMRevivingLib__Revive_Loc[2] = Location( 13691.0, 2393.0 )
+    set s__DMRevivingLib__Revive_Loc[3] = Location( 12537.0, 1680.0 )
+    set s__DMRevivingLib__Revive_Loc[4] = Location( 12174.0, 366.0 )
+    set s__DMRevivingLib__Revive_Loc[5] = Location( 11759.0, -475.0 )
+    set s__DMRevivingLib__Revive_Loc[6] = Location( 15492.0, -873.0 )
+    set s__DMRevivingLib__Revive_Loc[7] = Location( 15164.0, 735.0 )
+    set s__DMRevivingLib__Revive_Loc[8] = Location( 14185.0, 199.0 )
+    set s__DMRevivingLib__Revive_Loc[9] = Location( 14457.0, -650.0 )
+    set s__DMRevivingLib__Revive_Loc[10] = Location( 13518.0, 1245.0 )
 endfunction
 
 // ===== DMRevivingLib__DMRevivingLib_Init (строки 11388-11399) =====
@@ -2742,16 +2742,16 @@ endfunction
 
 // ===== TDMRevivingLib__L (строки 12210-12221) =====
 function TDMRevivingLib__L takes nothing returns nothing
-    set s__TDMRevivingLib__Team_1_Loc[1] = Location( 11767.0, 1001.0 )
-    set s__TDMRevivingLib__Team_1_Loc[2] = Location( 12997.0, 1736.0 )
-    set s__TDMRevivingLib__Team_1_Loc[3] = Location( 11888.0, -785.0 )
-    set s__TDMRevivingLib__Team_1_Loc[4] = Location( 11305.0, -1711.0 )
-    set s__TDMRevivingLib__Team_1_Loc[5] = Location( 10726.0, 1380.0 )
-    set s__TDMRevivingLib__Team_2_Loc[1] = Location( 13818.0, -473.0 )
-    set s__TDMRevivingLib__Team_2_Loc[2] = Location( 15396.0, -187.0 )
-    set s__TDMRevivingLib__Team_2_Loc[3] = Location( 15458.0, 1771.0 )
-    set s__TDMRevivingLib__Team_2_Loc[4] = Location( 15034.0, -2061.0 )
-    set s__TDMRevivingLib__Team_2_Loc[5] = Location( 13525.0, -1488.0 )
+    set s__TDMRevivingLib__Team_1_Loc[1] = Location( 12407.0, 1545.0 )
+    set s__TDMRevivingLib__Team_1_Loc[2] = Location( 13637.0, 2280.0 )
+    set s__TDMRevivingLib__Team_1_Loc[3] = Location( 12528.0, -241.0 )
+    set s__TDMRevivingLib__Team_1_Loc[4] = Location( 11945.0, -1167.0 )
+    set s__TDMRevivingLib__Team_1_Loc[5] = Location( 11366.0, 1924.0 )
+    set s__TDMRevivingLib__Team_2_Loc[1] = Location( 14458.0, 71.0 )
+    set s__TDMRevivingLib__Team_2_Loc[2] = Location( 16036.0, 357.0 )
+    set s__TDMRevivingLib__Team_2_Loc[3] = Location( 16098.0, 2315.0 )
+    set s__TDMRevivingLib__Team_2_Loc[4] = Location( 15674.0, -1517.0 )
+    set s__TDMRevivingLib__Team_2_Loc[5] = Location( 14165.0, -944.0 )
 endfunction
 
 // ===== TDMRevivingLib__TDMRevivingLib_Init (строки 12223-12234) =====
@@ -2826,7 +2826,7 @@ function CreateBuildingsForPlayer0 takes nothing returns nothing
     local integer unitID
     local trigger t
     local real life
-    set gg_unit_ncp2_0008 = CreateUnit( p, 'nUai', 16320.0, -3040.0, 270.000 )
+    set gg_unit_ncp2_0008 = CreateUnit( p, 'nUai', 16960.0, -2496.0, 270.000 )
     // 05.09: anti-leak (obnulenie lokalov)
     set p = null
     set u = null
@@ -2840,7 +2840,7 @@ function CreateBuildingsForPlayer1 takes nothing returns nothing
     local integer unitID
     local trigger t
     local real life
-    set gg_unit_ncp2_0009 = CreateUnit( p, 'nUai', 16384.0, -3040.0, 270.000 )
+    set gg_unit_ncp2_0009 = CreateUnit( p, 'nUai', 17024.0, -2496.0, 270.000 )
     // 05.09: anti-leak (obnulenie lokalov)
     set p = null
     set u = null
@@ -2854,7 +2854,7 @@ function CreateBuildingsForPlayer2 takes nothing returns nothing
     local integer unitID
     local trigger t
     local real life
-    set gg_unit_ncp2_0010 = CreateUnit( p, 'nUai', 16512.0, -3040.0, 270.000 )
+    set gg_unit_ncp2_0010 = CreateUnit( p, 'nUai', 17152.0, -2496.0, 270.000 )
     // 05.09: anti-leak (obnulenie lokalov)
     set p = null
     set u = null
@@ -2868,7 +2868,7 @@ function CreateBuildingsForPlayer3 takes nothing returns nothing
     local integer unitID
     local trigger t
     local real life
-    set gg_unit_ncp2_0011 = CreateUnit( p, 'nUai', 16576.0, -3040.0, 270.000 )
+    set gg_unit_ncp2_0011 = CreateUnit( p, 'nUai', 17216.0, -2496.0, 270.000 )
     // 05.09: anti-leak (obnulenie lokalov)
     set p = null
     set u = null
@@ -2882,7 +2882,7 @@ function CreateBuildingsForPlayer4 takes nothing returns nothing
     local integer unitID
     local trigger t
     local real life
-    set gg_unit_ncp2_0012 = CreateUnit( p, 'nUai', 16576.0, -3040.0, 270.000 )
+    set gg_unit_ncp2_0012 = CreateUnit( p, 'nUai', 17216.0, -2496.0, 270.000 )
     // 05.09: anti-leak (obnulenie lokalov)
     set p = null
     set u = null
@@ -2896,7 +2896,7 @@ function CreateBuildingsForPlayer5 takes nothing returns nothing
     local integer unitID
     local trigger t
     local real life
-    set gg_unit_ncp2_0013 = CreateUnit( p, 'nUai', 16320.0, -3296.0, 270.000 )
+    set gg_unit_ncp2_0013 = CreateUnit( p, 'nUai', 16960.0, -2752.0, 270.000 )
     // 05.09: anti-leak (obnulenie lokalov)
     set p = null
     set u = null
@@ -2910,7 +2910,7 @@ function CreateBuildingsForPlayer6 takes nothing returns nothing
     local integer unitID
     local trigger t
     local real life
-    set gg_unit_ncp2_0014 = CreateUnit( p, 'nUai', 16384.0, -3296.0, 270.000 )
+    set gg_unit_ncp2_0014 = CreateUnit( p, 'nUai', 17024.0, -2752.0, 270.000 )
     // 05.09: anti-leak (obnulenie lokalov)
     set p = null
     set u = null
@@ -2924,7 +2924,7 @@ function CreateBuildingsForPlayer7 takes nothing returns nothing
     local integer unitID
     local trigger t
     local real life
-    set gg_unit_ncp2_0015 = CreateUnit( p, 'nUai', 16512.0, -3296.0, 270.000 )
+    set gg_unit_ncp2_0015 = CreateUnit( p, 'nUai', 17152.0, -2752.0, 270.000 )
     // 05.09: anti-leak (obnulenie lokalov)
     set p = null
     set u = null
@@ -2938,7 +2938,7 @@ function CreateBuildingsForPlayer8 takes nothing returns nothing
     local integer unitID
     local trigger t
     local real life
-    set gg_unit_ncp2_0016 = CreateUnit( p, 'nUai', 16576.0, -3296.0, 270.000 )
+    set gg_unit_ncp2_0016 = CreateUnit( p, 'nUai', 17216.0, -2752.0, 270.000 )
     // 05.09: anti-leak (obnulenie lokalov)
     set p = null
     set u = null
@@ -2952,7 +2952,7 @@ function CreateBuildingsForPlayer9 takes nothing returns nothing
     local integer unitID
     local trigger t
     local real life
-    set gg_unit_ncp2_0017 = CreateUnit( p, 'nUai', 16576.0, -3296.0, 270.000 )
+    set gg_unit_ncp2_0017 = CreateUnit( p, 'nUai', 17216.0, -2752.0, 270.000 )
     // 05.09: anti-leak (obnulenie lokalov)
     set p = null
     set u = null
