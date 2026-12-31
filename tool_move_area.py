@@ -15,9 +15,14 @@
 чистый ландшафт из зоны назначения, назначение - блок.
 
 CLI:
+  python tool_move_area.py <карта> --config <конфиг.json> [--apply] [--force]
   python tool_move_area.py <карта> --rect x0,y0,x1,y1 [...] --dx DX --dy DY [--apply]
   python tool_move_area.py <карта> --cells i0,j0,i1,j1 [...] --dx DX --dy DY [--apply]
   python tool_move_area.py --selftest
+Конфиг: секция move_area.blocks - список блоков
+  {"name": "...", "src": [i0,j0,i1,j1], "dst": [i0,j0,i1,j1], "applied": false}
+(или src + dx/dy в мировых единицах). Блоки с applied=true пропускаются,
+--force повторяет их и снимает запрет конфликтов в зоне назначения.
 Координаты rect - мировые координаты центров клеток (шаг 128); cells -
 индексы клеток w3e включительно. DX/DY кратны 128. Без --apply только
 план. С --apply бэкап в <карта>_move_area_backup/<штамп>/ и атомарная
@@ -45,20 +50,24 @@ tool_move_area.py - справка (--help).
 wpm, тени shd, декор/юниты doo, области w3r и их Rect в map/war3map.j.
 
 Запуск:
+  python tool_move_area.py <карта> --config <конфиг.json> [--apply] [--force]
   python tool_move_area.py <карта> --rect x0,y0,x1,y1 [--rect ...] --dx DX --dy DY [--apply]
   python tool_move_area.py <карта> --cells i0,j0,i1,j1 [--cells ...] --dx DX --dy DY [--apply]
   python tool_move_area.py --selftest
 
   <карта>   корень lni-карты (внутри map/ и table/)
+  --config  JSON-конфиг, секция move_area.blocks (src/dst клетки или src+dx/dy)
   --rect    мировой прямоугольник центров клеток (шаг 128), можно несколько
   --cells   индексы клеток w3e i0,j0,i1,j1 включительно
   --dx/--dy сдвиг в мировых единицах, кратен 128
   --apply   записать (по умолчанию dry-run)
-  --force   разрешить назначение с областями/декором/юнитами
+  --force   повтор applied-блоков и разрешить назначение с объектами
 
-Без --apply печатает план и ничего не пишет. С --apply сохраняет бэкап
-изменённых файлов в <карта>_move_area_backup/<штамп>/ и manifest.json.
-Коды: 0 - ок/план, 1 - ошибка, 2 - неверные аргументы.
+Формат move_area.blocks: объекты {"name", "src": [i0,j0,i1,j1],
+"dst": [i0,j0,i1,j1], "applied": false}; applied=true блоки пропускаются,
+--force их повторяет. Без --apply печатает план и ничего не пишет.
+С --apply сохраняет бэкап изменённых файлов в <карта>_move_area_backup/<штамп>/
+и manifest.json. Коды: 0 - ок/план, 1 - ошибка, 2 - неверные аргументы.
 """
 if __name__ == '__main__' and '--help' in sys.argv:
     print(_USAGE)
@@ -129,14 +138,131 @@ def _parse_rects(strs, cx, cy):
     return out
 
 
-def build_plan(map_dir, rects, dx, dy, force=False):
+def _norm_rect(val, what):
+    if not isinstance(val, (list, tuple)) or len(val) != 4:
+        raise ValueError('%s: нужен список из 4 клеток i0,j0,i1,j1' % what)
+    out = []
+    for v in val:
+        if isinstance(v, bool) or not isinstance(v, (int, float)):
+            raise ValueError('%s: клетки должны быть числами' % what)
+        iv = int(round(v))
+        if abs(v - iv) > 1e-9:
+            raise ValueError('%s: клетки должны быть целыми' % what)
+        out.append(iv)
+    return tuple(out)
+
+
+def parse_config_blocks(cfg):
+    """Блоки переноса из уже загруженного JSON конфига (move_area.blocks)."""
+    if not isinstance(cfg, dict):
+        raise ValueError('конфиг: ожидался JSON-объект')
+    sec = cfg.get('move_area')
+    if sec is None:
+        return []
+    if not isinstance(sec, dict):
+        raise ValueError('move_area: ожидался объект с ключом blocks')
+    raw = sec.get('blocks')
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        raise ValueError('move_area.blocks: ожидался список')
+    out = []
+    for idx, b in enumerate(raw):
+        if not isinstance(b, dict):
+            raise ValueError('move_area.blocks[%d]: ожидался объект' % idx)
+        if 'src' not in b:
+            raise ValueError('move_area.blocks[%d]: нет ключа src' % idx)
+        src = _norm_rect(b.get('src'), 'move_area.blocks[%d].src' % idx)
+        name = str(b.get('name') or ('блок %d' % (idx + 1)))
+        if b.get('dst') is not None:
+            dst = _norm_rect(b.get('dst'), 'move_area.blocks[%d].dst' % idx)
+        elif b.get('dx') is not None or b.get('dy') is not None:
+            dx = float(b.get('dx') or 0)
+            dy = float(b.get('dy') or 0)
+            if dx % 128 or dy % 128:
+                raise ValueError('move_area.blocks[%d]: dx/dy не кратны 128'
+                                 % idx)
+            di, dj = int(dx // 128), int(dy // 128)
+            dst = (src[0] + di, src[1] + dj, src[2] + di, src[3] + dj)
+        else:
+            raise ValueError('move_area.blocks[%d]: нужен dst или dx/dy'
+                             % idx)
+        out.append({'name': name, 'src': src, 'dst': dst,
+                    'applied': bool(b.get('applied', False))})
+    return out
+
+
+def load_config_blocks(path):
+    with io.open(path, 'r', encoding='utf-8-sig') as f:
+        cfg = json.load(f)
+    return parse_config_blocks(cfg)
+
+
+_BLOCK_LINE_RE = re.compile(
+    r'^\s*(?:(?P<name>.+?)\s*:\s*)?'
+    r'(?P<src>-?\d+\s*,\s*-?\d+\s*,\s*-?\d+\s*,\s*-?\d+)\s*->\s*'
+    r'(?P<dst>-?\d+\s*,\s*-?\d+\s*,\s*-?\d+\s*,\s*-?\d+)'
+    r'(?:\s*\[(?P<flag>[^\]]*)\])?\s*$')
+
+
+def parse_blocks_text(text):
+    """Текст блока переноса (редактор GUI): строка на блок
+    «имя: i0,j0,i1,j1 -> i0,j0,i1,j1 [applied]»."""
+    out = []
+    for ln, raw in enumerate((text or '').splitlines(), 1):
+        s = raw.strip()
+        if not s or s.startswith('#'):
+            continue
+        m = _BLOCK_LINE_RE.match(s)
+        if not m:
+            raise ValueError(
+                'строка %d: нужен формат '
+                '«имя: i0,j0,i1,j1 -> i0,j0,i1,j1 [applied]»: %r'
+                % (ln, s[:80]))
+        src = tuple(int(x.strip()) for x in m.group('src').split(','))
+        dst = tuple(int(x.strip()) for x in m.group('dst').split(','))
+        flag = (m.group('flag') or '').strip().lower()
+        if flag not in ('', 'applied'):
+            raise ValueError('строка %d: неизвестный флаг [%s] (нужен applied)'
+                             % (ln, m.group('flag')))
+        name = (m.group('name') or '').strip() or ('блок %d' % (len(out) + 1))
+        out.append({'name': name, 'src': src, 'dst': dst,
+                    'applied': flag == 'applied'})
+    return out
+
+
+def format_blocks_text(blocks):
+    """Блоки переноса -> текст редактора GUI (обратно parse_blocks_text)."""
+    lines = []
+    for idx, b in enumerate(blocks or []):
+        src = b.get('src')
+        dst = b.get('dst')
+        if not src or not dst:
+            raise ValueError('блок %d: нет src/dst' % idx)
+        name = str(b.get('name') or ('блок %d' % (idx + 1)))
+        line = '%s: %s -> %s' % (
+            name,
+            ','.join(str(int(x)) for x in src),
+            ','.join(str(int(x)) for x in dst))
+        if b.get('applied'):
+            line += ' [applied]'
+        lines.append(line)
+    return '\n'.join(lines)
+
+
+def build_plan(map_dir, rects, dx=0, dy=0, force=False, dsts=None,
+               names=None):
     if not rects:
         raise ValueError('не задан ни один прямоугольник (--rect/--cells)')
-    if dx % 128 or dy % 128:
-        raise ValueError('сдвиг (%s, %s) не кратен 128' % (dx, dy))
-    di, dj = int(dx // 128), int(dy // 128)
-    if di == 0 and dj == 0:
-        raise ValueError('нулевой сдвиг')
+    if dsts is not None and len(dsts) != len(rects):
+        raise ValueError('число dst (%d) не равно числу блоков (%d)'
+                         % (len(dsts), len(rects)))
+    if dsts is None:
+        if dx % 128 or dy % 128:
+            raise ValueError('сдвиг (%s, %s) не кратен 128' % (dx, dy))
+        di, dj = int(dx // 128), int(dy // 128)
+        if di == 0 and dj == 0:
+            raise ValueError('нулевой сдвиг')
     paths = {k: os.path.join(map_dir, *k.split('/')) for k in REL_FILES}
     for k in ('map/war3map.w3e', 'map/war3map.wpm', 'map/war3map.doo',
               'map/war3mapUnits.doo', 'map/war3map.w3r', 'map/war3map.j'):
@@ -154,7 +280,20 @@ def build_plan(map_dir, rects, dx, dy, force=False):
             raise ValueError('прямоугольник %r вне поля %dx%d'
                              % (r, Mx, My))
         srcs.append((i0, j0, i1, j1))
-    dsts = [(i0 + di, j0 + dj, i1 + di, j1 + dj) for i0, j0, i1, j1 in srcs]
+    if dsts is None:
+        dsts = [(i0 + di, j0 + dj, i1 + di, j1 + dj)
+                for i0, j0, i1, j1 in srcs]
+    else:
+        dsts = [_norm_rect(d, 'dst[%d]' % k) for k, d in enumerate(dsts)]
+        for k, (s, d) in enumerate(zip(srcs, dsts)):
+            if (d[2] - s[2], d[3] - s[3]) != (d[0] - s[0], d[1] - s[1]):
+                raise ValueError(
+                    'блок %d: размеры src %r и dst %r не совпадают'
+                    % (k, s, d))
+            if (d[0] - s[0], d[1] - s[1]) == (0, 0):
+                raise ValueError('блок %d: нулевой сдвиг' % k)
+    deltas = [((d[0] - s[0]) * 128, (d[1] - s[1]) * 128)
+              for s, d in zip(srcs, dsts)]
     for k, d in enumerate(dsts):
         if d[0] < 0 or d[1] < 0 or d[2] > Mx - 2 or d[3] > My - 2:
             raise ValueError(
@@ -178,6 +317,13 @@ def build_plan(map_dir, rects, dx, dy, force=False):
 
     obj_src = [_obj_rect(cx, cy, r) for r in srcs]
     obj_dst = [_obj_rect(cx, cy, r) for r in dsts]
+
+    def _delta_at(x, y):
+        pt = (x, y, x, y)
+        for rct, dlt in zip(obj_src, deltas):
+            if _overlap(pt, rct):
+                return dlt
+        return None
 
     # w3e: перестановка клеток блоков (из старого снимка)
     old_tiles = t['tiles']
@@ -263,10 +409,10 @@ def build_plan(map_dir, rects, dx, dy, force=False):
     moved_doo = 0
     moved_doo_ids = {}
     for r in doo_recs:
-        if any(_overlap((r['x'], r['y'], r['x'], r['y']), rct)
-               for rct in obj_src):
+        dlt = _delta_at(r['x'], r['y'])
+        if dlt is not None:
             raw = bytearray(r['raw'])
-            nx, ny = r['x'] + dx, r['y'] + dy
+            nx, ny = r['x'] + dlt[0], r['y'] + dlt[1]
             struct.pack_into('<2f', raw, 8, nx, ny)
             r['raw'] = bytes(raw)
             r['x'], r['y'] = nx, ny
@@ -284,10 +430,10 @@ def build_plan(map_dir, rects, dx, dy, force=False):
                          for rct in obj_dst)]
     moved_units = 0
     for r in unit_recs:
-        if any(_overlap((r['x'], r['y'], r['x'], r['y']), rct)
-               for rct in obj_src):
+        dlt = _delta_at(r['x'], r['y'])
+        if dlt is not None:
             raw = bytearray(r['raw'])
-            nx, ny = r['x'] + dx, r['y'] + dy
+            nx, ny = r['x'] + dlt[0], r['y'] + dlt[1]
             struct.pack_into('<2f', raw, 8, nx, ny)
             r['raw'] = bytes(raw)
             r['x'], r['y'] = nx, ny
@@ -308,13 +454,18 @@ def build_plan(map_dir, rects, dx, dy, force=False):
     moved_regions = []
     for rec in w3r['recs']:
         box = (rec['left'], rec['bottom'], rec['right'], rec['top'])
-        if any(_overlap(box, rct) for rct in obj_src):
+        dlt = None
+        for rct, d0 in zip(obj_src, deltas):
+            if _overlap(box, rct):
+                dlt = d0
+                break
+        if dlt is not None:
             name = rec['name'].rstrip(b'\x00').decode('utf-8', 'replace')
             old = (rec['left'], rec['bottom'], rec['right'], rec['top'])
-            rec['left'] += dx
-            rec['bottom'] += dy
-            rec['right'] += dx
-            rec['top'] += dy
+            rec['left'] += dlt[0]
+            rec['bottom'] += dlt[1]
+            rec['right'] += dlt[0]
+            rec['top'] += dlt[1]
             moved_regions.append({'name': name, 'old': old,
                                   'new': (rec['left'], rec['bottom'],
                                           rec['right'], rec['top'])})
@@ -395,7 +546,14 @@ def build_plan(map_dir, rects, dx, dy, force=False):
             'map/war3map.j': jnew,
         },
         'Mx': Mx, 'My': My, 'cx': cx, 'cy': cy,
-        'srcs': srcs, 'dsts': dsts, 'dx': dx, 'dy': dy,
+        'srcs': srcs, 'dsts': dsts, 'deltas': deltas,
+        'dx': (deltas[0][0] if len(set(deltas)) == 1 else None),
+        'dy': (deltas[0][1] if len(set(deltas)) == 1 else None),
+        'names': [str(n) if n else None for n in (names or [None] * len(srcs))],
+        'blocks': [{'name': (str(names[k]) if names and names[k] else None),
+                    'src': srcs[k], 'dst': dsts[k],
+                    'dx': deltas[k][0], 'dy': deltas[k][1]}
+                   for k in range(len(srcs))],
         'moved_cells': changed,
         'moved_doo': moved_doo, 'moved_doo_ids': moved_doo_ids,
         'moved_units': moved_units, 'moved_regions': moved_regions,
@@ -411,17 +569,26 @@ def print_plan(plan, log=print):
     log('карта: %s' % plan['map_dir'])
     log('поле: %dx%d, origin (%.0f, %.0f)'
         % (plan['Mx'] - 1, plan['My'] - 1, cx, cy))
-    log('сдвиг: (%+g, %+g) = (%+d, %+d) клеток'
-        % (plan['dx'], plan['dy'], plan['dx'] // 128, plan['dy'] // 128))
+    if plan.get('dx') is not None and plan.get('dy') is not None:
+        log('сдвиг: (%+g, %+g) = (%+d, %+d) клеток'
+            % (plan['dx'], plan['dy'], plan['dx'] // 128,
+               plan['dy'] // 128))
+    else:
+        log('сдвиг: по блокам (разные)')
     for k, (s, d) in enumerate(zip(plan['srcs'], plan['dsts'])):
-        log('  блок %d: клетки %d..%d x %d..%d (мир %.0f..%.0f x %.0f..%.0f)'
-            % (k, s[0], s[2], s[1], s[3],
+        ddx, ddy = plan['deltas'][k]
+        nm = plan['names'][k] if plan.get('names') else None
+        log('  блок %d%s: клетки %d..%d x %d..%d '
+            '(мир %.0f..%.0f x %.0f..%.0f)'
+            % (k, (' «%s»' % nm) if nm else '',
+               s[0], s[2], s[1], s[3],
                cx + s[0] * 128, cx + s[2] * 128,
                cy + s[1] * 128, cy + s[3] * 128))
-        log('       -> клетки %d..%d x %d..%d (мир %.0f..%.0f x %.0f..%.0f)'
+        log('       -> клетки %d..%d x %d..%d (мир %.0f..%.0f x %.0f..%.0f); '
+            'сдвиг (%+g, %+g)'
             % (d[0], d[2], d[1], d[3],
                cx + d[0] * 128, cx + d[2] * 128,
-               cy + d[1] * 128, cy + d[3] * 128))
+               cy + d[1] * 128, cy + d[3] * 128, ddx, ddy))
     log('ландшафт: изменено клеток %d; текстуры зоны назначения до: %s'
         % (plan['moved_cells'], ', '.join(
             '%d:%d' % (k, v) for k, v in sorted(plan['dst_tex'].items()))))
@@ -470,6 +637,7 @@ def apply_plan(plan, log=print):
         'date': stamp, 'map': map_dir,
         'dx': plan['dx'], 'dy': plan['dy'],
         'srcs': plan['srcs'], 'dsts': plan['dsts'],
+        'blocks': plan.get('blocks', []),
         'moved_cells': plan['moved_cells'],
         'moved_doo': plan['moved_doo'],
         'moved_doo_ids': plan['moved_doo_ids'],
@@ -562,8 +730,26 @@ def selftest():
               'endfunction\n')
         io.open(os.path.join(m, 'war3map.j'), 'wb').write(
             jt.encode('utf-8'))
-        plan = build_plan(os.path.join(td), [(5, 5, 9, 8)],
-                          128 * 20, 128 * 18)
+        cfg_path = os.path.join(td, 'cfg.json')
+        with io.open(cfg_path, 'w', encoding='utf-8', newline='\n') as f:
+            json.dump({'move_area': {'blocks': [
+                {'name': 'Тест: блок', 'src': [5, 5, 9, 8],
+                 'dst': [25, 23, 29, 26]}]}}, f, ensure_ascii=False)
+        blocks = load_config_blocks(cfg_path)
+        assert len(blocks) == 1 and blocks[0]['name'] == 'Тест: блок', blocks
+        txt = format_blocks_text(blocks)
+        assert parse_blocks_text(txt + '\n') == blocks, txt
+        assert parse_blocks_text(
+            'блок 2: 1,2,3,4 -> 5,6,7,8 [applied]\n'
+            '# комментарий\n')[0]['applied'] is True
+        legacy = build_plan(os.path.join(td), [(5, 5, 9, 8)],
+                            128 * 20, 128 * 18)
+        assert legacy['dx'] == 128 * 20 and legacy['dy'] == 128 * 18, legacy
+        plan = build_plan(os.path.join(td), [b['src'] for b in blocks],
+                          dsts=[b['dst'] for b in blocks],
+                          names=[b['name'] for b in blocks])
+        assert plan['blocks'][0]['dx'] == 128 * 20
+        assert plan['blocks'][0]['dy'] == 128 * 18
         assert plan['moved_doo'] == 1, plan
         assert plan['moved_units'] == 1, plan
         assert len(plan['moved_regions']) == 1, plan
@@ -602,6 +788,7 @@ def main(argv=None):
     rects_s = []
     cells_s = []
     dx = dy = None
+    config_path = None
     apply = force = False
     i = 0
     while i < len(argv):
@@ -610,7 +797,7 @@ def main(argv=None):
             apply = True
         elif a == '--force':
             force = True
-        elif a in ('--rect', '--cells', '--dx', '--dy'):
+        elif a in ('--rect', '--cells', '--dx', '--dy', '--config'):
             if i + 1 >= len(argv):
                 _fatal('нет значения после %s' % a, 2)
             if a == '--rect':
@@ -619,8 +806,10 @@ def main(argv=None):
                 cells_s.append(argv[i + 1])
             elif a == '--dx':
                 dx = float(argv[i + 1])
-            else:
+            elif a == '--dy':
                 dy = float(argv[i + 1])
+            else:
+                config_path = argv[i + 1]
             i += 1
         elif a.startswith('-'):
             _fatal('неизвестный флаг %s' % a, 2)
@@ -629,25 +818,59 @@ def main(argv=None):
         else:
             _fatal('лишний аргумент %s' % a, 2)
         i += 1
-    if map_dir is None or dx is None or dy is None:
-        _fatal('нужны <карта>, --dx и --dy (см. --help)', 2)
+    if map_dir is None:
+        _fatal('нужна <карта> (см. --help)', 2)
+    if config_path is not None:
+        if rects_s or cells_s or dx is not None or dy is not None:
+            _fatal('--config не совмещается с --rect/--cells/--dx/--dy', 2)
+    elif dx is None or dy is None:
+        _fatal('нужны <карта>, --dx и --dy или --config (см. --help)', 2)
     if not os.path.isdir(map_dir):
         _fatal('нет каталога карты: %s' % map_dir)
     try:
-        w3e_path = os.path.join(map_dir, 'map', 'war3map.w3e')
-        t = sg.parse_w3e(w3e_path)
         rects = []
-        if rects_s:
-            rects.extend(_parse_rects(rects_s, t['cx'], t['cy']))
-        for s in cells_s:
-            parts = s.split(',')
-            if len(parts) != 4:
-                raise ValueError('--cells ожидает i0,j0,i1,j1: %r' % s)
-            rects.append(tuple(int(p) for p in parts))
-        plan = build_plan(map_dir, rects, dx, dy, force=force)
+        dsts = None
+        names = None
+        if config_path is not None:
+            if not os.path.isfile(config_path):
+                raise ValueError('нет файла конфига: %s' % config_path)
+            blocks = load_config_blocks(config_path)
+            if not blocks:
+                raise ValueError('в конфиге нет блоков move_area.blocks: %s'
+                                 % config_path)
+            skipped = [b for b in blocks if b['applied'] and not force]
+            todo = [b for b in blocks if not b['applied'] or force]
+            if skipped:
+                print('пропущено применённых блоков: %d (%s); '
+                      '--force для повтора'
+                      % (len(skipped),
+                         ', '.join(b['name'] for b in skipped[:5])))
+            if not todo:
+                print('все блоки move_area уже применены (applied); '
+                      'переносить нечего (--force для повтора)')
+                return 0
+            rects = [b['src'] for b in todo]
+            dsts = [b['dst'] for b in todo]
+            names = [b['name'] for b in todo]
+        else:
+            w3e_path = os.path.join(map_dir, 'map', 'war3map.w3e')
+            t = sg.parse_w3e(w3e_path)
+            if rects_s:
+                rects.extend(_parse_rects(rects_s, t['cx'], t['cy']))
+            for s in cells_s:
+                parts = s.split(',')
+                if len(parts) != 4:
+                    raise ValueError('--cells ожидает i0,j0,i1,j1: %r' % s)
+                rects.append(tuple(int(p) for p in parts))
+        plan = build_plan(map_dir, rects, dx=0 if dx is None else dx,
+                          dy=0 if dy is None else dy, force=force,
+                          dsts=dsts, names=names)
         print_plan(plan)
         if apply:
             apply_plan(plan)
+            if config_path is not None:
+                print('если перенос выполнен: отметь блоки [applied] в '
+                      'move_area.blocks конфига')
         else:
             print('dry-run: файлы не записаны. Для записи добавь --apply')
         return 0

@@ -1,5 +1,20 @@
 # Список изменений Wc3Transfer
 
+## 31.12 — перенос: tool_move_area — блоки из конфига (move_area)
+
+- `tool_move_area.py`: `--config <json>` читает блоки из `move_area.blocks`
+  (секция конфига карты): `src`/`dst` в клетках w3e или `src` + `dx`/`dy`,
+  имя блока и `applied`. У каждого блока свой сдвиг; объекты, области и
+  `Rect` в `.j` двигаются по сдвигу своего блока. Блоки с `applied=true`
+  пропускаются, `--force` повторяет их и снимает запрет конфликтов в зоне
+  назначения. Старый CLI (`--rect`/`--cells` + `--dx`/`--dy`) работает
+  как раньше. Для GUI: `parse_blocks_text`/`format_blocks_text` (строка
+  «имя: i0,j0,i1,j1 -> i0,j0,i1,j1 [applied]»).
+- `dictionaries/defaults.yaml`, `appdicts.py`, конфиги карт: секция
+  `move_area: {blocks: []}`; в `transfer_config.json` записаны оба
+  ледяных острова (`applied=true`): src 127..149 x 119..140 -> 268..290 x
+  232..253 и 160..174 x 119..140 -> 307..321 x 232..253.
+
 ## 31.12 — конфиг: FW сдвинут вправо, ледяной блок в правом верхнем углу
 
 - `transfer_config.json`: `geometry.offset` для FW `[-16384, -13824]`
