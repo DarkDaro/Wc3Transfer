@@ -776,6 +776,13 @@ def main():
                   '(%s)' % st.get('last_stage_ts', '?'))
         return
 
+    # 01.01: --reset/--remap больше не глотают флаги запуска: в связке с
+    # --all/--loop/--dry-run/--stage/--triggers сброс и ремап выполняются
+    # в том же запуске, а не завершают процесс молча после первого шага.
+    _run_any = bool(args.all or args.loop or args.dry_run
+                    or args.stage or args.triggers)
+    _run_full = bool(args.all or args.loop or args.dry_run)
+
     if args.reset:
         # 26.10: сброс также уборочных журналов (наслоение/манифест) — без
         # этого свежий приёмник получал старые предупреждения (или молча
@@ -788,7 +795,8 @@ def main():
         st = {'completed': [], 'hashes': {}, 'last_ok_stage': None, 'pair': cfg.get('source', '') + '->' + cfg.get('target', '')}
         save_state(cfg, st)
         print('Прогресс сброшен для пары:', st['pair'])
-        return
+        if not _run_any and not args.remap:
+            return
 
     if args.rollback:
         last = st.get('last_ok_stage')
@@ -874,29 +882,45 @@ def main():
     # 19.09: --remap — пересчёт реестра и маппинга под текущую пару карт.
     # Не трогает state и приёмник: только registry + mapping (рабочие файлы).
     if args.remap:
-        log(cfg, '=== ПЕРЕМАППИНГ (реестр + маппинг под текущей пару карт) ===')
-        # 20.09: прогресс-бар GUI — общее число этапов
-        log(cfg, '@@PROGRESS 2')
-        for s in ('registry', 'mapping'):
-            r = run_stage(cfg, s, False)
-            if r == 'fail':
-                log(cfg, 'ОСТАНОВКА: этап %s упал' % s)
-                sys.exit(1)
-        # 25.10 (T9c): пересчёт маппинга делает старые отметки completed
-        # ложными — секции приёмника перенесены по ПРЕЖНЕМУ маппингу, а
-        # verify проверял бы новый. Сбрасываем этапы, зависящие от
-        # маппинга; registry/deps/import/geometry/testspawn остаются.
         map_dep = ('mapping', 'tables', 'code', 'code_cut', 'globals', 'verify')
-        st['completed'] = [s for s in st.get('completed', [])
-                           if s not in map_dep]
-        st['last_ok_stage'] = st['completed'][-1] if st['completed'] else None
-        save_state(cfg, st)
-        log(cfg, 'сброшены этапы, зависящие от маппинга: %s'
-                 % ', '.join(map_dep))
-        log(cfg, 'в completed осталось: %s'
-                 % (', '.join(st['completed']) or 'нет'))
-        log(cfg, 'ПЕРЕМАППИНГ ЗАВЕРШЁН')
-        return
+        if _run_full:
+            # 01.01: в полном прогоне ремап делает штатный этап mapping
+            # (--fresh) в правильном порядке, после registry/deps/import.
+            # Здесь только снимаем отметки, зависящие от старого маппинга.
+            log(cfg, '=== ПЕРЕМАППИНГ (реестр + маппинг под текущей пару карт) ===')
+            if not args.reset:
+                st['completed'] = [s for s in st.get('completed', [])
+                                   if s not in map_dep]
+                st['last_ok_stage'] = (st['completed'][-1]
+                                       if st['completed'] else None)
+                save_state(cfg, st)
+                log(cfg, 'сброшены этапы, зависящие от маппинга: %s'
+                         % ', '.join(map_dep))
+            log(cfg, 'ремап выполнит этап mapping (--fresh) в этом прогоне')
+        else:
+            log(cfg, '=== ПЕРЕМАППИНГ (реестр + маппинг под текущей пару карт) ===')
+            # 20.09: прогресс-бар GUI — общее число этапов
+            log(cfg, '@@PROGRESS 2')
+            for s in ('registry', 'mapping'):
+                r = run_stage(cfg, s, False)
+                if r == 'fail':
+                    log(cfg, 'ОСТАНОВКА: этап %s упал' % s)
+                    sys.exit(1)
+            # 25.10 (T9c): пересчёт маппинга делает старые отметки completed
+            # ложными — секции приёмника перенесены по ПРЕЖНЕМУ маппингу, а
+            # verify проверял бы новый. Сбрасываем этапы, зависящие от
+            # маппинга; registry/deps/import/geometry/testspawn остаются.
+            st['completed'] = [s for s in st.get('completed', [])
+                               if s not in map_dep]
+            st['last_ok_stage'] = st['completed'][-1] if st['completed'] else None
+            save_state(cfg, st)
+            log(cfg, 'сброшены этапы, зависящие от маппинга: %s'
+                     % ', '.join(map_dep))
+            log(cfg, 'в completed осталось: %s'
+                     % (', '.join(st['completed']) or 'нет'))
+            log(cfg, 'ПЕРЕМАППИНГ ЗАВЕРШЁН')
+            if not _run_any:
+                return
 
     # 04.12 (аудит): --triggers — перенос только триггеров: этапы
     # code+verify одним прогоном (то же, что окно «Триггеры...» GUI,

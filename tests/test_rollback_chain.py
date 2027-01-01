@@ -126,6 +126,68 @@ def main():
         rc, out = rollback()
         check('R4 пустой state: «Нет успешных этапов»',
               rc == 0 and 'Нет успешных этапов' in out, out)
+
+        # ---------- 01.01: --reset/--remap в связке с --all ----------
+        cdir = os.path.join(tmp, 'combo')
+        csrc = os.path.join(cdir, 'src')
+        ctgt = os.path.join(cdir, 'tgt')
+        for p in (csrc, ctgt):
+            for sub in ('map', 'table', 'trigger'):
+                os.makedirs(os.path.join(p, sub), exist_ok=True)
+        ccfg = os.path.join(cdir, 'cfg.json')
+        stages_off = {s: False for s in (
+            'registry', 'deps', 'import', 'mapping', 'tables', 'code',
+            'code_cut', 'globals', 'geometry', 'testspawn', 'verify')}
+        write(ccfg, json.dumps({
+            'source': csrc, 'target': ctgt, 'name': 'combo',
+            'tables': [], 'profile': 'custom',
+            'stage_enabled': stages_off,
+            'safety': {'backup_dir': 'transfer_backup',
+                       'state_file': 'transfer_state.json',
+                       'stop_on_error': True},
+            'mapping': {'pkl': 'transfer_mapping.pkl',
+                        'registry': 'target_id_registry.json'},
+        }, ensure_ascii=False))
+        cwork = os.path.join(cdir, 'cfg_work')
+
+        def run_cfg(*flags):
+            r = subprocess.run([sys.executable, '-u', RUN, '--config',
+                                ccfg] + list(flags),
+                               capture_output=True, text=True,
+                               encoding='utf-8', errors='replace',
+                               env=env, timeout=60)
+            return r.returncode, r.stdout + r.stderr
+
+        st0 = {'completed': ['mapping', 'tables', 'code', 'verify'],
+               'hashes': {}, 'last_ok_stage': 'verify',
+               'pair': csrc + '->' + ctgt}
+        write(os.path.join(cwork, 'transfer_state.json'),
+              json.dumps(st0, ensure_ascii=False))
+        write(os.path.join(cwork, 'geometry_applied.json'), '{}')
+        write(os.path.join(cwork, 'deploy_manifest.json'), '{}')
+        rc, out = run_cfg('--reset', '--remap', '--all')
+        stc = json.load(io.open(os.path.join(cwork, 'transfer_state.json'),
+                                encoding='utf-8'))
+        check('C1 --reset --remap --all: код 0, прогон продолжился',
+              rc == 0 and 'Прогресс сброшен' in out
+              and '=== ПРОГОН' in out and 'выполнять нечего' in out,
+              '%s\n%s' % (rc, out))
+        check('C1 state сброшен, aux-журналы удалены',
+              stc.get('completed') == []
+              and not os.path.exists(
+                  os.path.join(cwork, 'geometry_applied.json'))
+              and not os.path.exists(
+                  os.path.join(cwork, 'deploy_manifest.json')), repr(stc))
+        write(os.path.join(cwork, 'transfer_state.json'),
+              json.dumps(st0, ensure_ascii=False))
+        rc, out = run_cfg('--remap', '--all')
+        stc = json.load(io.open(os.path.join(cwork, 'transfer_state.json'),
+                                encoding='utf-8'))
+        check('C2 --remap --all: код 0, карта-зависимые этапы сняты',
+              rc == 0 and 'ПЕРЕМАППИНГ' in out
+              and 'ремап выполнит этап mapping' in out
+              and '=== ПРОГОН' in out
+              and stc.get('completed') == [], '%s\n%s' % (rc, out))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
