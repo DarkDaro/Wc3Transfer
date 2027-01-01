@@ -1,5 +1,12 @@
 # Список изменений Wc3Transfer
 
+## 02.01 - конфиг: SG возвращён на offset [-18944,7424]
+
+- `configs/transfer_config2.json`: SG снова клетки 12,142 (16 столбцов
+  левее playable), а не 15,141; повторный чистый перепрогон LOWWWWTEST
+  03:39-03:47 (все rc=0, verify без ошибок, дублей `.j` 0, w3r 411,
+  юниты doo 206), отчёт `docs/run-2026-01-02-rerun-playable.md`.
+
 ## 02.01 - доки: отчёт о перепрогоне LOWWWWTEST внутрь playable
 
 - `docs/run-2026-01-02-rerun-playable.md`: UFS/FW/LIA/SG с чистого
