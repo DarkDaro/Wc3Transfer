@@ -1,7 +1,7 @@
 {
   "_comment": "Конфиг переноса объектов между lni-картами. Заполнить под пару карт, затем: python transfer_run.py --plan",
   "_notes_0101": {
-    "clean_receiver": "Порядок сборки LOWWWWTEST (352x288): UFS -> ледяные блоки вверх -> FW -> LIA -> SG (последним). UFS первым на чистом приёмнике; offset [14080,512] = клетки 286,144 (справа-середина), не пересекается с FW (20..148 x 0..128), LIA (260..324 x 30..94), SG (12..108 x 142..270) и льдинами (y>=232); край поля +3 клетки за playable.",
+    "clean_receiver": "Порядок сборки LOWWWWTEST (352x288): UFS -> ледяные блоки вверх -> FW -> LIA -> SG (последним). UFS первым на чистом приёмнике; 02.01: offset [13696,512] = клетки 283,144 (справа-середина, внутри playable), не пересекается с FW (28..156 x 6..134), LIA (260..324 x 30..94), SG (15..111 x 141..269) и льдинами (y>=232).",
     "hardcode": "stage_code.py: контекстная замена неоднозначных B-равкодов (buff/destructable) по спискам нативов _AMB_BUFF_RE/_AMB_DESTRUCT_RE, в конфиг не вынесено. allow_b разрешает замену B-литералов.",
     "not_in_config": "move_area пустой: блоки задаются в FW-конфиге. Утилиты utils/*, tool_lml_check.py, tool_integrity.py запускаются отдельно."
   },
@@ -49,7 +49,7 @@
     "mdl_autocopy": true
   },
   "import_trig": {
-    "disabled": false,
+    "disabled": true,
     "map_units": true,
     "use_geometry_map": true,
     "null_broken_gguits": true,
@@ -89,7 +89,7 @@
   "geometry": {
     "enabled": true,
     "offset": [
-      14080.0,
+      13696.0,
       512.0
     ],
     "recount_z": false,
