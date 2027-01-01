@@ -1,5 +1,12 @@
 # Список изменений Wc3Transfer
 
+## 02.01 - фикс: selftest place_offset без голых open()
+
+- `utils/place_offset.py`: запись тестовых файлов selftest переведена на
+  `with io.open(...)` с явным путём в переменной — закрытие файлов и
+  чистый `tests/audit_deep_silent.py` (TOTAL ISSUES снова 286, без
+  четырёх OPEN-NOENC в утилите).
+
 ## 02.01 - фикс: legacy-батники без жёстких путей
 
 - Батники проверки/бэкапа/починки (`check_pjass`, `check_mono`,

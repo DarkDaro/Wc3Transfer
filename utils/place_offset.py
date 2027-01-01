@@ -602,23 +602,27 @@ def selftest():
             os.makedirs(os.path.join(r, 'table'))
         # приёмник 48x48: суша-препятствие в колонках 0..2
         tgt_dry = {(i, j): 0 for j in range(48) for i in range(0, 3)}
-        open(os.path.join(tgt, 'map', 'war3map.w3e'), 'wb').write(
-            w3e_bytes(48, 48, 0.0, 0.0, ['Ydrt'], tgt_dry))
+        p_tgt = os.path.join(tgt, 'map', 'war3map.w3e')
+        with io.open(p_tgt, 'wb') as f:
+            f.write(w3e_bytes(48, 48, 0.0, 0.0, ['Ydrt'], tgt_dry))
         # донор 32x32: 10 клеток Ydrt + 4 клетки Ydtr ( обоих нет/есть )
         src_dry = {}
         for i in range(10):
             src_dry[(i, 0)] = 0
         for i in range(4):
             src_dry[(i, 1)] = 1
-        open(os.path.join(src, 'map', 'war3map.w3e'), 'wb').write(
-            w3e_bytes(32, 32, 0.0, 0.0, ['Ydrt', 'Ydtr'], src_dry))
-        open(os.path.join(tgt, 'table', 'w3i.ini'), 'w', encoding='utf-8').write(
-            '[camera]\ncamera_bound = {\n0.0,\n0.0,\n6144.0,\n6144.0\n}\n'
-            'camera_complement = {4, 4, 4, 4}\n')
+        p_src = os.path.join(src, 'map', 'war3map.w3e')
+        with io.open(p_src, 'wb') as f:
+            f.write(w3e_bytes(32, 32, 0.0, 0.0, ['Ydrt', 'Ydtr'], src_dry))
+        p_ini = os.path.join(tgt, 'table', 'w3i.ini')
+        with io.open(p_ini, 'w', encoding='utf-8') as f:
+            f.write('[camera]\ncamera_bound = {\n0.0,\n0.0,\n6144.0,\n6144.0\n}\n'
+                    'camera_complement = {4, 4, 4, 4}\n')
         rec = sg._w3r_rec_bytes(0.0, 0.0, 3 * CELL, 48 * CELL,
                                 b'REG\x00', 0, b'\x00' * 4 + b'\x00' + b'\x00' * 4)
-        open(os.path.join(tgt, 'map', 'war3map.w3r'), 'wb').write(
-            struct.pack('<2I', 5, 1) + rec)
+        p_w3r = os.path.join(tgt, 'map', 'war3map.w3r')
+        with io.open(p_w3r, 'wb') as f:
+            f.write(struct.pack('<2I', 5, 1) + rec)
         occ = build_occupancy(tgt)
         t = occ['t']
         rect = playable_rect(tgt, t)
