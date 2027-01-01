@@ -944,34 +944,96 @@ def cat_parse_flags(text):
             out[cur_key].append(l.strip())   # 8-индент: флаг записи
     return out
 
+# 01.01: контекст для неоднозначных B-равкодов (один старый ID в разных
+# типах донора, например buff и destructable). Список нативов зашит здесь:
+# в конфиг не выносится, покрывает вызовы работы с баффами/деструктаблами.
+_AMB_DESTRUCT_RE = re.compile(r'(?i)(?:destructable|destructible|CreateDestructable)')
+_AMB_BUFF_RE = re.compile(
+    r'(?i)(?:GetUnitAbilityLevel|UnitRemoveAbility|UnitAddAbility|'
+    r'SetUnitAbilityLevel|IncUnitAbilityLevel|DecUnitAbilityLevel|'
+    r'AbilityPreload|UnitMakeAbilityPermanent|GetUnitAbilityLevelSwapped|'
+    r'UnitRemoveAbilityBJ|UnitAddAbilityBJ|UnitHasBuffBJ|UnitHasBuff)')
+
+
+def _amb_pick_type(window, types):
+    """Тип неоднозначного литерала по фрагменту кода или None."""
+    if 'destructable' in types and _AMB_DESTRUCT_RE.search(window):
+        return 'destructable'
+    if 'buff' in types and _AMB_BUFF_RE.search(window):
+        return 'buff'
+    low = window.lower()
+    for t in sorted(types):
+        if t in ('destructable', 'buff'):
+            continue
+        if re.search(r'(?i)\b' + re.escape(t) + r'\b', low):
+            return t
+    return None
+
+
+def _sub_ambiguous(text, amb):
+    """Замена неоднозначных литералов по контексту строки.
+    -> (текст, попадания [(tok, тип, new)], пропуски [(tok, строка)])."""
+    if not amb:
+        return text, [], []
+    pat = re.compile("'(" + "|".join(
+        re.escape(t) for t in sorted(amb, key=len, reverse=True)) + ")'")
+    hits, misses = [], []
+
+    def _rep(m):
+        tok = m.group(1)
+        types = amb[tok]
+        ls = text.rfind('\n', 0, m.start()) + 1
+        le = text.find('\n', m.end())
+        if le < 0:
+            le = len(text)
+        line = text[ls:le]
+        typ = _amb_pick_type(line, types)
+        if typ is None or typ not in types:
+            misses.append((tok, line.strip()[:120]))
+            return m.group(0)
+        new = types[typ]
+        hits.append((tok, typ, new))
+        return "'" + new + "'"
+
+    return pat.sub(_rep, text), hits, misses
+
+
 def main():
     cfgp = sys.argv[1]
     dry = '--dry-run' in sys.argv
-    allow_b = '--allow-b' in sys.argv
     cfg = json.load(io.open(cfgp, 'rb'))
+    # 01.01: allow_b читается и из конфига, и из CLI (раньше только CLI;
+    # прямой вызов stage_code игнорировал code.allow_b конфига).
+    allow_b = ('--allow-b' in sys.argv
+               or bool(cfg.get('code', {}).get('allow_b')))
     # 21.12 (аудит): here не используется
     # here = os.path.dirname(os.path.abspath(cfgp))
     src = cfg['source']
     tgt = cfg['target']
 
     mp = json.load(io.open(cfgwork.file(cfgp, cfg['mapping']['pkl'].replace('.pkl', '.json')), 'rb'))
-    # литералы: old != new. 21.10: один и тот же равкод в разных типах
-    # может получить разные ID — такую замену не угадываем, пропускаем.
+    # литералы: old != new. 21.10/01.01: один и тот же равкод в разных
+    # типах может получить разные ID — такую замену делаем по контексту.
     lit = {}
     amb = {}
     for k, new in mp.items():
         t, old = k.split(':', 1)
         if old != new:
             if old in lit and lit[old][0] != new:
-                amb.setdefault(old, set()).update((lit[old][0], new))
+                amb.setdefault(old, {})[lit[old][1]] = lit[old][0]
+                amb[old][t] = new
+                continue
+            if old in amb:
+                amb[old][t] = new
                 continue
             lit[old] = (new, t)
     for old in amb:
         lit.pop(old, None)
     if amb:
-        print('ВНИМАНИЕ: равкод в разных типах получил разные ID — замена пропущена:')
+        print('ВНИМАНИЕ: равкод в разных типах получил разные ID — замена по контексту:')
         for old in sorted(amb):
-            print('  %s -> %s' % (old, ', '.join(sorted(amb[old]))))
+            print('  %s -> %s' % (old, ', '.join(
+                '%s=%s' % (t, n) for t, n in sorted(amb[old].items()))))
 
     # какие .j файлы источника содержат литералы
     # код: code-split/*.j (сплит) + trigger/*.j
@@ -1055,7 +1117,10 @@ def main():
                     orphan_txts.append((os.path.join(root, f),
                                         (f[:-4] + '.j') in fs))
 
-    b_hits = []   # B-литералы (нужен контекст)
+    b_hits = []   # B-литералы (замена только с allow_b)
+    amb_hits = []      # неоднозначные B: заменено по контексту
+    amb_misses = []    # неоднозначные B: контекст не определён
+    amb_lml = []       # неоднозначные B в GUI .lml (без контекста)
     plain_hits = {}
     # 21.09: типы юнитов приёмника (для null-конверта битых gg_unit)
     map_units = None
@@ -1433,7 +1498,9 @@ def main():
     for p2, pairs in sorted(plain_hits.items()):
         ps = sorted(pairs)
         print('  %s: %d (%s%s)' % (os.path.basename(p2), len(ps), ', '.join(a+'->'+b for a, b in ps[:6]), ' ...' if len(ps) > 6 else ''))
-    print('B-литералов (нужен контекст):', len(b_hits))
+    print('B-литералов (замена %s): %d' % (
+        'включена' if allow_b else 'выключена: нужен --allow-b/allow_b',
+        len(b_hits)))
     for p, tok, new, t in b_hits[:10]:
         print('  ', os.path.basename(p), tok, '->', new, '(' + t + ')')
 
@@ -1850,6 +1917,12 @@ def main():
             dedup_monolith_file(tmp, mono_others)
             s = io.open(tmp, 'rb').read().decode('utf-8', errors='replace')
         s2 = lit_sub[0].sub(lit_sub[1], s) if lit_sub else s
+        # 01.01: неоднозначные B-равкоды (buff/destructable) по контексту
+        if amb and allow_b:
+            s2, _ah, _am = _sub_ambiguous(s2, amb)
+            amb_hits.extend(_ah)
+            amb_misses.extend((os.path.basename(p), t, ln)
+                              for t, ln in _am)
         # 23.10: hex-равкоды донора (0x6E303042 -> 'n00B' -> маппинг)
         if hex_sub is not None:
             s2 = hex_sub[0].sub(hex_sub[1], s2)
@@ -1909,7 +1982,21 @@ def main():
               '(порча унаследована от донора; донор на диске не менялся)'
               % shift_stats['repaired'])
     if b_hits and not allow_b:
-        print('ВНИМАНИЕ: B-литералы НЕ заменены (нужен контекст, --allow-b)')
+        print('ВНИМАНИЕ: B-литералы НЕ заменены (нужен --allow-b/allow_b)')
+    if amb:
+        if not allow_b:
+            print('ВНИМАНИЕ: неоднозначные B-литералы НЕ заменены '
+                  '(allow_b выключен): %s' % ', '.join(sorted(amb)))
+        else:
+            print('неоднозначных B-литералов заменено по контексту:', len(amb_hits))
+            for tok, typ, new in amb_hits[:10]:
+                print('  %s -> %s (%s)' % (tok, new, typ))
+            if amb_misses:
+                print('ВНИМАНИЕ: неоднозначные B-литералы НЕ заменены '
+                      '(контекст не определён): %d' % len(amb_misses))
+                for fn, tok, ln in amb_misses[:10]:
+                    print('  %s %s: %s' % (fn, tok, ln))
+
 
     # 21.09 фикс D: копирование GUI-пар (.lml+.txt) в папку деплоя,
     # плоско с префиксом папки — как .j файлы. Литералы в .lml живут
@@ -1934,6 +2021,9 @@ def main():
                     if n and n[0] != p:
                         rep.append(n[0])
                         hit = True
+                    elif p in amb:
+                        amb_lml.append(p)
+                        rep.append(p)
                     # 24.10: конфликтные переменные донора под новым именем
                     elif p in var_renames:
                         rep.append(var_renames[p])
@@ -2008,6 +2098,9 @@ def main():
             written.append(os.path.relpath(dtxt, tgt).replace(os.sep, '/'))
     if n_gui:
         print('GUI-триггеров (пары .lml+.txt) перенесено:', n_gui)
+    if amb_lml:
+        print('ВНИМАНИЕ: неоднозначные B-коды в GUI .lml не заменены: '
+              '%s' % ', '.join(sorted(set(amb_lml))))
 
     # 22.10: осиротевшие .txt — текстовые триггеры/заметки донора.
     # Пишем тем же механизмом, что и GUI-пары; в built_rels запоминаем
@@ -2037,6 +2130,10 @@ def main():
     if os.path.exists(header_src) and not dry:
         hs = io.open(header_src, 'rb').read().decode('utf-8', errors='replace')
         hs2 = lit_sub[0].sub(lit_sub[1], hs) if lit_sub else hs
+        if amb and allow_b:
+            hs2, _ah, _am = _sub_ambiguous(hs2, amb)
+            amb_hits.extend(_ah)
+            amb_misses.extend(('code.j', t, ln) for t, ln in _am)
         # 23.10: hex-равкоды и в шапке
         if hex_sub is not None:
             hs2 = hex_sub[0].sub(hex_sub[1], hs2)

@@ -1072,6 +1072,66 @@ check('stage_code: map_regions=false не трогает w3r и ссылки',
       and 'gg_rct_Arena' in _rj3,
       _rj3 + '\n' + bufr3.getvalue()[-300:])
 
+# ---------- F. stage_code: неоднозначные B (buff/destructable) по контексту ----------
+tmpca = tempfile.mkdtemp(prefix='stfix_amb_')
+srca = os.path.join(tmpca, 'donor')
+tgta = os.path.join(tmpca, 'target')
+wr(os.path.join(srca, 'trigger', 'Cat', '2-Set Trees.j'),
+   'function SetTrees takes nothing returns nothing\r\n'
+   "    if (GetDestructableTypeId(GetFilterDestructable())=='B004') then\r\n"
+   "    endif\r\n"
+   "    call UnitRemoveAbility(GetTriggerUnit(),'B004')\r\n"
+   "    if (GetDestructableTypeId(GetFilterDestructable())=='B006') then\r\n"
+   "    endif\r\n"
+   "    call GetUnitAbilityLevel(GetTriggerUnit(),'B006')\r\n"
+   "    call UnknownCall('B004')\r\n"
+   'endfunction\r\n')
+wr(os.path.join(tgta, 'trigger', 'catalog.lml'), "'SG': 'SG'\n")
+cfga = os.path.join(tmpca, 'c.json')
+wr(cfga, json.dumps({
+    'source': srca.replace('\\', '/'),
+    'target': tgta.replace('\\', '/'),
+    'mapping': {'pkl': 'transfer_mapping.pkl'},
+    'code': {
+        'enabled': True,
+        'folders': 'folders_rename',
+        'deploy_to': 'SG',
+        'include_monolith': False,
+        'shift_coords': {'enabled': False, 'dx': 0.0, 'dy': 0.0},
+        'func_prefix': 'SG',
+        'func_prefix_enabled': True,
+        'update_catalog': False,
+        'null_broken_gguits': False,
+        'allow_b': True,
+        'header_mode': 'append',
+    },
+}, ensure_ascii=False))
+wr(cfgwork.file(cfga, 'transfer_mapping.json'), json.dumps({
+    'destructable:B004': 'BKH1', 'buff:B004': 'BB71',
+    'destructable:B006': 'BLH1', 'buff:B006': 'BD71',
+    'buff:B005': 'BC71',
+}, ensure_ascii=False))
+sys.argv = ['stage_code.py', cfga]
+bufa = io.StringIO()
+with contextlib.redirect_stdout(bufa):
+    stage_code.main()
+_ta = ''
+for _dp, _ds, _fs in os.walk(tgta):
+    if '2-Set Trees.j' in _fs:
+        _ta = rd(os.path.join(_dp, '2-Set Trees.j'))
+check('stage_code: неоднозначный B004 destructable -> BKH1, buff -> BB71',
+      "GetDestructableTypeId(GetFilterDestructable())=='BKH1'" in _ta
+      and "UnitRemoveAbility(GetTriggerUnit(),'BB71')" in _ta,
+      _ta + '\n' + bufa.getvalue()[-500:])
+check('stage_code: неоднозначный B006 destructable -> BLH1, buff -> BD71',
+      "GetFilterDestructable())=='BLH1'" in _ta
+      and "GetUnitAbilityLevel(GetTriggerUnit(),'BD71')" in _ta,
+      _ta + '\n' + bufa.getvalue()[-500:])
+check('stage_code: неоднозначный B без контекста не угадывается',
+      "UnknownCall('B004')" in _ta
+      and 'контекст не определён' in bufa.getvalue(),
+      _ta + '\n' + bufa.getvalue()[-500:])
+
 print('ВСЕ ПРОВЕРКИ ПРОЙДЕНЫ' if not FAILED
       else 'ПРОВАЛ: %s' % ', '.join(FAILED))
 sys.exit(0 if not FAILED else 1)
