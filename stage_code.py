@@ -1122,6 +1122,7 @@ def main():
     amb_hits = []      # неоднозначные B: заменено по контексту
     amb_misses = []    # неоднозначные B: контекст не определён
     amb_lml = []       # неоднозначные B в GUI .lml (без контекста)
+    amb_lml_hits = []  # 02.01: неоднозначные B в GUI .lml заменено по контексту
     plain_hits = {}
     # 21.09: типы юнитов приёмника (для null-конверта битых gg_unit)
     map_units = None
@@ -2021,7 +2022,8 @@ def main():
         if not lit:
             return text
         out = []
-        for l in text.splitlines():
+        ls = text.splitlines()
+        for li, l in enumerate(ls):
             mm = re.match(r'^(\s*(?:[A-Za-z_][A-Za-z0-9_]*|Preset)\s*:\s*)(.*)$', l)
             if mm and not mm.group(2).startswith(("'", '"')):
                 parts = [p.strip() for p in mm.group(2).split(',')]
@@ -2033,8 +2035,30 @@ def main():
                         rep.append(n[0])
                         hit = True
                     elif p in amb:
-                        amb_lml.append(p)
-                        rep.append(p)
+                        # 02.01: неоднозначный B-код в GUI .lml — тип по
+                        # предкам узла (строки с меньшим отступом), иначе
+                        # verify падает «СТАРЫЙ РАВКОД В КОДЕ».
+                        anc = []
+                        ind = len(l) - len(l.lstrip())
+                        for lj in range(li - 1, -1, -1):
+                            lj_s = ls[lj]
+                            if not lj_s.strip():
+                                continue
+                            lj_i = len(lj_s) - len(lj_s.lstrip())
+                            if lj_i < ind:
+                                anc.append(lj_s)
+                                ind = lj_i
+                                if len(anc) >= 4 or ind == 0:
+                                    break
+                        win = chr(10).join(anc)
+                        typ = _amb_pick_type(win, amb[p])
+                        if typ in amb[p]:
+                            rep.append(amb[p][typ])
+                            amb_lml_hits.append((p, typ, amb[p][typ]))
+                            hit = True
+                        else:
+                            amb_lml.append(p)
+                            rep.append(p)
                     # 24.10: конфликтные переменные донора под новым именем
                     elif p in var_renames:
                         rep.append(var_renames[p])
@@ -2109,6 +2133,11 @@ def main():
             written.append(os.path.relpath(dtxt, tgt).replace(os.sep, '/'))
     if n_gui:
         print('GUI-триггеров (пары .lml+.txt) перенесено:', n_gui)
+    if amb_lml_hits:
+        print('неоднозначных B-кодов в GUI .lml заменено по контексту:',
+              len(amb_lml_hits))
+        for tok, typ, new in amb_lml_hits[:10]:
+            print('  %s -> %s (%s)' % (tok, new, typ))
     if amb_lml:
         print('ВНИМАНИЕ: неоднозначные B-коды в GUI .lml не заменены: '
               '%s' % ', '.join(sorted(set(amb_lml))))

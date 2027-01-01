@@ -1087,6 +1087,16 @@ wr(os.path.join(srca, 'trigger', 'Cat', '2-Set Trees.j'),
    "    call GetUnitAbilityLevel(GetTriggerUnit(),'B006')\r\n"
    "    call UnknownCall('B004')\r\n"
    'endfunction\r\n')
+wr(os.path.join(srca, 'trigger', 'Cat', '2-GUI.lml'),
+   '        OperatorCompareDestructableCode\n'
+   '            Call  : GetDestructableTypeId\n'
+   '                Call  : GetEnumDestructable\n'
+   '            Preset: OperatorEqualENE\n'
+   '            Const : B004\n'
+   '        UnitRemoveAbility\n'
+   '            Const : B004\n'
+   '        Action\n'
+   '            Const : B007\n')
 wr(os.path.join(tgta, 'trigger', 'catalog.lml'), "'SG': 'SG'\n")
 cfga = os.path.join(tmpca, 'c.json')
 wr(cfga, json.dumps({
@@ -1110,6 +1120,7 @@ wr(cfga, json.dumps({
 wr(cfgwork.file(cfga, 'transfer_mapping.json'), json.dumps({
     'destructable:B004': 'BKH1', 'buff:B004': 'BB71',
     'destructable:B006': 'BLH1', 'buff:B006': 'BD71',
+    'destructable:B007': 'BL71', 'buff:B007': 'BD81',
     'buff:B005': 'BC71',
 }, ensure_ascii=False))
 sys.argv = ['stage_code.py', cfga]
@@ -1132,6 +1143,15 @@ check('stage_code: неоднозначный B без контекста не �
       "UnknownCall('B004')" in _ta
       and 'контекст не определён' in bufa.getvalue(),
       _ta + '\n' + bufa.getvalue()[-500:])
+_tl = ''
+for _dp, _ds, _fs in os.walk(tgta):
+    if '2-GUI.lml' in _fs:
+        _tl = rd(os.path.join(_dp, '2-GUI.lml'))
+check('stage_code: неоднозначный B в GUI .lml заменён по контексту',
+      _tl.count('Const : BKH1') == 1 and _tl.count('Const : BB71') == 1
+      and 'Const : B007' in _tl and 'заменено по контексту' in bufa.getvalue()
+      and 'в GUI .lml не заменены: B007' in bufa.getvalue(),
+      _tl + '\n' + bufa.getvalue()[-600:])
 
 # ---------- G. stage_verify.imp_ini_missing: файлы в map/ не ложные ----------
 tmpi = tempfile.mkdtemp(prefix='stfix_imp_')
