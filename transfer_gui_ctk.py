@@ -46,7 +46,7 @@ import tool_move_area as tma  # 31.12 (v6.23.0): перенос блоков и�
 # 07.11: версия приложения — в заголовке окна, шапке и на вкладке
 # «Настройки». Правило: любое изменение transfer_gui_ctk.py повышает
 # версию (фича — второй разряд, фикс/правка — третий) в том же коммите.
-APP_VERSION = '6.28.0'
+APP_VERSION = '6.29.0'
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # 02.01 (v6.26.0): конфиги приложения — в подпапке configs/
@@ -2174,11 +2174,22 @@ class App(ctk.CTk):
             checkbox_width=18, checkbox_height=18)
         c4ta.pack(side="left")
         Tooltip(c4ta, "Писать в конфиг geometry.w3e.tile_auto.\n"
-                      "Вкл: недостающие пары и extend подбираются по типу\n"
-                      "поверхности из словаря (трава->трава, земля->земля,\n"
-                      "при свободном слоте <16 — дописка донорской плитки).\n"
+                      "Вкл: недостающие пары подбираются по типу поверхности\n"
+                      "из словаря (трава->трава, земля->земля, обрыв->обрыв).\n"
                       "Ручной словарь выше и extend_tiles не перетираются.\n"
                       "Выкл: непарные текстуры пропускаются (старое поведение).")
+        self.v_w3e_tileauto_ext = tk.BooleanVar(value=False)
+        c4tae = ctk.CTkCheckBox(
+            tmrow2, text="Автодописывать плитки в extend (может крашить редактор)",
+            variable=self.v_w3e_tileauto_ext, font=FONT_SMALL,
+            checkbox_width=18, checkbox_height=18)
+        c4tae.pack(side="left", padx=(14, 0))
+        Tooltip(c4tae, "Писать в конфиг geometry.w3e.tile_auto_extend.\n"
+                       "По умолчанию ВЫКЛ: расширение списка плиток меняет\n"
+                       "заголовок w3e и может крашить редактор WC3.\n"
+                       "Вкл: при свободном слоте <16 стандартная плитка\n"
+                       "донора дописывается в extend_tiles автоматически.\n"
+                       "Ручной список extend_tiles выше работает всегда.")
 
         gf4, gi4 = self._card(g_nav.page('launch'), "4. Сдвиг координат и запуск",
                               subtitle="Offset в пикселях WC3; запуск — после Dry-run",
@@ -5670,7 +5681,8 @@ class App(ctk.CTk):
                 for _k, _v in _old_w3e.items():
                     if _k not in ('enabled', 'water', 'cliffs', 'tile_mode',
                                   'cliff_perimeter', 'tile_map',
-                                  'extend_tiles', 'tile_auto'):
+                                  'extend_tiles', 'tile_auto',
+                                  'tile_auto_extend'):
                         _w3e[_k] = _v
             _wm, _wc = bool(self.v_w3e_water.get()), bool(self.v_w3e_cliffs.get())
             _wt, _tm = bool(self.v_w3e_tex.get()), self.v_w3e_tmode.get()
@@ -5723,6 +5735,8 @@ class App(ctk.CTk):
                 _w3e['extend_tiles'] = _ext
             # 02.01: автоподбор аналогов по словарю
             _w3e['tile_auto'] = bool(self.v_w3e_tileauto.get())
+            # 02.01: автодописывание плиток (риск краша редактора) — явно
+            _w3e['tile_auto_extend'] = bool(self.v_w3e_tileauto_ext.get())
             cfg['geometry']['w3e'] = _w3e
         else:
             # 23.12: выключение рельефа не стирает ручные ключи (corridors,
@@ -6205,6 +6219,9 @@ class App(ctk.CTk):
         # 02.01: автоподбор аналогов (нет ключа = включён)
         if getattr(self, 'v_w3e_tileauto', None) is not None:
             self.v_w3e_tileauto.set(bool(_w3e_cfg.get('tile_auto', True)))
+        if getattr(self, 'v_w3e_tileauto_ext', None) is not None:
+            self.v_w3e_tileauto_ext.set(
+                bool(_w3e_cfg.get('tile_auto_extend', False)))
         # 31.12 (v6.23.0): блоки переноса move_area -> редактор
         if getattr(self, 't_move_area', None) is not None:
             self._move_area_fill_from_cfg(self.cfg)
