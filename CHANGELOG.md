@@ -1,5 +1,20 @@
 # Список изменений Wc3Transfer
 
+## 02.01 - мета: полезные скрипты из tools_scratch в репозитории
+
+- `.gitignore`: снят игнор с `tools_scratch/`; каталог освобождён, скрипты
+  разложены по назначению.
+- `utils/w3x2lni/check_jass.lua`, `check_tree_jass.lua`: проверка JASS
+  штатным парсером w3x2lni; жёсткие пути заменены аргументами (база
+  w3x2lni или `W3X2LNI_DIR`, опционально каталог Scripts), добавлены коды
+  выхода и защита от нечитаемых файлов.
+- `archive/scratch_2026_11/`: старые копии `cjass_diag.py`, `mapdiff.py`,
+  `funcdiff.py`, `join_broken_strings.py`, `quote_lines.py` и одноразовый
+  `import_codeufs.py` (современные версии первых четырёх и скрипта
+  строк уже в `utils/`).
+- `utils/README.md`, `archive/README.md`, `PROJECT_MAP.md`: состав
+  утилит, Lua-проверок и архива скретчей.
+
 ## 02.01 — перенос: offset по эффективному сдвигу и дубли doo по источнику
 
 - `stage_geometry.py`: предупреждение «offset не кратен 128» считается по

@@ -20,3 +20,9 @@
 Примечание: машинная папка `tools_once_24.10` (одноразовые утилиты
 24.10, ни одной ссылки в коде) живёт вне git — в карантин не входит,
 в документах упоминается только как машинное место.
+
+02.01: добавлена `archive/scratch_2026_11/` — старые версии скриптов из
+`tools_scratch/` (cjass_diag.py, mapdiff.py, funcdiff.py,
+join_broken_strings.py, quote_lines.py) и одноразовый import_codeufs.py;
+переиспользуемые версии диагностики живут в `utils/`, Lua-проверки
+w3x2lni — в `utils/w3x2lni/`.
