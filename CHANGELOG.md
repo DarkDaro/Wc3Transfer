@@ -1,5 +1,15 @@
 # Список изменений Wc3Transfer
 
+## 01.01 — конфиг: SG-приёмник LOWWWWTEST
+
+- `transfer_config2.json`: цель `C:/AgentLetta/LOWWWWTEST` (чистый приёмник).
+- Свежий прогон SG `--reset`, `--remap`, `--all`: verify 0 ошибок,
+  7 предупреждений (уродливый ID ability родной карты; 6 записей imp.ini
+  на файлы в `map/`); 9 конфликтов имён триггеров переименованы в `SG_*`,
+  7 ассетов в `_v2`, `B004/B006` в `2-Set Trees.j` заменены по контексту
+  на `B501/B601` (destructable). Work-каталог 31.12 от `LOWWWW` сохранён
+  в `%TEMP%/opencode/transfer_config2_work_20261231_lowwww`.
+
 ## 01.01 — фикс: неоднозначные B-равкоды по контексту
 
 - `stage_code.py`: `allow_b` читается из `code.allow_b` конфига и `--allow-b`;
