@@ -82,11 +82,15 @@ SCHEMA = [
     ('b_triggers',    'Перенос-2', None, '_triggers_window'),
     ('b_tspawn',      'Перенос-2', None, '_run'),
     ('b_testmap',     'Перенос-2', None, '_testmap_window'),
-    # «Геометрия» (gbtns/row tmrow)
+    # «Геометрия» (gbtns/row tmrow/mvbtns)
     ('b_geom_dry',    'Геометрия', None, '_run'),
     ('b_geom',        'Геометрия', None, '_run'),
     ('b_tileref',     'Геометрия', None, '_tileref_window'),
     ('b_tilemap_ex',  'Геометрия', None, None),
+    ('b_move_reload', 'Геометрия', None, '_move_area_reload'),
+    ('b_move_save',   'Геометрия', None, '_move_area_save'),
+    ('b_move_plan',   'Геометрия', None, '_move_area_plan'),
+    ('b_move_apply',  'Геометрия', None, '_move_area_apply'),
     # «Сравнение» (cmp_btns/cmp_row4)
     ('b_cmp_run',     'Сравнение', None, '_cmp_run'),
     ('b_cmp_open',    'Сравнение', None, '_cmp_open_report'),
@@ -134,7 +138,7 @@ GRID_GROUPS = {'Проверка и чистка', 'Чистка и ремонт
 PARENT_GROUPS = {
     'btns': 'Перенос-1', 'row1': 'Перенос-1',
     'btns2': 'Перенос-2', 'row2': 'Перенос-2', 'row3': 'Перенос-2',
-    'gbtns': 'Геометрия', 'tmrow': 'Геометрия',
+    'gbtns': 'Геометрия', 'tmrow': 'Геометрия', 'mvbtns': 'Геометрия',
     'cmp_btns': 'Сравнение', 'cmp_row4': 'Сравнение',
     'st_row_prog': 'Настройки', 'st_row_d2': 'Настройки',
     'arow': 'Аудит', 'rowc': 'Карты', 'odr': 'Код', 'rowp': 'Пресеты',

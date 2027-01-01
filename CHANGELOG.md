@@ -1,5 +1,16 @@
 # Список изменений Wc3Transfer
 
+## 31.12 — gui: перенос блоков (move_area) на вкладке «Геометрия» — v6.23.0
+
+- `transfer_gui_ctk.py` v6.23.0: раздел «5. Перенос блоков» на вкладке
+  «Геометрия» (`g_nav`): редактор `move_area.blocks` (строки
+  «имя: i0,j0,i1,j1 -> i0,j0,i1,j1 [applied]»), кнопки «Из конфига»,
+  «Сохранить в конфиг», «План (dry-run)», «Перенести (запись!)» на
+  `tool_move_area.py <приёмник> --config <конфиг> [--apply]`. Секция
+  читается в `_load_cfg` и пишется в `_collect_cfg`.
+- `tests/audit_gui_buttons_map.py`, `tests/test_gui_buttons_map.py`,
+  `docs/gui_buttons_map.md`, `PROJECT_MAP.md`: 85 кнопок, 25 подокон.
+
 ## 31.12 — перенос: tool_move_area — блоки из конфига (move_area)
 
 - `tool_move_area.py`: `--config <json>` читает блоки из `move_area.blocks`

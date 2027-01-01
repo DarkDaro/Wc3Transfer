@@ -41,11 +41,12 @@ import cfgwork  # 03.11: рабочие файлы — в <имя конфига
 import tileset_ref  # 09.11 (v6.4.3): словарь тайлсетов/плиток WC3 (данные игры)
 import appdicts  # 30.11 (v6.9.0): словари приложения в dictionaries/*.yaml (грузчик + страховка + докачка)
 import app_update  # 23.12 (v6.19.0): список файлов пользователя для обновления
+import tool_move_area as tma  # 31.12 (v6.23.0): перенос блоков из move_area
 
 # 07.11: версия приложения — в заголовке окна, шапке и на вкладке
 # «Настройки». Правило: любое изменение transfer_gui_ctk.py повышает
 # версию (фича — второй разряд, фикс/правка — третий) в том же коммите.
-APP_VERSION = '6.22.0'
+APP_VERSION = '6.23.0'
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(HERE, 'transfer_config.json')
@@ -1850,6 +1851,9 @@ class App(ctk.CTk):
                  'Словарь аналогов: донор = приёмник.'),
                 ('launch',  '4. Сдвиг и запуск',
                  'Сдвиг (offset/авто), dry-run и запись doo.'),
+                ('move',    '5. Перенос блоков',
+                 'tool_move_area: блоки из move_area.blocks\n'
+                 '(ландшафт, декор, юниты, области).'),
             ],
             width=178, title='Разделы',
             on_change=lambda k: self.cfg.setdefault('ui', {})
@@ -2125,6 +2129,56 @@ class App(ctk.CTk):
                                 "Перенос, состояние этапа видно в Журнале и в\n"
                                 "прогрессе этапов.", font=FONT_SMALL,
                      justify="left", anchor="w").pack(fill="x", pady=(6, 0))
+
+        # 31.12 (v6.23.0): перенос блока карты (tool_move_area) — координаты
+        # блоков живут в конфиге (move_area.blocks), а не в коде.
+        gf5, gi5 = self._card(
+            g_nav.page('move'), "5. Перенос блоков",
+            subtitle="tool_move_area.py: ландшафт, декор, юниты, области, Rect",
+            accent=DANGER)
+        gf5.pack(fill="x", pady=4)
+        ctk.CTkLabel(
+            gi5, text="Блоки из move_area.blocks — по строке на блок:\n"
+                      "имя: i0,j0,i1,j1 -> i0,j0,i1,j1 [applied];  # — комментарий.\n"
+                      "[applied] — блок уже перенесён и пропускается.",
+            font=FONT_SMALL, justify="left", anchor="w").pack(fill="x")
+        self.t_move_area = ctk.CTkTextbox(gi5, height=110, font=FONT_MONO)
+        self.t_move_area.pack(fill="x", pady=(4, 4))
+        Tooltip(self.t_move_area,
+                "Клетки w3e: src (откуда) -> dst (куда), i0,j0,i1,j1.\n"
+                "Источник и назначение меняются местами: в источник идёт\n"
+                "чистый ландшафт назначения. Блоки с [applied] пропускаются.")
+        mvbtns = ctk.CTkFrame(gi5, fg_color="transparent")
+        mvbtns.pack(fill="x")
+        self.b_move_reload = ctk.CTkButton(
+            mvbtns, text="Из конфига", width=118, height=32,
+            font=FONT_SMALL, command=self._move_area_reload)
+        self.b_move_reload.pack(side="left", padx=(0, 4))
+        Tooltip(self.b_move_reload, "Заполнить поле из move_area.blocks\n"
+                                    "текущего файла конфига.")
+        self.b_move_save = ctk.CTkButton(
+            mvbtns, text="Сохранить в конфиг", width=168, height=32,
+            font=FONT_SMALL, command=self._move_area_save)
+        self.b_move_save.pack(side="left", padx=4)
+        Tooltip(self.b_move_save, "Разобрать строки и записать move_area.blocks\n"
+                                  "в текущий файл конфига.")
+        self.b_move_plan = ctk.CTkButton(
+            mvbtns, text="План (dry-run)", width=136, height=32,
+            font=FONT_SMALL, command=self._move_area_plan)
+        self.b_move_plan.pack(side="left", padx=4)
+        Tooltip(self.b_move_plan, "tool_move_area.py --config <конфиг> на\n"
+                                  "приёмнике: план без записи.")
+        self.b_move_apply = ctk.CTkButton(
+            mvbtns, text="Перенести (запись!)", width=166, height=32,
+            font=FONT_SMALL, fg_color=DANGER, hover_color=DANGER_H,
+            command=self._move_area_apply)
+        self.b_move_apply.pack(side="left", padx=4)
+        Tooltip(self.b_move_apply, "tool_move_area.py --config <конфиг> --apply:\n"
+                                   "перенос блоков с бэкапом карты. Сначала План.")
+        ctk.CTkLabel(
+            gi5, text="Карта — из поля «Приёмник» на вкладке Перенос; блоки\n"
+                      "сохраняются в конфиге карты (Ctrl+S тоже сохраняет).",
+            font=FONT_SMALL, justify="left", anchor="w").pack(fill="x", pady=(4, 0))
 
         # --- 08.11 (v6.4): callout «Быстрый старт» в духе Obsidian ---
         # Акцентная планка слева, краткий маршрут новичка, кнопка «Понятно»
@@ -4795,6 +4849,109 @@ class App(ctk.CTk):
             self._log('Сохранение конфига не удалось: %s' % e, 'err')
             self._toast('Сохранение не удалось: %s' % e, 'err')
 
+    # ---------- 31.12 (v6.23.0): перенос блоков (tool_move_area) ----------
+    def _move_area_fill_from_cfg(self, cfg):
+        """Заполнить редактор блоков из секции move_area объекта cfg."""
+        try:
+            blocks = tma.parse_config_blocks(cfg)
+        except Exception as e:
+            self._log('перенос блоков: move_area не читается: %s' % e, 'err')
+            blocks = []
+        self.t_move_area.delete('1.0', 'end')
+        self.t_move_area.insert('1.0', tma.format_blocks_text(blocks))
+        return blocks
+
+    def _move_area_sync_cfg(self):
+        """Разобрать текст редактора в self.cfg['move_area']['blocks']."""
+        try:
+            blocks = tma.parse_blocks_text(
+                self.t_move_area.get('1.0', 'end'))
+        except Exception as e:
+            try:
+                self._log('перенос блоков: %s' % e, 'err')
+            except Exception:
+                pass
+            return False
+        sec = self.cfg.get('move_area')
+        if not isinstance(sec, dict):
+            sec = {}
+            self.cfg['move_area'] = sec
+        sec['blocks'] = blocks
+        return True
+
+    def _move_area_reload(self):
+        try:
+            with io.open(self._cfg_path(), 'rb') as f:
+                cfg = json.load(f)
+        except Exception as e:
+            self._log('перенос блоков: конфиг не прочитан: %s' % e, 'err')
+            return
+        blocks = self._move_area_fill_from_cfg(cfg)
+        sec = cfg.get('move_area')
+        self.cfg['move_area'] = sec if isinstance(sec, dict) else {'blocks': []}
+        self._log('перенос блоков: загружено из конфига: %d'
+                  % len(blocks), 'ok')
+
+    def _move_area_save(self):
+        if not self._move_area_sync_cfg():
+            return
+        self._save_cfg_user()
+        sec = self.cfg.get('move_area') or {}
+        self._log('перенос блоков: сохранено в конфиг блоков: %d'
+                  % len(sec.get('blocks') or []), 'ok')
+
+    def _move_area_start(self, apply_):
+        if not self._move_area_sync_cfg():
+            return
+        target = self.e_tgt.get().strip()
+        if not target:
+            self._log('перенос блоков: поле «Приёмник» пустое', 'err')
+            return
+        if not os.path.isdir(target):
+            self._log('перенос блоков: нет папки карты: %s' % target, 'err')
+            return
+        if apply_:
+            q = ('Перенести блоки из move_area.blocks в карту:\n%s\n\n'
+                 'Исходные и целевые клетки меняются местами, будет '
+                 'сделан бэкап.' % target)
+            if not messagebox.askyesno('Перенос блоков', q):
+                self._log('перенос блоков: отменено пользователем', 'warn')
+                return
+        try:
+            if not self._save_cfg():
+                self._log('перенос блоков: конфиг не записан '
+                          '(битый JSON)', 'err')
+                return
+        except Exception as e:
+            self._log('перенос блоков: конфиг не записан: %s' % e, 'err')
+            return
+        cmd = [sys.executable, '-u', os.path.join(HERE, 'tool_move_area.py'),
+               target, '--config', self._cfg_path()]
+        if apply_:
+            cmd.append('--apply')
+        self._log('>>> Перенос блоков: %s'
+                  % ('запись' if apply_ else 'план (dry-run)'), 'ok')
+        self.status.configure(text='перенос блоков...')
+
+        def work():
+            try:
+                return self._run_streamed(cmd)
+            except Exception as e:
+                return (1, 'ошибка запуска: %s' % e)
+
+        def done(res):
+            code = res[0] if isinstance(res, tuple) else 1
+            self._log('>>> Перенос блоков: код %d' % code,
+                      'ok' if code == 0 else 'err')
+            self.status.configure(text='готов')
+        self._bg(work, done)
+
+    def _move_area_plan(self):
+        self._move_area_start(False)
+
+    def _move_area_apply(self):
+        self._move_area_start(True)
+
     def report_callback_exception(self, exc, val, tb):
         """22.10: НИКАКИХ молчаливых смертей коллбэков tkinter. Прежде
         исключение в GUI-команде уходило в stderr под pythonw (его нет),
@@ -5574,6 +5731,9 @@ class App(ctk.CTk):
         _cmp['cats'] = {c: bool(v.get()) for c, v in self.v_cmp_cats.items()}
         _cmp['all_tables'] = bool(self.v_cmp_all.get())
         _cmp['files'] = bool(self.v_cmp_files.get())
+        # 31.12 (v6.23.0): блоки переноса из редактора -> move_area.blocks
+        if getattr(self, 't_move_area', None) is not None:
+            self._move_area_sync_cfg()
         return cfg
 
     def _save_cfg(self, force=False):
@@ -5703,6 +5863,9 @@ class App(ctk.CTk):
         # 26.10: extend_tiles — восстановление
         self.e_w3e_extend.delete(0, 'end')
         self.e_w3e_extend.insert(0, ', '.join(_w3e_cfg.get('extend_tiles', [])))
+        # 31.12 (v6.23.0): блоки переноса move_area -> редактор
+        if getattr(self, 't_move_area', None) is not None:
+            self._move_area_fill_from_cfg(self.cfg)
         self.v_ts.set(self.cfg.get('testspawn', {}).get('enabled', False))
         self.e_ts.delete(0, 'end'); self.e_ts.insert(0, ', '.join(self.cfg.get('testspawn', {}).get('heroes', [])))
         # 03.11: предметы спавна — восстановление. items бывает true/false
