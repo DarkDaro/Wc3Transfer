@@ -9,7 +9,9 @@
 #                       item_radius: радиус круга предметов (умолч. 500)}
 # 04.11: сетка спавна и радиус предметов из конфига (были вшиты — при
 # сотнях героев или спавне в узкой зоне приёмника требовалась правка кода).
-# Выход: <target>/trigger/<deploy_to>/90-TestSpawn.j
+# Выход: <target>/trigger/<deploy_to>/<deploy_to> 90-TestSpawn.j
+# 02.01: имя с префиксом deploy_to — иначе у зон одинаковый basename
+# и verify ругается дубликатами имён файлов в trigger/.
 import io, os, sys, json, re
 
 import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work
@@ -150,7 +152,8 @@ def main():
     body = chr(10).join(lines) + chr(10)
     # 04.11 (аудит): минимальный конфиг без секции code ронял этап KeyError
     deploy_to = (cfg.get('code') or {}).get('deploy_to') or cfgwork.default_deploy(cfg)
-    out = os.path.join(tgt, 'trigger', deploy_to, '90-TestSpawn.j')
+    out = os.path.join(tgt, 'trigger', deploy_to,
+                       deploy_to + ' 90-TestSpawn.j')
     if dry:
         print('(dry-run) TestSpawn: %d героев, %d предметов -> %s' % (len(hmap), len(items), out))
     else:

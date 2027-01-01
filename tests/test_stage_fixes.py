@@ -234,6 +234,52 @@ check('stage_code: кириллический родной триггер не �
 check('stage_code: war3map не даёт ложного «совпадают по значению»',
       'совпадают по значению' not in buf.getvalue(), buf.getvalue()[-400:])
 
+# 02.01: дубль basename в ДРУГОЙ папке приёмника — файл уходит в <entry>
+# с префиксом папки (verify считает дубли имён по всему trigger/).
+tmpd = tempfile.mkdtemp(prefix='stfix_dupbase_')
+srcd = os.path.join(tmpd, 'donor')
+tgtd = os.path.join(tmpd, 'target')
+wr(os.path.join(srcd, 'trigger', '19-Аз', '3-WaterShield.j'),
+   'function Trig_WaterShield_Actions takes nothing returns nothing\r\n'
+   'endfunction\r\nfunction InitTrig_WaterShield takes nothing returns nothing\r\n'
+   'endfunction\r\n')
+wr(os.path.join(tgtd, 'trigger', '104-Морской', '3-WaterShield.j'),
+   'function InitTrig_WaterShield takes nothing returns nothing\r\nendfunction\r\n')
+wr(os.path.join(tgtd, 'trigger', 'catalog.lml'),
+   "'FW': 'FW'\n104-Морской: Морской\n    '3-WaterShield': 'WaterShield'\n")
+cfgd = os.path.join(tmpd, 'c.json')
+wr(cfgd, json.dumps({
+    'source': srcd.replace('\\', '/'),
+    'target': tgtd.replace('\\', '/'),
+    'mapping': {'pkl': 'transfer_mapping.pkl'},
+    'code': {
+        'enabled': True,
+        'folders': 'folders_rename',
+        'deploy_to': 'FW',
+        'include_monolith': False,
+        'shift_coords': {'enabled': False, 'dx': 0.0, 'dy': 0.0},
+        'func_prefix': 'FW',
+        'func_prefix_enabled': True,
+        'update_catalog': True,
+        'null_broken_gguits': False,
+        'allow_b': True,
+        'header_mode': 'append',
+    },
+}, ensure_ascii=False))
+wr(cfgwork.file(cfgd, 'transfer_mapping.json'), '{}')
+sys.argv = ['stage_code.py', cfgd]
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf):
+    stage_code.main()
+dup_same = os.path.join(tgtd, 'trigger', '19-Аз', '3-WaterShield.j')
+dup_pref = os.path.join(tgtd, 'trigger', 'FW', '19-Аз 3-WaterShield.j')
+check('stage_code: дубль basename в другой папке получил префикс',
+      (not os.path.exists(dup_same)) and os.path.exists(dup_pref),
+      buf.getvalue()[-500:])
+check('stage_code: родной файл с тем же basename не тронут',
+      os.path.exists(os.path.join(tgtd, 'trigger', '104-Морской',
+                                  '3-WaterShield.j')))
+
 
 # ---------- C2. stage_code: монолит дедупится до префикса ----------
 tmpm = tempfile.mkdtemp(prefix='stfix_mono_')

@@ -4,11 +4,14 @@
 Запуск: python3 tests/test_jass_eol.py — коды 0/1. Офлайн.
 """
 import io
+import json
 import os
 import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import cfgwork  # noqa: E402
+import stage_testspawn  # noqa: E402
 import stage_triggers as st  # noqa: E402
 import tool_preflight as tp  # noqa: E402
 
@@ -47,6 +50,33 @@ def main():
                      encoding='utf-8').read()
     check('stage_testspawn пишет .j через jass_crlf',
           'jass_crlf(body)' in ts_src)
+
+    # 02.01: имя файла TestSpawn с префиксом deploy_to (без дублей имён)
+    tmpt = tempfile.mkdtemp(prefix='testspawn_pref_')
+    srct = os.path.join(tmpt, 'donor')
+    tgtt = os.path.join(tmpt, 'target')
+    os.makedirs(os.path.join(srct, 'table'))
+    os.makedirs(tgtt)
+    io.open(os.path.join(srct, 'table', 'unit.ini'), 'wb').write(
+        b'[H001]\nName=Test\n')
+    cfgp = os.path.join(tmpt, 'c.json')
+    io.open(cfgp, 'wb').write(json.dumps({
+        'source': srct.replace('\\', '/'),
+        'target': tgtt.replace('\\', '/'),
+        'mapping': {'pkl': 'transfer_mapping.pkl'},
+        'code': {'deploy_to': 'FW'},
+        'testspawn': {'enabled': True, 'heroes': ['H001'], 'items': False,
+                      'rect': 'center'},
+    }, ensure_ascii=False).encode('utf-8'))
+    mp_p = cfgwork.file(cfgp, 'transfer_mapping.json')
+    os.makedirs(os.path.dirname(mp_p), exist_ok=True)
+    io.open(mp_p, 'wb').write(json.dumps({'unit:H001': 'H002'}).encode('utf-8'))
+    sys.argv = ['stage_testspawn.py', cfgp]
+    stage_testspawn.main()
+    new_ts = os.path.join(tgtt, 'trigger', 'FW', 'FW 90-TestSpawn.j')
+    old_ts = os.path.join(tgtt, 'trigger', 'FW', '90-TestSpawn.j')
+    check('stage_testspawn: имя файла с префиксом deploy_to',
+          os.path.isfile(new_ts) and not os.path.exists(old_ts))
 
     print('ВСЕ ПРОВЕРКИ ПРОЙДЕНЫ' if OK else 'ЕСТЬ ПРОВАЛЫ')
     return 0 if OK else 1

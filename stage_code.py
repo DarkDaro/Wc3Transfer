@@ -1624,11 +1624,19 @@ def main():
     def _folder_dst(folder, fname):
         # 26.10: файл в папке донора. В folders_rename занятое чужое имя
         # (файла нет в нашем манифесте) не затирается: файл уходит в <entry>.
+        # 02.01: то же при совпадении basename с чужим файлом в другой
+        # папке или с уже занятым именем нашего же донора.
         rel = os.path.join('trigger', folder, fname)
-        if folders_mode == 'folders_rename':
-            key = rel.replace(os.sep, '/')
-            if os.path.exists(os.path.join(tgt, rel)) and key not in old_files:
-                return os.path.join('trigger', entry_name, folder + ' ' + fname)
+        key = rel.replace(os.sep, '/')
+        fb = fname.lower()
+        own = _own_base.setdefault(fb, set())
+        clash_same = (folders_mode == 'folders_rename'
+                      and os.path.exists(os.path.join(tgt, rel))
+                      and key not in old_files)
+        clash_dup = (fb in _foreign_base or bool(own - {key}))
+        own.add(key)
+        if clash_same or clash_dup:
+            return os.path.join('trigger', entry_name, folder + ' ' + fname)
         return rel
 
     # 22.10: конфликты имён триггеров донора со значениями каталога
@@ -1666,6 +1674,19 @@ def main():
     # каталога, поэтому список читается сразу вместе с манифестом.
     old_m = old_m0
     old_files = set((old_m or {}).get('files') or [])
+    # 02.01: verify считает дубли имён файлов по всему trigger/ (basename),
+    # поэтому чужой файл с тем же именем в ДРУГОЙ папке — тоже конфликт;
+    # такой файл донора уходит в <entry> с префиксом папки.
+    _own_base = {}
+    _foreign_base = set()
+    _trig_root = os.path.join(tgt, 'trigger')
+    if os.path.isdir(_trig_root):
+        for _rp, _ds, _fs in os.walk(_trig_root):
+            for _f in _fs:
+                _rel = os.path.relpath(
+                    os.path.join(_rp, _f), tgt).replace(os.sep, '/')
+                if _rel not in old_files:
+                    _foreign_base.add(_f.lower())
     prev_secs = {deploy_to, entry_name}
     if old_m0 and old_m0.get('catalog_entries'):
         prev_secs.update(str(e) for e in old_m0['catalog_entries'])
