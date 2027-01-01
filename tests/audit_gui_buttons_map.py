@@ -63,9 +63,10 @@ SCHEMA = [
     ('b_import_trig', 'Триггеры и код', 2, '_import_trig_window'),
     ('b_split_mono',  'Триггеры и код', 3, '_split_mono_window'),
     ('b_shift_coords','Триггеры и код', 4, '_shift_coords_window'),
-    # «Отчёты и прочее» (0-1)
+    # «Отчёты и прочее» (0-2)
     ('b_manifest',    'Отчёты и прочее', 0, '_manifest'),
     ('b_openfolder',  'Отчёты и прочее', 1, '_open_here'),
+    ('b_w3o',         'Отчёты и прочее', 2, '_w3o_window'),
 
     # === Pack-группы (ab/CTkButton, без pos; группа по родителю) ===
     # «Перенос-1» (row1): подготовка

@@ -46,7 +46,7 @@ import tool_move_area as tma  # 31.12 (v6.23.0): перенос блоков и�
 # 07.11: версия приложения — в заголовке окна, шапке и на вкладке
 # «Настройки». Правило: любое изменение transfer_gui_ctk.py повышает
 # версию (фича — второй разряд, фикс/правка — третий) в том же коммите.
-APP_VERSION = '6.25.0'
+APP_VERSION = '6.26.0'
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(HERE, 'transfer_config.json')
@@ -3858,6 +3858,17 @@ class App(ctk.CTk):
         # перекрывала «Манифест» (группа «Отчёты и прочее»).
         self.b_openfolder = ab_svc('Отчёты и прочее', "Открыть папку",
                                    self._open_here, pos=1)
+        # 02.01 (v6.26.0): конвертер .w3o -> JSON (tool_w3o_to_json.py).
+        # Отдельное окно: .w3o экспортируется из редактора WC3 заранее,
+        # файл только читается, карта и конфиг не трогаются.
+        self.b_w3o = ab_svc('Отчёты и прочее', "Объекты .w3o -> JSON...",
+           self._w3o_window,
+           "Конвертер .w3o (экспорт всех объектов из редактора WC3) в JSON\n"
+           "по таблицам: units/items/destructables/doodads/abilities/buffs/\n"
+           "upgrades + settings.json. .w3o только читается, карта и конфиг\n"
+           "не изменяются. Полные поля: база template/Custom + дельта parent.\n"
+           "Исходники: Редактор объектов -> Файл -> Экспорт данных объектов.",
+           pos=2)
         # 05.11 (аудит): «Области (w3r, pos=1)
         # переехала из «Отчётов и прочее» в «Проверка и чистка»
         # (05.11 вечер 5: pos 8 — после «Мусор: проверить...»,
@@ -3893,7 +3904,7 @@ class App(ctk.CTk):
                           self.b_baknew, self.b_bakrestore, self.b_ggfix,
                           self.b_rawconv, self.b_deob, self.b_import_trig,
                           self.b_split_mono, self.b_shift_coords, self.b_manifest,
-                          self.b_openfolder]
+                          self.b_openfolder, self.b_w3o]
 
         # --- 07.11 (v6.2.0): вкладка «Настройки» — настройки ПРОГРАММЫ ---
         # По образцу настроек TextTools: отдельная вкладка с версией,
@@ -7202,6 +7213,26 @@ class App(ctk.CTk):
             cmd.append('--vars')
         if apply_:
             cmd.append('--apply')
+        return cmd
+
+    def _cmd_w3o_to_json(self, vals, pretty=False, delta=False, base=True):
+        # 02.01 (v6.26.0): tool_w3o_to_json <файл> [-o папка] [--pretty]
+        # [--delta] [--no-base]. Файл .w3o (или одиночный w3u/w3t/...)
+        # только читается; вывод — папка с JSON по таблицам.
+        f = (vals[0] if vals else '').strip().strip('"')
+        if not f:
+            raise ValueError('Укажи файл .w3o (экспорт объектов из редактора WC3).')
+        out = (str(vals[1]).strip().strip('"') if len(vals) > 1 else '')
+        cmd = [sys.executable, '-u',
+               os.path.join(HERE, 'tool_w3o_to_json.py'), f]
+        if out:
+            cmd += ['-o', out]
+        if pretty:
+            cmd.append('--pretty')
+        if delta:
+            cmd.append('--delta')
+        if not base:
+            cmd.append('--no-base')
         return cmd
 
     def _cmd_j_eol_fix(self, vals, apply_=False, lf_only=False):
@@ -11940,6 +11971,209 @@ class App(ctk.CTk):
         return win
 
     # 03.11: тест-карта (--make-test-map) — диагностика крашей
+
+    # 02.01 (v6.26.0): экспорт объектов .w3o -> JSON по таблицам.
+    # Окно отдельное (редактор WC3 нужен только для экспорта .w3o),
+    # источник только читается; результат — своя папка с JSON.
+    def _w3o_window(self):
+        w0 = self._win_existing('w3o_json')
+        if w0 is not None:
+            return w0
+        win = ctk.CTkToplevel(self)
+        win.title('Объекты .w3o -> JSON (только чтение)')
+
+        def _front():
+            try:
+                win.lift()
+                win.focus_force()
+            except Exception:
+                pass
+        win.after(200, _front)
+
+        st = self.cfg.get('w3o_tool') or {}
+        top, ti = self._card(
+            win, 'Источник и папка JSON',
+            subtitle='.w3o только читается: исходный файл, карта и конфиг '
+                     'не изменяются')
+        top.pack(fill='x', padx=8, pady=6)
+        ctk.CTkLabel(
+            ti,
+            text='Файл .w3o экспортируется заранее в редакторе WC3:\n'
+                 'Редактор объектов -> Файл -> Экспорт данных всех объектов.\n'
+                 'На этом шаге редактор не нужен; поддерживаются также\n'
+                 'одиночные .w3u/.w3t/.w3b/.w3d/.w3a/.w3h/.w3q.',
+            font=FONT_MICRO, text_color=T('muted'), justify='left',
+            anchor='w').pack(fill='x', pady=(0, 4))
+
+        row = ctk.CTkFrame(ti, fg_color='transparent')
+        row.pack(fill='x')
+        ctk.CTkLabel(row, text='Файл .w3o:', font=FONT_SMALL).pack(side='left')
+        e_file = ctk.CTkEntry(row, font=FONT_MONO, height=30)
+        e_file.pack(side='left', fill='x', expand=True, padx=6)
+        e_file.insert(0, st.get('last_file', '') or '')
+
+        row2 = ctk.CTkFrame(ti, fg_color='transparent')
+        row2.pack(fill='x', pady=(6, 0))
+        ctk.CTkLabel(row2, text='Папка JSON:', font=FONT_SMALL).pack(side='left')
+        e_out = ctk.CTkEntry(row2, font=FONT_MONO, height=30)
+        e_out.pack(side='left', fill='x', expand=True, padx=6)
+        e_out.insert(0, st.get('last_out', '') or '')
+
+        def _pick_file():
+            d = filedialog.askopenfilename(
+                initialdir=os.path.dirname(e_file.get().strip()) or HERE,
+                filetypes=[('Экспорт объектов WC3', '*.w3o'),
+                           ('Файлы объектов',
+                            '*.w3u *.w3t *.w3b *.w3d *.w3a *.w3h *.w3q'),
+                           ('Все файлы', '*.*')])
+            if d:
+                e_file.delete(0, 'end')
+                e_file.insert(0, d.replace('/', '\\'))
+                if not e_out.get().strip():
+                    e_out.insert(0, os.path.splitext(d)[0] + '_json')
+
+        def _pick_out():
+            d = filedialog.askdirectory(
+                initialdir=e_out.get().strip() or HERE)
+            if d:
+                e_out.delete(0, 'end')
+                e_out.insert(0, d.replace('/', '\\'))
+
+        ctk.CTkButton(row, text='...', width=36, height=30,
+                      command=_pick_file).pack(side='left')
+        ctk.CTkButton(row2, text='...', width=36, height=30,
+                      command=_pick_out).pack(side='left')
+        Tooltip(e_file, 'Файл .w3o из редактора WC3 (или одиночный w3u/w3t/\n'
+                        'w3b/w3d/w3a/w3h/w3q). Только чтение.')
+        Tooltip(e_out, 'Куда писать JSON (settings.json + units.json и т.д.).\n'
+                       'Пусто = <файл>_json рядом с файлом .w3o.')
+
+        v_pretty = tk.BooleanVar(value=bool(st.get('pretty', False)))
+        v_delta = tk.BooleanVar(value=bool(st.get('delta', False)))
+        v_base = tk.BooleanVar(value=bool(st.get('base', True)))
+
+        def _save_params(_v=None):
+            c = self.cfg.setdefault('w3o_tool', {})
+            c['last_file'] = e_file.get().strip()
+            c['last_out'] = e_out.get().strip()
+            c['pretty'] = bool(v_pretty.get())
+            c['delta'] = bool(v_delta.get())
+            c['base'] = bool(v_base.get())
+            self._save_cfg()
+
+        cb_pretty = ctk.CTkCheckBox(
+            ti, text='Читаемый JSON (--pretty)', variable=v_pretty,
+            font=FONT_SMALL, command=_save_params,
+            checkbox_width=18, checkbox_height=18)
+        cb_pretty.pack(anchor='w', pady=(8, 0))
+        Tooltip(cb_pretty, 'JSON с отступами; файлы больше, но удобно смотреть.')
+        cb_delta = ctk.CTkCheckBox(
+            ti, text='Добавить raw-модификации (--delta)', variable=v_delta,
+            font=FONT_SMALL, command=_save_params,
+            checkbox_width=18, checkbox_height=18)
+        cb_delta.pack(anchor='w')
+        Tooltip(cb_delta, 'Поле modifications: исходные записи .w3o как есть.')
+        cb_base = ctk.CTkCheckBox(
+            ti, text='Полные поля: база template/Custom + дельта parent',
+            variable=v_base, font=FONT_SMALL, command=_save_params,
+            checkbox_width=18, checkbox_height=18)
+        cb_base.pack(anchor='w')
+        Tooltip(cb_base, 'Снять = --no-base: только дельта из файла, без\n'
+                         'стандартных полей базовых объектов.')
+        e_file.bind('<FocusOut>', lambda _e: _save_params())
+        e_out.bind('<FocusOut>', lambda _e: _save_params())
+
+        out = ctk.CTkTextbox(win, font=FONT_MONO, height=190)
+        out.pack(fill='both', expand=True, padx=8, pady=6)
+        out.insert('1.0',
+            'Объекты .w3o -> JSON (tool_w3o_to_json.py)\n\n'
+            'Что делает: читает .w3o (экспорт всех объектов из редактора WC3)\n'
+            'и пишет каталог JSON по таблицам:\n'
+            '  settings.json, units.json, items.json, destructables.json,\n'
+            '  doodads.json, abilities.json, buffs.json, upgrades.json.\n\n'
+            'Поля полные: базовые значения из template/Custom/*.ini плюс\n'
+            'дельта цепочки parent (raw 4cc -> имя поля по MetaData.slk).\n'
+            'Уровневые поля способностей/улучшений/декораций — массивы уровней.\n\n'
+            'ВАЖНО: .w3o только читается. Исходный файл, карта и конфиг\n'
+            'не изменяются; результат кладётся в отдельную папку JSON.\n')
+        out.configure(state='disabled')
+
+        def _run_w3o():
+            f = e_file.get().strip().strip('"')
+            if not f:
+                self._toast('Укажи файл .w3o', kind='err')
+                return
+            if not os.path.isfile(f):
+                self._toast('Файл не найден: %s' % f, kind='err')
+                return
+            o = e_out.get().strip().strip('"')
+            if not o:
+                o = os.path.splitext(f)[0] + '_json'
+                e_out.delete(0, 'end')
+                e_out.insert(0, o)
+            _save_params()
+            try:
+                cmd = self._cmd_w3o_to_json(
+                    [f, o], pretty=bool(v_pretty.get()),
+                    delta=bool(v_delta.get()), base=bool(v_base.get()))
+            except ValueError as ex:
+                self._toast(str(ex), kind='err')
+                return
+            out.configure(state='normal')
+            out.delete('1.0', 'end')
+            out.configure(state='disabled')
+
+            def show(msg):
+                out.configure(state='normal')
+                out.insert('end', msg + '\n')
+                out.see('end')
+                out.configure(state='disabled')
+
+            def work():
+                try:
+                    return self._run_streamed(cmd)
+                except Exception as e:
+                    return (1, 'ошибка запуска: %s' % e)
+
+            def done(res):
+                code = res[0] if isinstance(res, tuple) else 1
+                text = res[1] if isinstance(res, tuple) else ''
+                show(text)
+                show('>>> код выхода: %d' % code)
+                self._log('>>> .w3o -> JSON (%s): код %d' % (f, code),
+                          'ok' if code == 0 else 'err')
+                if code == 0:
+                    show('Результат (только чтение исходника): %s' % o)
+                    self._toast('Объекты .w3o -> JSON: готово', kind='ok')
+                else:
+                    self._toast('Объекты .w3o -> JSON: ошибка %d' % code,
+                                kind='err')
+            self._bg(work, done)
+
+        def _open_out():
+            o = e_out.get().strip().strip('"')
+            if o and os.path.isdir(o):
+                try:
+                    os.startfile(o)
+                    return
+                except Exception as e:
+                    self._toast('Не открыть папку: %s' % e, kind='err')
+                    return
+            self._toast('Папка JSON ещё не создана', kind='info')
+
+        rowb = ctk.CTkFrame(win, fg_color='transparent')
+        rowb.pack(fill='x', padx=8, pady=(6, 0))
+        ctk.CTkButton(rowb, text='Конвертировать', width=140, height=30,
+                      fg_color=OKGREEN, hover_color=OKGREEN_H,
+                      command=_run_w3o).pack(side='left', padx=3)
+        ctk.CTkButton(rowb, text='Открыть папку JSON', width=150, height=30,
+                      command=_open_out).pack(side='left', padx=3)
+        ctk.CTkLabel(rowb, text='.w3o только читается',
+                     font=FONT_MICRO, text_color=T('muted')).pack(
+                         side='left', padx=(10, 0))
+        self._fit_toplevel(win, min_w=760, min_h=560)
+        self._win_reg('w3o_json', win)
+        return win
 
     def _open_here(self):
         try:
