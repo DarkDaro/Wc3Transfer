@@ -201,7 +201,8 @@
     },
     "sounds": true,
     "toast": true,
-    "integrity_on_start": false
+    "integrity_on_start": false,
+    "autosave_min": 5
   },
   "cleanup": {
     "last_dir": "C:/AgentLetta/LOWSLOWSG1",

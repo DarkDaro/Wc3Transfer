@@ -83,7 +83,8 @@
     "func_prefix_enabled": true,
     "map_units": true,
     "use_geometry_map": true,
-    "map_regions": true
+    "map_regions": true,
+    "only_dirs": []
   },
   "geometry": {
     "enabled": true,
@@ -193,7 +194,8 @@
     },
     "sounds": true,
     "toast": true,
-    "integrity_on_start": false
+    "integrity_on_start": false,
+    "autosave_min": 5
   },
   "cleanup": {
     "last_dir": "C:/AgentLetta/LOWSLOWSG1",

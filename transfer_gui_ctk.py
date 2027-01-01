@@ -46,7 +46,7 @@ import tool_move_area as tma  # 31.12 (v6.23.0): перенос блоков и�
 # 07.11: версия приложения — в заголовке окна, шапке и на вкладке
 # «Настройки». Правило: любое изменение transfer_gui_ctk.py повышает
 # версию (фича — второй разряд, фикс/правка — третий) в том же коммите.
-APP_VERSION = '6.24.0'
+APP_VERSION = '6.25.0'
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(HERE, 'transfer_config.json')
@@ -999,6 +999,10 @@ class App(ctk.CTk):
         self._accented = []
         # 08.11 (v6.4): callout «Быстрый старт» скрыт в этой сессии
         self._onb_dismissed = False
+        # 02.01 (v6.25.0): автосохранение конфига — id таймера и отпечаток
+        # последнего записанного состояния (см. _autosave_tick)
+        self._autosave_after = None
+        self._last_saved_sig = None
 
         # 04.11: восстановить последний выбранный конфиг ДО _build() —
         # селектор покажет его, а _load_cfg прочитает именно его.
@@ -1281,6 +1285,14 @@ class App(ctk.CTk):
                     p.terminate()
             except Exception:
                 pass
+        # 02.01 (v6.25.0): снять таймер автосохранения до уничтожения окна
+        aid = getattr(self, '_autosave_after', None)
+        if aid is not None:
+            try:
+                self.after_cancel(aid)
+            except Exception:
+                pass
+            self._autosave_after = None
         self.destroy()
 
     def _run_streamed(self, cmd, prefix='  ', on_line=None, timeout=None):
@@ -3979,6 +3991,21 @@ class App(ctk.CTk):
                        "Один прогон за сессию; ВНИМАНИЕ не считается\n"
                        "провалом. По умолчанию ВЫКЛ. Хранится в конфиге:\n"
                        "gui.integrity_on_start.")
+        # 02.01 (v6.25.0): автосохранение конфига раз в N минут
+        st_row_auto = ctk.CTkFrame(sti1, fg_color="transparent")
+        st_row_auto.pack(fill="x", pady=(8, 0))
+        ctk.CTkLabel(st_row_auto, text="Автосохранение конфига, мин (0 = выкл):",
+                     font=FONT_SMALL).pack(side="left")
+        self.e_autosave = ctk.CTkEntry(st_row_auto, font=FONT_MONO,
+                                       width=64, height=26)
+        self.e_autosave.pack(side="left", padx=6)
+        self.e_autosave.insert(0, "5")
+        Tooltip(self.e_autosave,
+                "Раз в сколько минут автоматически записывать текущие\n"
+                "настройки в JSON-конфиг, если они изменились.\n"
+                "0 = выключить автосохранение; по умолчанию 5 минут.\n"
+                "Во время прогона и при битом конфиге запись\n"
+                "пропускается. Хранится в конфиге: gui.autosave_min.")
 
         # 01.12 (v6.10.0): карточка «Словари приложения» — статус и
         # докачка dictionaries/*.yaml из окна. В yaml живут ТОЛЬКО
@@ -5832,6 +5859,14 @@ class App(ctk.CTk):
         cfg['gui']['integrity_on_start'] = bool(
             getattr(self, 'v_istart', None) is not None
             and self.v_istart.get())
+        # 02.01 (v6.25.0): автосохранение раз в N минут (0 = выкл)
+        if getattr(self, 'e_autosave', None) is not None:
+            try:
+                cfg['gui']['autosave_min'] = max(0.0, float(
+                    self.e_autosave.get().replace(',', '.') or 5))
+            except ValueError:
+                self._log('автосохранение: «%s» не число, в конфиге '
+                          'прежнее значение' % self.e_autosave.get(), 'warn')
         cfg['gui']['log_font'] = self.log_size
         cfg['gui']['theme'] = APPEARANCE
         cfg['gui']['high_contrast'] = bool(
@@ -5923,6 +5958,15 @@ class App(ctk.CTk):
         ставит только _save_cfg_user после подтверждения). Возвращает
         True при записи; False — если файл намеренно не тронут."""
         self._collect_cfg()
+        ok = self._write_cfg(force=force)
+        if ok:
+            # 02.01 (v6.25.0): интервал автосохранения мог измениться
+            self._schedule_autosave()
+        return ok
+
+    def _write_cfg(self, force=False):
+        """Запись self.cfg на диск без _collect_cfg (см. _save_cfg и
+        _autosave_tick). Помечает состояние записанным для автосохранения."""
         if getattr(self, '_cfg_broken', False) and not force:
             # 25.10: битый JSON остаётся на диске, работаем в памяти
             self._log('конфиг НЕ записан: файл не читается (битый JSON). '
@@ -5938,9 +5982,93 @@ class App(ctk.CTk):
             self._toast('Не удалось записать конфиг: %s' % e, 'err')
             raise
         self._cfg_broken = False
+        self._last_saved_sig = self._cfg_sig()
         return True
         # 19.09 (вечер): убран _log — «конфиг сохранён» замусоривал
         # журнал при каждом действии (5+ раз за прогон)
+
+    # ---------- 02.01 (v6.25.0): автосохранение конфига раз в N минут ----------
+
+    def _cfg_sig(self):
+        """Отпечаток self.cfg для проверки «есть ли что сохранять»."""
+        try:
+            return json.dumps(self.cfg, sort_keys=True, ensure_ascii=False,
+                              separators=(',', ':'))
+        except Exception:
+            return None
+
+    def _autosave_ms(self):
+        """Интервал автосохранения в мс по gui.autosave_min (0 = выкл)."""
+        try:
+            m = float(self.cfg.get('gui', {}).get('autosave_min', 5))
+        except (TypeError, ValueError):
+            m = 5.0
+        if m <= 0:
+            return 0
+        return max(1000, int(m * 60000))
+
+    def _is_busy(self):
+        """Идёт ли прогон или сервисный инструмент (автосохранение ждёт)."""
+        if getattr(self, 'running', False):
+            return True
+        for attr in ('_proc', '_tool_proc'):
+            p = getattr(self, attr, None)
+            if p is None:
+                continue
+            try:
+                if p.poll() is None:
+                    return True
+            except Exception:
+                pass
+        return False
+
+    def _schedule_autosave(self):
+        """Перезапустить таймер автосохранения по текущему интервалу."""
+        aid = getattr(self, '_autosave_after', None)
+        if aid is not None:
+            try:
+                self.after_cancel(aid)
+            except Exception:
+                pass
+            self._autosave_after = None
+        ms = self._autosave_ms()
+        if ms > 0:
+            try:
+                self._autosave_after = self.after(ms, self._autosave_tick)
+            except Exception:
+                self._autosave_after = None
+
+    def _autosave_tick(self):
+        """Тик автосохранения: пишет конфиг, только если настройки
+        изменились. Битый JSON и время прогона пропускаются (файл не
+        трогается), следующий тик — по расписанию."""
+        self._autosave_after = None
+        try:
+            if self._autosave_ms() <= 0:
+                return  # 0 = выключено (таймер мог сработать до смены интервала)
+            if not getattr(self, '_cfg_broken', False) and not self._is_busy():
+                try:
+                    self._collect_cfg()
+                except Exception as e:
+                    self._log('автосохранение: сбор настроек не удался: %s'
+                              % e, 'warn')
+                else:
+                    sig = self._cfg_sig()
+                    if sig is not None and sig != self._last_saved_sig:
+                        try:
+                            if self._write_cfg():
+                                self._log('автосохранение: конфиг записан (%s)'
+                                          % os.path.basename(self._cfg_path()),
+                                          None)
+                        except Exception:
+                            pass  # _write_cfg уже записал ошибку в журнал/тост
+        except Exception as e:
+            try:
+                self._log('автосохранение: сбой: %s' % e, 'warn')
+            except Exception:
+                pass
+        finally:
+            self._schedule_autosave()
 
     def _load_cfg(self):
         if not os.path.exists(self._cfg_path()):
@@ -6193,6 +6321,12 @@ class App(ctk.CTk):
         self.v_autolog.set(g.get('autolog', False))
         # 21.11 (v6.8.0, N1): целостность при старте (по умолчанию ВЫКЛ)
         self.v_istart.set(bool(g.get('integrity_on_start', False)))
+        # 02.01 (v6.25.0): автосохранение раз в N минут (нет ключа = 5)
+        _auto = g.get('autosave_min', 5)
+        self.e_autosave.delete(0, 'end')
+        self.e_autosave.insert(0, ('%g' % _auto)
+                               if isinstance(_auto, (int, float))
+                               else str(_auto))
         # 02.01 (v6.24.0): высокий контраст — конфиг -> переключатель/вид
         _hc_val = bool(g.get('high_contrast', False))
         if getattr(self, 'v_hc', None) is not None:
@@ -6283,6 +6417,21 @@ class App(ctk.CTk):
             self._paint_accent_swatches()
         except Exception:
             pass
+        # 02.01 (v6.25.0): отпечаток загруженного состояния — автосохранение
+        # пишет файл, только когда настройки реально изменились. Тихая
+        # нормализация через _collect_cfg: первый тик не перезаписывает
+        # файл впустую из-за разницы типов/форматов.
+        _log_keep = self._log
+        self._log = lambda *a, **k: None
+        try:
+            try:
+                self._collect_cfg()
+            except Exception:
+                pass
+            self._last_saved_sig = self._cfg_sig()
+        finally:
+            self._log = _log_keep
+        self._schedule_autosave()
 
     # ---------- 08.11 (v6.4): callout «Быстрый старт» ----------
 

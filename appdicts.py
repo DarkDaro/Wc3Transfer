@@ -103,7 +103,7 @@ FALLBACK_DEFAULTS = {
                       'import': True, 'code': True, 'code_cut': True, 'geometry': False,
                       'testspawn': False, 'verify': True, 'globals': True},
     'gui': {'autolog': True, 'log_font': 9, 'theme': 'dark',
-            'toast': True, 'sounds': True},
+            'toast': True, 'sounds': True, 'autosave_min': 5},
     # 23.12: все галочки GUI живут в конфиге карты
     'verify_check': {'jass': True, 'globals': True, 'regions': True,
                      'trig': True, 'native_warn': False},

@@ -13,6 +13,9 @@
 #      строка игнорируется).
 #   D. Высокий контраст (02.01, v6.24.0): переключатель, палитра, запись
 #      в gui.high_contrast, чтение флага, блокировка во время прогона.
+#   E. Автосохранение конфига раз в N минут (02.01, v6.25.0): интервал
+#      gui.autosave_min, 0 = выкл, запись только при изменениях, пропуск
+#      битого конфига и времени прогона.
 # Конфиг приложения бэкапится байт-в-байт и возвращается на место.
 # Запуск: bash scripts/run_tests.sh (Xvfb поднимается сам).
 # Коды: 0 — пройден, 1 — провал, 3 — среда (нет GUI-стека/дисплея).
@@ -53,6 +56,15 @@ def _check(name, cond, detail=''):
 
 def _deepcopy(obj):
     return json.loads(json.dumps(obj))
+
+
+def _json_file(path):
+    with io.open(path, 'rb') as f:
+        return json.loads(f.read().decode('utf-8'))
+
+
+def _tb_text(widget):
+    return widget.get('1.0', 'end').rstrip('\n')
 
 
 def main():
@@ -266,6 +278,91 @@ def main():
                and g._PAL['bg'][0] == '#fbfbfa'
                and app.v_hc.get() is False,
                repr((g.HIGH_CONTRAST, g._PAL.get('bg'), app.v_hc.get())))
+
+        # ---------- E. Автосохранение конфига (02.01, v6.25.0) ----------
+        _check('E1 таймер автосохранения запущен после загрузки',
+               app._autosave_after is not None
+               and app._last_saved_sig is not None,
+               repr((app._autosave_after, app._last_saved_sig is not None)))
+        _check('E2 интервал по умолчанию 5 мин -> 300000 мс',
+               app._autosave_ms() == 300000, repr(app._autosave_ms()))
+        app.e_autosave.delete(0, 'end')
+        app.e_autosave.insert(0, '2.5')
+        app._collect_cfg()
+        _check('E3 интервал 2.5 пишется в gui.autosave_min',
+               app.cfg.get('gui', {}).get('autosave_min') == 2.5,
+               repr(app.cfg.get('gui', {}).get('autosave_min')))
+        _check('E4 интервал 2.5 -> 150000 мс',
+               app._autosave_ms() == 150000, repr(app._autosave_ms()))
+        app.e_autosave.delete(0, 'end')
+        app.e_autosave.insert(0, 'мусор')
+        app._collect_cfg()
+        _check('E5 мусорный интервал оставляет прежнее значение',
+               app.cfg.get('gui', {}).get('autosave_min') == 2.5,
+               repr(app.cfg.get('gui', {}).get('autosave_min')))
+        app.e_autosave.delete(0, 'end')
+        app.e_autosave.insert(0, '0')
+        app._collect_cfg()
+        app._schedule_autosave()
+        _check('E6 интервал 0 записывается и выключает таймер',
+               app.cfg.get('gui', {}).get('autosave_min') == 0.0
+               and app._autosave_after is None,
+               repr((app.cfg.get('gui', {}).get('autosave_min'),
+                     app._autosave_after)))
+        app.e_autosave.delete(0, 'end')
+        app.e_autosave.insert(0, '5')
+        app._save_cfg()
+        _check('E7 _save_cfg перепланирует таймер',
+               app._autosave_after is not None,
+               repr(app._autosave_after))
+        with io.open(CFG_PATH, 'rb') as f:
+            _base = f.read()
+        bak_path = CFG_PATH + '.bak'
+        _bak_before = os.path.exists(bak_path)
+        app._autosave_tick()
+        with io.open(CFG_PATH, 'rb') as f:
+            _after_noop = f.read()
+        _check('E8 без изменений файл не переписывается',
+               _after_noop == _base
+               and os.path.exists(bak_path) == _bak_before
+               and app._autosave_after is not None,
+               repr((_after_noop == _base, app._autosave_after)))
+        app.e_name.delete(0, 'end')
+        app.e_name.insert(0, 'автосохранение')
+        app._autosave_tick()
+        _check('E9 изменённые настройки записаны в JSON',
+               _json_file(CFG_PATH).get('name') == 'автосохранение',
+               repr(_json_file(CFG_PATH).get('name')))
+        _check('E10 таймер перепланирован после тика',
+               app._autosave_after is not None,
+               repr(app._autosave_after))
+        with io.open(CFG_PATH, 'rb') as f:
+            _base2 = f.read()
+        app._cfg_broken = True
+        app.e_name.delete(0, 'end')
+        app.e_name.insert(0, 'битый')
+        app._autosave_tick()
+        with io.open(CFG_PATH, 'rb') as f:
+            _after_broken = f.read()
+        _check('E11 при битом конфиге автосохранение пропущено',
+               _after_broken == _base2, repr(_after_broken == _base2))
+        app._cfg_broken = False
+        app.running = True
+        app._autosave_tick()
+        with io.open(CFG_PATH, 'rb') as f:
+            _after_busy = f.read()
+        _check('E12 во время прогона автосохранение пропущено',
+               _after_busy == _base2, repr(_after_busy == _base2))
+        app.running = False
+        app.e_autosave.delete(0, 'end')
+        app.e_autosave.insert(0, '0')
+        app._collect_cfg()
+        app._autosave_tick()
+        with io.open(CFG_PATH, 'rb') as f:
+            _after_off = f.read()
+        _check('E13 интервал 0: не пишет и не планирует',
+               _after_off == _base2 and app._autosave_after is None,
+               repr((_after_off == _base2, app._autosave_after)))
 
         try:
             for aid in app.tk.call('after', 'info'):
