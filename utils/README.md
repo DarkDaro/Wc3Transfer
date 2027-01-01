@@ -14,6 +14,7 @@
 | `utils/cjass_diag.py` | Структурная предпроверка lni-карты: дубли функций/globals, баланс скобок, BOM/U+FFFD, нечётные кавычки (скрининг, не замена tool_code_check/pjass). |
 | `utils/w3x2lni/check_jass.lua` | Проверка монолита `war3map.j` штатным парсером w3x2lni (Common.j + Blizzard.j + JASS); `w3x2lni-lua.exe utils/w3x2lni/check_jass.lua <war3map.j> <база w3x2lni>` (база также из `W3X2LNI_DIR`, третий аргумент — свой каталог Scripts). |
 | `utils/w3x2lni/check_tree_jass.lua` | Проверка всех `.j` дерева trigger через парсер w3x2lni с общим состоянием; список файлов передаётся файлом: `w3x2lni-lua.exe utils/w3x2lni/check_tree_jass.lua list.txt <база w3x2lni>`. |
+| `utils/place_offset.py` | Подбор и проверка `geometry.offset` для переноса рельефа: игровая область (`table/w3i.ini` или `map/war3map.w3i`), занятость приёмника (суша, doo, юниты, области w3r), рейтинг положений поля донора по запасу до препятствий и края playable без областей, проверка заданного offset (наложения, выход за поле/playable), сверка тайлсетов суши и лимита 16 с `extend_tiles`. Только чтение. `--config`, `--offset DX,DY`, `--top N`, `--ignore-regions`, `--json`, `--selftest`. Проверка рассчитана на приёмник до переноса ландшафта (после переноса его клетки считаются занятыми). |
 
 Примеры:
 
@@ -25,6 +26,9 @@ py -3.14 utils/mapdiff.py C:\AgentLetta\LOWWWW C:\AgentLetta\LOWWWW_backup --sub
 py -3.14 utils/jass_funcs_diff.py before.j after.j
 py -3.14 utils/jass_strings.py C:\AgentLetta\LOWWWW\map\war3map.j
 py -3.14 utils/cjass_diag.py C:\AgentLetta\LOWWWW
+py -3.14 utils/place_offset.py --config LIA.json --top 10
+py -3.14 utils/place_offset.py C:\AgentLetta\LOWWWW C:\AgentLetta\NoobLife_v2.7f_final --offset -11264,-14080
+py -3.14 utils/place_offset.py --selftest
 ```
 
 `tools_scratch/` со 02.01 не игнорируется: полезные скрипты оттуда

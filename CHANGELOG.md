@@ -1,5 +1,19 @@
 # Список изменений Wc3Transfer
 
+## 02.01 - мета: utils/place_offset.py для подбора и проверки offset
+
+- Новый `utils/place_offset.py`: читает playable-область (`table/w3i.ini`
+  или `map/war3map.w3i`), занятость приёмника (суша, doo, юниты, области
+  w3r), перебирает положения поля донора по клеткам с рейтингом по запасу
+  до препятствий и края playable без областей, проверяет заданный offset
+  на наложения и выход за поле/игровую область, сверяет тайлсеты суши и
+  лимит 16 с `extend_tiles`. Только чтение: `--config`, `--offset DX,DY`,
+  `--top N`, `--ignore-regions`, `--json`, `--selftest`.
+- Проверено на LOWWWWTEST (бэкап до LIA) + NoobLife: offset
+  `-11264,-14080` = клетки 88,30, без наложений и областей, запас 25/24.
+- `tests/test_w3i_playable.py`: selftest `place_offset` (пункт 15).
+- `utils/README.md`, `PROJECT_MAP.md`: описание утилиты.
+
 ## 02.01 - мета: полезные скрипты из tools_scratch в репозитории
 
 - `.gitignore`: снят игнор с `tools_scratch/`; каталог освобождён, скрипты

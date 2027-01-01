@@ -139,6 +139,12 @@ import tool_move_area as tma  # noqa: E402
 rc = tma.selftest()
 check('selftest tool_move_area код 0', rc == 0, 'rc=%r' % rc)
 
+print('15) utils/place_offset.py: подбор и проверка offset (selftest)')
+sys.path.insert(0, os.path.join(ROOT, 'utils'))
+import place_offset  # noqa: E402
+rc = place_offset.selftest()
+check('selftest place_offset код 0', rc == 0, 'rc=%r' % rc)
+
 print()
 if fails:
     print('ПРОВАЛЕНО (%d): %s' % (len(fails), '; '.join(fails)))

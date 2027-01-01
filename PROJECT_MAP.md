@@ -178,6 +178,7 @@
 | `utils/jass_strings.py` | 01.01: поиск строк с нечётными кавычками (разорванный многострочный литерал JASS), `--fix` с бэкапом `.bak_before_join`. |
 | `utils/cjass_diag.py` | 01.01: структурная предпроверка lni-карты (дубли функций/globals, баланс скобок, BOM/U+FFFD, нечётные кавычки); скрининг, не замена `tool_code_check`/pjass. |
 | `utils/w3x2lni/check_jass.lua`, `check_tree_jass.lua` | 02.01: проверка JASS штатным парсером w3x2lni (common.j + Blizzard.j): монолит `war3map.j` или список файлов trigger-дерева. Пути не зашиты: база w3x2lni аргументом или `W3X2LNI_DIR`, каталог Scripts переопределяется третьим аргументом. Коды выхода 0/1/2. |
+| `utils/place_offset.py` | 02.01: подбор и проверка `geometry.offset` для переноса рельефа: playable из `table/w3i.ini`/`map/war3map.w3i`, занятость приёмника (суша, doo, юниты, области w3r), лучшие клетки/offset по запасу до препятствий и края, проверка offset на наложения и выход, сверка тайлсетов и лимита 16. `--config`, `--offset DX,DY`, `--top N`, `--ignore-regions`, `--json`, `--selftest`. Только чтение. |
 
 ## Заметки по сопровождению
 
