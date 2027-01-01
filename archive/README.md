@@ -26,3 +26,9 @@
 join_broken_strings.py, quote_lines.py) и одноразовый import_codeufs.py;
 переиспользуемые версии диагностики живут в `utils/`, Lua-проверки
 w3x2lni — в `utils/w3x2lni/`.
+
+02.01: из `Parser/` перенесены `OldPJass.exe` (старая сборка, рабочий
+парсер — `Parser/pjass.exe`) и `Blizzard — копия.j` (дубль
+`Parser/Blizzard.j`, скопированный случайно). В `Parser/` остались
+только `pjass.exe`, `common.j`, `Blizzard.j`; они добавлены в
+`ARCHIVED` гейта `tool_integrity.py`.

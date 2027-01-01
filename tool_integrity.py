@@ -129,7 +129,9 @@ BATS_ANSI = ['Установить.bat', 'Обновить_утилиту.bat',
 # в archive/, история сохраняется; TD-08)
 ARCHIVED = ['archive/check_report_last.txt',
             'archive/config_local_changes.txt',
-            'archive/!CheckSyntax  warmap.bat']
+            'archive/!CheckSyntax  warmap.bat',
+            'archive/OldPJass.exe',
+            'archive/Blizzard — копия.j']
 # 23.12: GATES — ровно AUDITS обёртки tests/test_gui_audits.py (сверяется);
 # GATES_AUX — остальные audit_/e2e_-скрипты (ручной запуск по карте/коду).
 GATES = ['tests/audit_gui_buttons_map.py', 'tests/audit_gui_selectors.py',
@@ -446,8 +448,7 @@ def check(root, out=print):
                  + ' — только синтаксический режим (+nosemanticerror)')
         else:
             out2(OK, 'pjass: exe + common.j + Blizzard.j — полный режим')
-        known = {Path(f).name for f in PARSER} | {'OldPJass.exe',
-                                                  'Blizzard — копия.j'}
+        known = {Path(f).name for f in PARSER}
         junk = sorted(p.name for p in (root / 'Parser').iterdir()
                       if p.name not in known)
         if junk:

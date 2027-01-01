@@ -1,5 +1,14 @@
 # Список изменений Wc3Transfer
 
+## 02.01 - мета: лишние файлы Parser/ в archive/
+
+- `Parser/OldPJass.exe` и `Parser/Blizzard — копия.j` перенесены
+  `git mv` в `archive/` (правило TD-08: из git не удаляем); в `Parser/`
+  остались рабочие `pjass.exe`, `common.j`, `Blizzard.j`.
+- `tool_integrity.py`: оба файла добавлены в `ARCHIVED`, убран
+  отдельный список известных дублей в проверке `Parser/`.
+- `archive/README.md`, `PROJECT_MAP.md`: состав архива и `Parser/`.
+
 ## 02.01 - gui: высокий контраст и читаемые жёлтые кнопки — v6.24.0
 
 - `transfer_gui_ctk.py`: текст на жёлтых кнопках `WARN` стал тёмным
