@@ -2,7 +2,8 @@
 # we_autogen.py — словарь стандартных автоген-функций World Editor.
 # Редактор генерирует их в map/war3map.j при сохранении карты: юниты на
 # карте (CreateBuildingsForPlayerN, CreateUnitsForPlayerN, CreateNeutral*,
-# CreatePlayerBuildings/Units, CreateAllUnits), области и камеры
+# CreatePlayerBuildings/Units, CreateAllUnits, CreateAllDestructables),
+# области и камеры
 # (CreateRegions, CreateCameras), слоты/команды/звуки (InitCustomPlayerSlots,
 # InitCustomTeams, InitAllyPriorities, InitSounds, InitGlobals,
 # InitCustomTriggers, RunInitializationTriggers), точки входа (main, config).
@@ -19,6 +20,9 @@ EXACT = frozenset([
     'RunInitializationTriggers',
     'CreateRegions', 'CreateCameras',
     'CreatePlayerBuildings', 'CreatePlayerUnits', 'CreateAllUnits',
+    # 02.01: редактор генерирует её при наличии разрушаемых объектов
+    # (подтверждено war3map.j NoobLife и пересохранением в WE 1.26)
+    'CreateAllDestructables',
 ])
 
 PATTERNS = (

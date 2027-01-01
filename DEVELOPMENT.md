@@ -219,7 +219,8 @@ LmlParse.h; script/core/slk/frontend_lml.lua).
   при включённой geometry с `types.regions` переносит она, code берёт её
   план; false отключает и финальную сверку областей); функции с именами
   автогенерации
-  World Editor (`we_autogen.py`) получают префикс из deploy_to, даже
+  World Editor (`we_autogen.py`, включая `CreateAllDestructables` с
+  02.01) получают префикс из deploy_to, даже
   когда func_prefix выключен; стандартные функции JASS (`Parser/Blizzard.j`
   и `Parser/common.j`, словарь `jass_std.py`) не префиксуются никогда —
   `ForGroup(g,function GroupAddGroupEnum)` остаётся вызовом функции игры;

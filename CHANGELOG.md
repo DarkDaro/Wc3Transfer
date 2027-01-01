@@ -1,5 +1,12 @@
 # Список изменений Wc3Transfer
 
+## 02.01 - фикс: CreateAllDestructables в словаре автогена WE
+
+- `we_autogen.EXACT`: добавлена `CreateAllDestructables` (генерируется
+  редактором, была в `war3map.j` NoobLife вне словаря); импортируемый код
+  с этим именем теперь получает префикс; `tests/test_we_autogen.py` и
+  `DEVELOPMENT.md` обновлены, `docs/we-autogen-2026-01-02.md` дополнен.
+
 ## 02.01 - доки: список автоген-функций World Editor
 
 - `docs/we-autogen-2026-01-02.md`: сверка словаря `we_autogen.py` с

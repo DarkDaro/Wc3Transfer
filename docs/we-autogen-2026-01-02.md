@@ -43,13 +43,13 @@ UFS10, LG_v_0.9112dev, LOWWWWTEST) и по `we_autogen.py`:
 - `CreateNeutral*` (`CreateNeutralHostile`, `CreateNeutralPassive`,
   `CreateNeutralPassiveBuildings`, `CreateNeutralVictim`).
 
-Подтверждено, но НЕТ в `we_autogen.py`:
+Подтверждено и добавлено в `EXACT` 02.01:
 
 - `CreateAllDestructables` (есть в `war3map.j` NoobLife, вызывается из
-  `main`; редактор в тесте сохранил её без изменений). Если импортируемый
-  код объявит функцию с этим именем, `we_autogen.py` её не переименует,
-  и JASSHelper может выдать `Function redeclared`. Переименование
-  кандидата для добавления в `EXACT` (пока не добавлено, нужно решение).
+  `main`; редактор в тесте сохранил её без изменений). До 02.01 её не
+  было в словаре: импортируемый код с таким именем не переименовывался
+  (риск `Function redeclared`). Теперь `is_autogen` её распознаёт,
+  тест `tests/test_we_autogen.py` дополнен.
 
 Не автоген (не путать):
 
@@ -89,6 +89,6 @@ UFS10, LG_v_0.9112dev, LOWWWWTEST) и по `we_autogen.py`:
 тела `Init*`/`Create*` при этом остаются прежними (в тесте сдвинулись
 только `main` и `config`). Импортируемый код с любым из имён выше нужно
 переименовывать; пробел
-словаря сейчас один: `CreateAllDestructables`. Пробелы, которые не видны
+словаря (`CreateAllDestructables`) закрыт 02.01. Имена, которые не видны
 на этих пяти картах (например, `CreateItems`), не подтверждены и в
 словарь не добавлялись.

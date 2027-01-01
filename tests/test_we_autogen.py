@@ -41,7 +41,7 @@ def main():
         'InitCustomPlayerSlots', 'InitCustomTeams', 'InitAllyPriorities',
         'InitCustomTriggers', 'RunInitializationTriggers',
         'CreateRegions', 'CreateCameras', 'CreatePlayerBuildings',
-        'CreatePlayerUnits', 'CreateAllUnits',
+        'CreatePlayerUnits', 'CreateAllUnits', 'CreateAllDestructables',
         'CreateBuildingsForPlayer0', 'CreateBuildingsForPlayer11',
         'CreateUnitsForPlayer0', 'CreateUnitsForPlayer7',
         'CreateNeutralPassive', 'CreateNeutralPassiveBuildings',
