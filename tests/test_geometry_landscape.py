@@ -3,6 +3,8 @@
 # предупреждение о неводных клетках, коридоры geometry.w3e.corridors.
 # Использует реальные w3e LOWWWWEX4 и ForestWarriors2, если они есть;
 # без них проверки пропускаются. Запуск: python tests/test_geometry_landscape.py
+import contextlib
+import io
 import os
 import shutil
 import struct
@@ -78,9 +80,19 @@ try:
     r = stage_geometry.place_w3e(sw, tw, -18944.0, 7424.0, True,
                                  dict(cfg_w3e, allow_clip=True), None)
     check('allow_clip=true: высоты есть', r is not None)
-    r = stage_geometry.place_w3e(sw, tw, -18432.0, 6656.0, True,
-                                 dict(cfg_w3e), None)
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        r = stage_geometry.place_w3e(sw, tw, -18432.0, 6656.0, True,
+                                     dict(cfg_w3e), None)
     check('новый offset влезает: высоты есть', r is not None)
+    check('offset кратен 128: нет ложного предупреждения',
+          'не кратен 128' not in buf.getvalue(), buf.getvalue())
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        stage_geometry.place_w3e(sw, tw, -18382.0, 6656.0, True,
+                                 dict(cfg_w3e), None)
+    check('смещение на 50 (не кратно 128): предупреждение есть',
+          'не кратен 128' in buf.getvalue(), buf.getvalue())
 
     print('4) применение на временной копии с коридором')
     cfg_apply = dict(cfg_w3e, corridors=[

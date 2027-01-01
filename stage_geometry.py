@@ -974,9 +974,14 @@ def place_w3e(src_map, tgt_map, dx, dy, dry, cfg_w3e, cfgp=None):
     # РАЗНЫЕ точки отсчёта карт (center=лево-нижний угол w3e):
     # мир приёмника: cx_T + (d + tx)*128 = мир донора + dx = cx_S + d*128 + dx
     # → tx = (dx + cx_S − cx_T) / 128. При равных центрах = старое dx/128.
-    tx = round((dx + (s['cx'] - t['cx'])) / 128.0)
-    ty = round((dy + (s['cy'] - t['cy'])) / 128.0)
-    if abs(dx - tx * 128) > 1 or abs(dy - ty * 128) > 1:
+    # 01.01: выравнивание проверяем по эффективному сдвигу (offset + разница
+    # центров карт): сравнение сырого offset с tx*128 давало ложное
+    # предупреждение на картах разного размера (SG: центры -6144 и -26624).
+    _gx = dx + (s['cx'] - t['cx'])
+    _gy = dy + (s['cy'] - t['cy'])
+    tx = round(_gx / 128.0)
+    ty = round(_gy / 128.0)
+    if abs(_gx - tx * 128) > 1 or abs(_gy - ty * 128) > 1:
         print('geometry: offset не кратен 128 (тайлу) — сдвиг выровнен на сетку')
     # 23.12: влезание поля донора в поле приёмника. Выход за край = потеря
     # клеток ландшафта; по умолчанию не переносим (allow_clip=true вернёт обрезку).
@@ -1553,7 +1558,9 @@ def main():
             # декор; state для этого не нужен (проверка идёт по самому doo)
             t_keys = set((r['id'], round(r['x'], 1), round(r['y'], 1))
                          for r in t_recs)
+            seen_src = set()   # 01.01: дубли внутри doo донора отдельно от повтора
             dup = 0
+            dup_src = 0
             # 26.10: валидные ID приёмника (table/doodad.ini + destructable.ini +
             # prebuilt Melee MPQ-стандарты): декор с ID вне них = краш редактора
             # (CliffDoodad OOM на вкладке Декораций) — НЕ переносим.
@@ -1605,6 +1612,10 @@ def main():
                     skipped += 1
                     continue
                 key = (nid, round(nx, 1), round(ny, 1))
+                if key in seen_src:
+                    dup_src += 1
+                    continue
+                seen_src.add(key)
                 if key in t_keys:
                     dup += 1
                     continue
@@ -1622,8 +1633,9 @@ def main():
                 new_recs.append({'raw': bytes(raw), 'new_id': nid, 'x': nx, 'y': ny, 'num': max_num})
                 t_keys.add(key)   # две одинаковые записи в доноре = одна вставка
                 added += 1
-            print('doo: было %d, добавится %d, пропущено (вне игровой области) %d, дублей %d'
-                  % (len(t_recs), added, skipped, dup)
+            print('doo: было %d, добавится %d, пропущено (вне игровой области) %d, '
+                  'дублей в доноре %d, уже в приёмнике %d'
+                  % (len(t_recs), added, skipped, dup_src, dup)
                   + (' (повторный прогон — вставки уже стоят)' if dup else ''))
             if dry:
                 print('(dry-run: doo не записан)')
