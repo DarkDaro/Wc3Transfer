@@ -1,7 +1,7 @@
 {
   "_comment": "Конфиг переноса объектов между lni-картами. Заполнить под пару карт, затем: python transfer_run.py --plan",
   "_notes_0101": {
-    "clean_receiver": "Прогон только на чистом приёмнике без следов FW/SG/UFS; поверх FW не гоняем.",
+    "clean_receiver": "LIA: NoobLife в LOWWWWTEST поверх SG; offset ставит ланд в свободной нижней полосе поля без пересечений с SG и родными объектами.",
     "hardcode": "stage_code.py: контекстная замена неоднозначных B-равкодов (buff/destructable) по спискам нативов _AMB_BUFF_RE/_AMB_DESTRUCT_RE, в конфиг не вынесено. allow_b разрешает замену B-литералов.",
     "not_in_config": "move_area пустой: блоки задаются в FW-конфиге. Утилиты utils/*, tool_lml_check.py, tool_integrity.py запускаются отдельно."
   },
@@ -54,15 +54,15 @@
     "use_geometry_map": true,
     "null_broken_gguits": true,
     "unit_ref_map": {},
-    "deploy_to": "210-UFS",
-    "autogen_prefix": "UFS_"
+    "deploy_to": "LIA",
+    "autogen_prefix": "LIA_"
   },
   "ui": {
     "mode": "transfer",
     "nav_page": "stages",
-    "nav_set": "app",
+    "nav_set": "notify",
     "nav_svc": "check",
-    "nav_geom": "deco",
+    "nav_geom": "move",
     "nav_cmp": "maps"
   },
   "code": {
@@ -73,11 +73,11 @@
       "dx": 0.0,
       "dy": 0.0
     },
-    "deploy_to": "UFS",
+    "deploy_to": "LIA",
     "include_monolith": false,
     "allow_b": true,
     "header_mode": "append",
-    "func_prefix": "LG",
+    "func_prefix": "LIA",
     "update_catalog": true,
     "null_broken_gguits": true,
     "func_prefix_enabled": true,
@@ -88,8 +88,8 @@
   "geometry": {
     "enabled": true,
     "offset": [
-      14080.0,
-      512.0
+      -11264.0,
+      -14080.0
     ],
     "recount_z": false,
     "w3e": {
@@ -99,11 +99,14 @@
       "cliffs": true,
       "cliff_perimeter": false,
       "tile_map": {
-        "Adrd": "Idrt",
-        "Adrt": "Ydrt",
-        "Agrs": "Ygsb",
-        "Bdrh": "Ysqd"
-      }
+        "Ybtl": "Ydrt",
+        "Yhdg": "Ygsb",
+        "Gdkr": "Arck"
+      },
+      "extend_tiles": [
+        "Ydtr",
+        "Yblm"
+      ]
     },
     "auto_offset": false,
     "types": {
@@ -117,10 +120,7 @@
   },
   "testspawn": {
     "enabled": true,
-    "heroes": [
-      "Hgam",
-      "Hpal"
-    ],
+    "heroes": [],
     "items": true,
     "rect": "0,0"
   },
