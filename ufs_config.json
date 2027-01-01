@@ -58,12 +58,16 @@
     "autogen_prefix": "UFS_"
   },
   "ui": {
-    "mode": "service"
+    "mode": "transfer",
+    "nav_page": "stages",
+    "nav_set": "app",
+    "nav_svc": "check",
+    "nav_geom": "deco",
+    "nav_cmp": "maps"
   },
   "code": {
     "enabled": false,
     "folders": "flat",
-    "only_dirs": [],
     "shift_coords": {
       "enabled": false,
       "dx": 0.0,
@@ -76,7 +80,10 @@
     "func_prefix": "LG",
     "update_catalog": true,
     "null_broken_gguits": true,
-    "func_prefix_enabled": true
+    "func_prefix_enabled": true,
+    "map_units": true,
+    "use_geometry_map": true,
+    "map_regions": true
   },
   "geometry": {
     "enabled": true,
@@ -87,16 +94,16 @@
     "recount_z": false,
     "w3e": {
       "enabled": true,
+      "tile_mode": "keep",
+      "water": true,
+      "cliffs": true,
       "cliff_perimeter": false,
       "tile_map": {
         "Adrd": "Idrt",
         "Adrt": "Ydrt",
         "Agrs": "Ygsb",
         "Bdrh": "Ysqd"
-      },
-      "water": true,
-      "cliffs": true,
-      "tile_mode": "keep"
+      }
     },
     "auto_offset": false,
     "types": {

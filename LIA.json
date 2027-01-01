@@ -1,0 +1,273 @@
+{
+  "_comment": "Конфиг переноса объектов между lni-картами. Заполнить под пару карт, затем: python transfer_run.py --plan",
+  "_notes_0101": {
+    "clean_receiver": "Прогон только на чистом приёмнике без следов FW/SG/UFS; поверх FW не гоняем.",
+    "hardcode": "stage_code.py: контекстная замена неоднозначных B-равкодов (buff/destructable) по спискам нативов _AMB_BUFF_RE/_AMB_DESTRUCT_RE, в конфиг не вынесено. allow_b разрешает замену B-литералов.",
+    "not_in_config": "move_area пустой: блоки задаются в FW-конфиге. Утилиты utils/*, tool_lml_check.py, tool_integrity.py запускаются отдельно."
+  },
+  "source": "C:/AgentLetta/NoobLife_v2.7f_final",
+  "target": "C:/AgentLetta/LOWWWWTEST",
+  "name": "LIA",
+  "tables": [
+    "unit",
+    "ability",
+    "buff",
+    "item",
+    "upgrade",
+    "doodad",
+    "destructable"
+  ],
+  "tables_engine": "legacy",
+  "skip_tables": [
+    "w3i",
+    "misc"
+  ],
+  "import": {
+    "enabled": true,
+    "copy_dirs": [
+      "resource",
+      "sound"
+    ],
+    "exclude_paths": [
+      "war3mapskin.txt",
+      "war3mapExtra.txt",
+      "war3mapMap.blp",
+      "war3mapMap.tga",
+      "war3mapMap.b00",
+      "minimap",
+      "LoadingScreen",
+      "loadingscreen",
+      "loadbar",
+      "console",
+      "war3mapMisc.txt",
+      "war3mapShadow",
+      "war3mapPreview",
+      "UI/Console",
+      "UI/"
+    ],
+    "allow_override": true,
+    "mdl_autocopy": true
+  },
+  "import_trig": {
+    "disabled": false,
+    "map_units": true,
+    "use_geometry_map": true,
+    "null_broken_gguits": true,
+    "unit_ref_map": {},
+    "deploy_to": "210-UFS",
+    "autogen_prefix": "UFS_"
+  },
+  "ui": {
+    "mode": "transfer",
+    "nav_page": "stages",
+    "nav_set": "app",
+    "nav_svc": "check",
+    "nav_geom": "deco",
+    "nav_cmp": "maps"
+  },
+  "code": {
+    "enabled": false,
+    "folders": "flat",
+    "shift_coords": {
+      "enabled": false,
+      "dx": 0.0,
+      "dy": 0.0
+    },
+    "deploy_to": "UFS",
+    "include_monolith": false,
+    "allow_b": true,
+    "header_mode": "append",
+    "func_prefix": "LG",
+    "update_catalog": true,
+    "null_broken_gguits": true,
+    "func_prefix_enabled": true,
+    "map_units": true,
+    "use_geometry_map": true,
+    "map_regions": true
+  },
+  "geometry": {
+    "enabled": true,
+    "offset": [
+      14080.0,
+      512.0
+    ],
+    "recount_z": false,
+    "w3e": {
+      "enabled": true,
+      "tile_mode": "keep",
+      "water": true,
+      "cliffs": true,
+      "cliff_perimeter": false,
+      "tile_map": {
+        "Adrd": "Idrt",
+        "Adrt": "Ydrt",
+        "Agrs": "Ygsb",
+        "Bdrh": "Ysqd"
+      }
+    },
+    "auto_offset": false,
+    "types": {
+      "decor": true,
+      "units": true,
+      "regions": true
+    }
+  },
+  "move_area": {
+    "blocks": []
+  },
+  "testspawn": {
+    "enabled": true,
+    "heroes": [
+      "Hgam",
+      "Hpal"
+    ],
+    "items": true,
+    "rect": "0,0"
+  },
+  "mapping": {
+    "pkl": "transfer_mapping.pkl",
+    "registry": "target_id_registry.json",
+    "mode": "smart",
+    "prebuilt_dir": "G:\\w3x2lni_enUS_v2.7.2\\data\\ruRU-1.26.0\\prebuilt\\Custom"
+  },
+  "profile": "custom",
+  "_profiles_comment": {
+    "heroes": "герои+способности+баффы+иконки (без геометрии)",
+    "full": "полная карта (включая UI и геометрию)",
+    "items": "только предметы",
+    "custom": "как в этом конфиге"
+  },
+  "safety": {
+    "backup_dir": "transfer_backup",
+    "state_file": "transfer_state.json",
+    "backup_keep_old": 20,
+    "stage_log_keep": 30,
+    "stop_on_error": true,
+    "stage_timeout_min": 60.0,
+    "tool_timeout_min": 30.0
+  },
+  "deps": {
+    "roots": [],
+    "_comment": "ID источника: герои/предметы/способности, от которых строится граф"
+  },
+  "code_cut": {
+    "enabled": false,
+    "entries": [],
+    "output": "cut_heroes.j",
+    "auto_expand": true
+  },
+  "stage_enabled": {
+    "mapping": true,
+    "registry": true,
+    "deps": true,
+    "tables": true,
+    "import": true,
+    "code": false,
+    "code_cut": false,
+    "geometry": true,
+    "testspawn": true,
+    "verify": true,
+    "globals": false
+  },
+  "gui": {
+    "autolog": true,
+    "log_font": 9,
+    "geometry": "1851x990+15+24",
+    "theme": "dark",
+    "sounds": true,
+    "toast": true,
+    "integrity_on_start": false,
+    "path_history": {
+      "src": [
+        "C:/AgentLetta/NoobLife_v2.7f_final"
+      ],
+      "map": [
+        "C:/AgentLetta/LOWWWWTEST"
+      ]
+    }
+  },
+  "cleanup": {
+    "exclude_dirs": [],
+    "suffix_patterns": [
+      "(убрано)",
+      "(Убрано)",
+      "не используется"
+    ],
+    "protect": true,
+    "unused": false,
+    "bad": false,
+    "suffix": false,
+    "cascade": true,
+    "types": {
+      "unit": true,
+      "ability": true,
+      "item": true,
+      "buff": true,
+      "upgrade": true,
+      "doodad": true,
+      "destructable": true
+    }
+  },
+  "trigclean": {
+    "empty_dirs": true,
+    "del_empty_txt": true,
+    "disabled": true,
+    "closed": false,
+    "del_notes": true,
+    "globals": true,
+    "dead_funcs": false,
+    "cascade": true,
+    "include_codej": false,
+    "comments": true
+  },
+  "rawconv": {
+    "last_path": "",
+    "last_mode": "both"
+  },
+  "deob": {
+    "last_path": ""
+  },
+  "tables_update_existing": false,
+  "repair": {},
+  "tables_skip_std": false,
+  "tables_fix_quotes": true,
+  "verify_check": {
+    "jass": true,
+    "globals": true,
+    "regions": true,
+    "trig": true,
+    "native_warn": false
+  },
+  "compare": {
+    "cats": {
+      "unit": true,
+      "ability": true,
+      "item": true,
+      "buff": true,
+      "upgrade": true
+    },
+    "all_tables": false,
+    "files": false
+  },
+  "globals": {
+    "report_conflicts": true
+  },
+  "unused_models": {
+    "cascade": false
+  },
+  "charclean": {
+    "spaces": false
+  },
+  "testmap": {
+    "name": "",
+    "no_doo": false,
+    "no_units": false,
+    "native_grid": false
+  },
+  "shift_coords_tool": {
+    "vars": false
+  },
+  "j_eol_fix": {
+    "lf_only": false
+  }
+}
