@@ -1,5 +1,14 @@
 # Список изменений Wc3Transfer
 
+## 02.01 - перенос: сборка LOWWWWTEST (UFS, FW, LIA, SG)
+
+- Пройдены UFS (+импорт CODE-UFS в `210-UFS`), перенос ледяных островов
+  вверх-вправо (`move_area`, `applied=true`), FW, LIA целиком (объекты,
+  ландшафт, триггеры, глобалы) и SG последним; у всех `verify` 0 ошибок.
+- Контроль: `tool_mapj_sync --dry-run` без изменений (w3r 411, юнитов
+  doo 206), `tool_map_audit bounds` — вне поля 0.
+- Подробности: `docs/run-2026-01-02-layout-lowwwwtest.md`.
+
 ## 02.01 - фикс: неоднозначные B-равкоды в GUI .lml по контексту
 
 - `stage_code.py`: в `lml_sub` неоднозначный B-равкод (`amb`, один
