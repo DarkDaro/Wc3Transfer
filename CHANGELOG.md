@@ -1,5 +1,15 @@
 # Список изменений Wc3Transfer
 
+## 02.01 - доки: тест пересохранения карты в WorldEdit 1.26
+
+- `docs/editor-roundtrip-2026-01-02.md`: на полигоне `wpm_shd_test`
+  (NoobLife 52x52) редактор изменил 6 файлов из 832: `war3map.j`
+  (подстановка констант, перенумерация `FuncNNN`, `TRIGSTR`, новых
+  функций автогена нет), `war3map.wpm` (пересчитал pathing блока
+  0xCE -> 0xCA/0x40), `war3map.shd` не тронул (квадрат 255 сохранился),
+  `war3mapMap.blp`, `imp.ini` (регистр путей), `unit.ini` (-2 cool1),
+  `w3i.ini` (map_version +2).
+
 ## 02.01 - конфиг: SG возвращён на offset [-18944,7424]
 
 - `configs/transfer_config2.json`: SG снова клетки 12,142 (16 столбцов
