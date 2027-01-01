@@ -10,7 +10,7 @@ rem  lni->w3x build into a TEMP folder (sources untouched).
 rem  PF-E* codes block the map, PF-W* are warnings only.
 rem  Read-only: no files of the map are modified.
 rem  Usage:
-rem    preflight_map.bat                      - default map (LOWWWW222)
+rem    preflight_map.bat                      - default map (target from transfer_config.json)
 rem    preflight_map.bat C:\path\to\map       - custom lni map folder
 rem    preflight_map.bat C:\map C:\w3x2lni    - map + explicit base
 rem    preflight_map.bat --selftest           - tool selftest
@@ -20,7 +20,12 @@ cd /d "%~dp0"
 
 set MAP=%~1
 set BASE=%~2
-if "%MAP%"=="" set MAP=C:\AgentLetta\LOWWWW222
+if not "%MAP%"=="" goto :map_ready
+for /f "usebackq delims=" %%A in (`python -c "import json;print(json.load(open('transfer_config.json',encoding='utf-8'))['target'])" 2^>nul`) do set "MAP=%%A"
+if "%MAP%"=="" set "MAP=%~dp0..\..\LOWWWW222"
+:map_ready
+if not "%MAP%"=="" set "MAP=%MAP:/=\%"
+
 
 rem -- selftest mode
 if "%MAP%"=="--selftest" (

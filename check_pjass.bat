@@ -14,7 +14,7 @@ rem  monolith is regenerated from the tree), resave in the editor
 rem  (rebuilds the monolith), then rerun this check to verify.
 rem
 rem  Usage:
-rem    check_pjass.bat                          - default LOWWWW222
+rem    check_pjass.bat                          - default target from transfer_config.json
 rem    check_pjass.bat C:\path\to\lni-map       - custom map path
 rem
 rem  Requires: Parser\ subfolder next to this bat with
@@ -29,12 +29,17 @@ setlocal enabledelayedexpansion
 cd /d "%~dp0"
 
 set MAP=%~1
-if "%MAP%"=="" set MAP=C:\AgentLetta\LOWWWW222
+if not "%MAP%"=="" goto :map_ready
+for /f "usebackq delims=" %%A in (`python -c "import json;print(json.load(open('transfer_config.json',encoding='utf-8'))['target'])" 2^>nul`) do set "MAP=%%A"
+if "%MAP%"=="" set "MAP=%~dp0..\..\LOWWWW222"
+:map_ready
+if not "%MAP%"=="" set "MAP=%MAP:/=\%"
+
 
 if not exist "%MAP%" (
     echo [ERROR] map folder not found: %MAP%
     echo Usage: check_pjass.bat "C:\path\to\lni-map"
-    echo Default: C:\AgentLetta\LOWWWW222
+    echo Default: %MAP%
     pause
     exit /b 2
 )

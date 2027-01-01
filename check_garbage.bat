@@ -8,7 +8,7 @@ rem  (the usual victim of the globals cleanup), and --vs diff
 rem  against a backup folder.
 rem  Read-only: no files of the map are modified.
 rem  Usage:
-rem    check_garbage.bat                       - default map (LOWWWW222)
+rem    check_garbage.bat                       - default map (target from transfer_config.json)
 rem    check_garbage.bat C:\path\to\map        - custom lni map folder
 rem    check_garbage.bat C:\map C:\backup      - also diff vs backup
 rem    check_garbage.bat --selftest            - tool selftest
@@ -18,7 +18,12 @@ cd /d "%~dp0"
 
 set MAP=%~1
 set VS=%~2
-if "%MAP%"=="" set MAP=C:\AgentLetta\LOWWWW222
+if not "%MAP%"=="" goto :map_ready
+for /f "usebackq delims=" %%A in (`python -c "import json;print(json.load(open('transfer_config.json',encoding='utf-8'))['target'])" 2^>nul`) do set "MAP=%%A"
+if "%MAP%"=="" set "MAP=%~dp0..\..\LOWWWW222"
+:map_ready
+if not "%MAP%"=="" set "MAP=%MAP:/=\%"
+
 
 rem -- selftest mode
 if "%MAP%"=="--selftest" (
@@ -63,7 +68,7 @@ if "%RC%"=="0" (
 ) else (
     echo [FOUND] see files listed above - topmost are the likely crash cause.
     echo [INFO] to see WHAT changed after a cleanup, rerun with a backup folder:
-    echo   check_garbage.bat "%MAP%" "C:\AgentLetta\scripts\transfer\transfer_config_work\transfer_backup\globals"
+    echo   check_garbage.bat "%MAP%" "%~dp0transfer_config_work\transfer_backup\globals"
 )
 pause
 exit /b %RC%

@@ -6,7 +6,7 @@ rem  carries 31 extra ")" in 1-Init.j + 1 in portals/HandleCounter
 rem  from its own past as a transfer receiver; every re-transfer
 rem  faithfully ships the damage into the new receiver).
 rem  Usage:
-rem    fix_paren_donor.bat                        - default donor (LG), report + optional apply
+rem    fix_paren_donor.bat                        - default donor (source from transfer_config.json), report + optional apply
 rem    fix_paren_donor.bat C:\path\to\donor\map   - custom lni map folder
 rem  Safety: report first (read-only); apply only after Y confirm;
 rem  every changed file is backed up next to itself (.bak_parenN).
@@ -15,7 +15,12 @@ setlocal enabledelayedexpansion
 cd /d "%~dp0"
 
 set MAP=%~1
-if "%MAP%"=="" set MAP=C:\AgentLetta\LG_v_0.9112dev
+if not "%MAP%"=="" goto :map_ready
+for /f "usebackq delims=" %%A in (`python -c "import json;print(json.load(open('transfer_config.json',encoding='utf-8'))['source'])" 2^>nul`) do set "MAP=%%A"
+if "%MAP%"=="" set "MAP=%~dp0..\..\LG_v_0.9112dev"
+:map_ready
+if not "%MAP%"=="" set "MAP=%MAP:/=\%"
+
 
 rem -- python present?
 python --version >nul 2>&1

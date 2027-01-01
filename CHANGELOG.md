@@ -1,5 +1,20 @@
 # Список изменений Wc3Transfer
 
+## 02.01 - фикс: legacy-батники без жёстких путей
+
+- Батники проверки/бэкапа/починки (`check_pjass`, `check_mono`,
+  `check_garbage`, `check_lml`, `check_triggers`, `fix_gg_null`,
+  `backup_map`, `preflight_map`, `receiver_repair`, `restore_map`,
+  `restore_monolith`, `!CheckSyntax`): дефолтная карта больше не
+  `C:\AgentLetta\LOWWWW222`, а `target` из `transfer_config.json`
+  (через `python -c`, с откатом на `..\..\LOWWWW222`); готовый аргумент
+  по-прежнему главнее. Подсказки бэкапа — относительно `%~dp0`.
+- `fix_paren_donor.bat`: дефолтный донор — `source` из
+  `transfer_config.json` (откат `..\..\LG_v_0.9112dev`).
+- `1WC3mapRunner.bat`: убран `F:\Warcraft III\War3.exe` — путь берётся
+  из `WAR3_EXE`, первого аргумента или ключа реестра Warcraft III.
+- Формат сохранён: ASCII+CRLF у `BATS`, cp1251+CRLF у ANSI-батников.
+
 ## 02.01 - мета: лишние файлы Parser/ в archive/
 
 - `Parser/OldPJass.exe` и `Parser/Blizzard — копия.j` перенесены

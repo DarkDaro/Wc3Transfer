@@ -12,7 +12,7 @@ rem  records/values (InitTrig collisions), records without
 rem  files on disk, unknown flags, bad names in variable.lml.
 rem  Read-only: no files of the map are modified.
 rem  Usage:
-rem    check_lml.bat                       - default map (LOWWWW222)
+rem    check_lml.bat                       - default map (target from transfer_config.json)
 rem    check_lml.bat C:\path\to\map        - custom lni map folder
 rem    check_lml.bat C:\map\trigger\x.lml  - single .lml/.txt file
 rem    check_lml.bat --selftest            - tool selftest
@@ -21,7 +21,12 @@ setlocal enabledelayedexpansion
 cd /d "%~dp0"
 
 set MAP=%~1
-if "%MAP%"=="" set MAP=C:\AgentLetta\LOWWWW222
+if not "%MAP%"=="" goto :map_ready
+for /f "usebackq delims=" %%A in (`python -c "import json;print(json.load(open('transfer_config.json',encoding='utf-8'))['target'])" 2^>nul`) do set "MAP=%%A"
+if "%MAP%"=="" set "MAP=%~dp0..\..\LOWWWW222"
+:map_ready
+if not "%MAP%"=="" set "MAP=%MAP:/=\%"
+
 
 rem -- selftest mode
 if "%MAP%"=="--selftest" (

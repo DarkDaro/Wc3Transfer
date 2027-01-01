@@ -4,7 +4,7 @@ rem  backup_map.bat - full snapshot of the lni map folder into
 rem  <map>_backups\<stamp>[_label]  (engine: tool_map_backup.py).
 rem  Make a backup BEFORE any repair or re-run.
 rem  Usage:
-rem    backup_map.bat                 - default map (LOWWWW222)
+rem    backup_map.bat                 - default map (target from transfer_config.json)
 rem    backup_map.bat C:\path\to\map  - custom lni map folder
 rem    backup_map.bat --selftest      - engine selftest
 rem ============================================================
@@ -12,7 +12,12 @@ setlocal enabledelayedexpansion
 cd /d "%~dp0"
 
 set MAP=%~1
-if "%MAP%"=="" set MAP=C:\AgentLetta\LOWWWW222
+if not "%MAP%"=="" goto :map_ready
+for /f "usebackq delims=" %%A in (`python -c "import json;print(json.load(open('transfer_config.json',encoding='utf-8'))['target'])" 2^>nul`) do set "MAP=%%A"
+if "%MAP%"=="" set "MAP=%~dp0..\..\LOWWWW222"
+:map_ready
+if not "%MAP%"=="" set "MAP=%MAP:/=\%"
+
 
 if "%MAP%"=="--selftest" (
     python tool_map_backup.py --selftest

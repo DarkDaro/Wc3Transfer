@@ -6,7 +6,7 @@ rem  (e.g. "JASS syntax error, line 1: library cjLib..." - a
 rem  dialect source got into the monolith, diagnosis 05.11).
 rem  Menu = repair presets; engine is tool_map_backup.py.
 rem  Usage:
-rem    receiver_repair.bat                 - default map (LOWWWW222)
+rem    receiver_repair.bat                 - default map (target from transfer_config.json)
 rem    receiver_repair.bat C:\path\to\map  - custom lni map folder
 rem  Rule of thumb: BACKUP FIRST (item 2), then repair.
 rem ============================================================
@@ -14,7 +14,12 @@ setlocal enabledelayedexpansion
 cd /d "%~dp0"
 
 set MAP=%~1
-if "%MAP%"=="" set MAP=C:\AgentLetta\LOWWWW222
+if not "%MAP%"=="" goto :map_ready
+for /f "usebackq delims=" %%A in (`python -c "import json;print(json.load(open('transfer_config.json',encoding='utf-8'))['target'])" 2^>nul`) do set "MAP=%%A"
+if "%MAP%"=="" set "MAP=%~dp0..\..\LOWWWW222"
+:map_ready
+if not "%MAP%"=="" set "MAP=%MAP:/=\%"
+
 
 python --version >nul 2>&1
 if errorlevel 1 (
@@ -83,7 +88,7 @@ echo.
 echo Scans map\war3map.j + trigger\...  (read-only). Files with
 echo errors are listed TOPMOST = likely crash cause.
 echo To see WHAT a cleanup changed, compare with a backup:
-echo   python tool_trig_scan.py "%MAP%" --vs "C:\AgentLetta\scripts\transfer\transfer_config_work\transfer_backup\globals"
+echo   python tool_trig_scan.py "%MAP%" --vs "%~dp0transfer_config_work\transfer_backup\globals"
 echo.
 python tool_trig_scan.py "%MAP%"
 set RC=%errorlevel%

@@ -6,7 +6,7 @@ rem  gg_unit_/gg_rct_/gg_snd_ of the UFS map -> UNDEFINE on save).
 rem  Same convert as stage_code does for donor JAR files (21.09),
 rem  now for the recipient's own tree (roadmap item 6, 05.11).
 rem  Usage:
-rem    fix_gg_null.bat                 - default map (LOWWWW222), report + optional apply
+rem    fix_gg_null.bat                 - default map (target from transfer_config.json), report + optional apply
 rem    fix_gg_null.bat C:\path\to\map  - custom lni map folder
 rem    fix_gg_null.bat --selftest      - tool selftest
 rem  Safety: report first (read-only); apply only after Y confirm;
@@ -16,7 +16,12 @@ setlocal enabledelayedexpansion
 cd /d "%~dp0"
 
 set MAP=%~1
-if "%MAP%"=="" set MAP=C:\AgentLetta\LOWWWW222
+if not "%MAP%"=="" goto :map_ready
+for /f "usebackq delims=" %%A in (`python -c "import json;print(json.load(open('transfer_config.json',encoding='utf-8'))['target'])" 2^>nul`) do set "MAP=%%A"
+if "%MAP%"=="" set "MAP=%~dp0..\..\LOWWWW222"
+:map_ready
+if not "%MAP%"=="" set "MAP=%MAP:/=\%"
+
 
 rem -- selftest mode
 if "%MAP%"=="--selftest" (
