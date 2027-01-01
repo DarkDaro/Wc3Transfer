@@ -1,5 +1,23 @@
 # Список изменений Wc3Transfer
 
+## 02.01 - обслуж: конвертер .w3o в JSON (tool_w3o_to_json.py)
+
+- Новый `tool_w3o_to_json.py`: разбор `.w3o` (контейнер версии 1:
+  7 необязательных секций units/items/destructables/doodads/abilities/
+  buffs/upgrades, внутри таблицы original/custom формата w3u/w3t/w3b/
+  w3d/w3a/w3h/w3q, типы 0=int, 1=real, 2=unreal, 3=UTF-8 строка; у
+  doodads/abilities/upgrades — level и data pointer). Принимает также
+  одиночные `.w3u/.w3t/.w3b/.w3d/.w3a/.w3h/.w3q` (вид по расширению
+  или `--kind`).
+- JSON: `sections.<вид>.original/custom` по id, у custom — `parent`,
+  `chain`, `modifications` (дельта из файла) и `resolved` (цепочка
+  наследования parent -> объект слита по ключу field/level/data;
+  дефолты базовых объектов Blizzard, которых нет в файле, не
+  выдумываются). Флаги: `-o`, `--pretty`, `--no-resolve`, `--selftest`.
+- `tool_integrity.py` (`TOOLS_MIN`), `PROJECT_MAP.md`: инструмент
+  зарегистрирован. Проверено на `C:/AgentLetta/lowsongf.w3o`:
+  7 секций, original 168, custom 3492, разбор до последнего байта.
+
 ## 02.01 - фикс: selftest place_offset без голых open()
 
 - `utils/place_offset.py`: запись тестовых файлов selftest переведена на
