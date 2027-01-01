@@ -1,5 +1,4 @@
 # -*- coding: utf-8 -*-
-import re
 """Справочник тайлсетов и ground-плиток Warcraft III (для GUI, окно
 «Словарь тайлсетов...» на вкладке Геометрия; 09.11, v6.4.3).
 
@@ -10,17 +9,24 @@ import re
 ключ _default — для неименованных индексов донора).
 
 Источники (сверено попарно, расхождений по плиткам нет):
-- War3Net (Drake53), Common/Tileset.cs + Environment/TerrainType.cs +
+- War3Net (Drake53), GitHub Drake53/War3Net, Build.Core:
+  Common/Tileset.cs + Environment/TerrainType.cs +
   Environment/CliffType.cs — имена и буквы из данных игры
   (TerrainArt\\Terrain.slk / CliffTypes.slk);
 - палитры WE по умолчанию из реальных .w3e (док wenbinio/wc3 FORMATS.md);
-- цвета/соответствия wc3v (jblanchette/wc3v tilesetColors.js).
+- цвета/соответствия wc3v (jblanchette/wc3v tilesetColors.js);
+- 02.01: WorldEditStrings.txt игры (G:\\w3x2lni_enUS_v2.7.2\\data:
+  enUS-1.27.1 и ruRU-1.26.0, ключи WESTRING_TERRAINTYPE_) — 177 записей:
+  141 ground-плитка, 36 обрывов-плиток cXc1/cXc2, 36 CliffType CX..;
+  добавлены обрывы-плитки TERRAIN_CLIFF_TILES (раньше их не было).
 Примечание: в неофициальных источниках (Grimex, комментарии wc3v)
 буквы Q/X и K/Y иногда путаются местами — здесь соответствие
 буква->плитки проверено по TerrainType.cs, а имена по Tileset.cs.
 
 Порядок тайлсетов — алфавитный, как в списке редактора.
+Подробности сверки и источников: docs/tilesets-reference.md.
 """
+import re
 
 # (буква, EN-название, RU-название,
 #  [(id, EN, RU), ...] — ground-плитки,
