@@ -1,5 +1,17 @@
 # Список изменений Wc3Transfer
 
+## 01.01 — фикс: gg_unit_* с уже подменённым равкодом типа
+
+- `stage_code.py`: `gg_lookup_with_aliases(unit_ref_map, mp)` — к точным
+  парам донор -> приёмник добавляются псевдонимы
+  `gg_unit_<новый_тип>_<старый_cr>` по `transfer_mapping`; `_gg_map_text`
+  использует расширенную карту.
+- `stage_geometry.py`: `rewrite_unit_refs(..., mp=...)` заменяет такие же
+  псевдонимы в файлах карты (раньше при повторном прогоне geometry
+  промежуточные имена оставались в `.lml`/`.j`).
+- `tests/test_units_transfer.py`: проверка псевдонимов в stage_code и
+  rewrite_unit_refs.
+
 ## 31.12 — gui: перенос блоков (move_area) на вкладке «Геометрия» — v6.23.0
 
 - `transfer_gui_ctk.py` v6.23.0: раздел «5. Перенос блоков» на вкладке

@@ -130,6 +130,34 @@ if os.path.isfile(p):
 else:
     print('  (файла нет — пропуск)')
 
+print('4b) псевдоним gg_unit_<новый_тип>_<старый_cr> в rewrite_unit_refs')
+import shutil
+import tempfile
+import stage_code as sc
+_alias = sc.gg_lookup_with_aliases(
+    {'gg_unit_n00B_0025': 'gg_unit_n920_0251'}, {'unit:n00B': 'n920'})
+check('stage_code: псевдоним с новым типом',
+      _alias.get('gg_unit_n920_0025') == 'gg_unit_n920_0251'
+      and _alias.get('gg_unit_n00B_0025') == 'gg_unit_n920_0251',
+      str(_alias))
+_tmp = tempfile.mkdtemp(prefix='gg_alias_')
+try:
+    os.makedirs(os.path.join(_tmp, 'trigger'))
+    _p = os.path.join(_tmp, 'trigger', 'x.lml')
+    io.open(_p, 'wb').write(
+        ('Var   : gg_unit_n920_0025\nVar   : gg_unit_n00B_0025\n')
+        .encode('utf-8'))
+    sg.rewrite_unit_refs(
+        _tmp, {'gg_unit_n00B_0025': 'gg_unit_n920_0251'},
+        dry=False, log=lambda *a: None, mp={'unit:n00B': 'n920'})
+    _txt = io.open(_p, encoding='utf-8').read()
+    check('geometry: rewrite_unit_refs заменяет оба варианта',
+          _txt.count('gg_unit_n920_0251') == 2
+          and 'gg_unit_n920_0025' not in _txt
+          and 'gg_unit_n00B_0025' not in _txt, _txt)
+finally:
+    shutil.rmtree(_tmp, ignore_errors=True)
+
 print()
 if fails:
     print('провалено (%d): %s' % (len(fails), '; '.join(fails)))

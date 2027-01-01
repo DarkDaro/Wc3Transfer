@@ -757,6 +757,24 @@ def doo_unit_ref_names(p):
     return {sg.unit_ref_name(r['uid'], r['cr']) for r in w['recs']}
 
 
+def gg_lookup_with_aliases(unit_ref_map, mp):
+    """01.01: карта gg_unit -> имя приёмника с псевдонимами по равкоду.
+    После повторного прогона geometry в тексте может остаться имя
+    gg_unit_<новый_тип>_<старый_cr> (равкод типа уже подменён, cr ещё
+    нет). Для каждой пары gg_unit_<otype>_<cr> -> new из transfer_mapping
+    (mp['unit:<otype>']) добавляется псевдоним с новым типом."""
+    out = dict(unit_ref_map or {})
+    for old, new in (unit_ref_map or {}).items():
+        m = re.match(r'gg_unit_([A-Za-z0-9]{4})_(\d+)$', str(old))
+        if not m:
+            continue
+        nt = (mp or {}).get('unit:' + m.group(1))
+        if (isinstance(nt, str) and len(nt) == 4 and nt.isascii()
+                and nt != m.group(1)):
+            out.setdefault('gg_unit_%s_%s' % (nt, m.group(2)), new)
+    return out
+
+
 def plan_code_unit_refs(src, tgt, mp, cfgp, cfg, dry=False, log=print):
     """29.12: карта gg_unit донора -> имя юнита приёмника для этапа code.
     code.map_units: юниты донора индексируются и вставляются в
@@ -1130,12 +1148,14 @@ def main():
                       lambda m: reg_ref_map.get(m.group(0), m.group(0)),
                       text)
 
+    _gg_lookup = gg_lookup_with_aliases(unit_ref_map, mp)
+
     def _gg_map_text(text):
         # 29.12: старое имя gg_unit донора -> имя юнита приёмника.
-        if not unit_ref_map:
+        if not _gg_lookup:
             return text
         return re.sub(r'gg_unit_[A-Za-z0-9_]+',
-                      lambda m: unit_ref_map.get(m.group(0), m.group(0)),
+                      lambda m: _gg_lookup.get(m.group(0), m.group(0)),
                       text)
 
     def _gg_broken(ref):

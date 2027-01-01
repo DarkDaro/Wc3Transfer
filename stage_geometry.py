@@ -313,10 +313,25 @@ def save_unit_ref_map(cfgp, src, tgt, dx, dy, ref_map,
     return p
 
 
-def rewrite_unit_refs(root, ref_map, dry=False, log=print):
+def rewrite_unit_refs(root, ref_map, dry=False, log=print, mp=None):
     """Замена gg_unit_* в map/ и trigger/ по ref_map (только изменившиеся).
-    Возвращает список (путь, было, стало) по файлам; при dry не пишет."""
+    Возвращает список (путь, было, стало) по файлам; при dry не пишет.
+    01.01: mp (transfer_mapping) добавляет псевдонимы с подменённым
+    равкодом типа: gg_unit_<новый_тип>_<старый_cr> -> новое имя."""
     changes = {a: b for a, b in ref_map.items() if a != b}
+    if mp:
+        aliases = {}
+        for a, b in changes.items():
+            m = re.match(r'gg_unit_([A-Za-z0-9]{4})_(\d+)$', str(a))
+            if not m:
+                continue
+            nt = mp.get('unit:' + m.group(1))
+            if isinstance(nt, str) and len(nt) == 4 and nt.isascii() \
+                    and nt != m.group(1):
+                stale = 'gg_unit_%s_%s' % (nt, m.group(2))
+                if stale not in changes:
+                    aliases.setdefault(stale, b)
+        changes.update(aliases)
     if not changes:
         return []
     pats = [(re.compile(rb'\b' + re.escape(a.encode('ascii')) + rb'\b'),
@@ -1694,7 +1709,8 @@ def main():
                     print('  %s -> %s' % (a, b))
         if dry:
             print('(dry-run: units не записан)')
-            rewrite_unit_refs(tgt, plan['ref_map'], dry=True, log=print)
+            rewrite_unit_refs(tgt, plan['ref_map'], dry=True, log=print,
+                              mp=mp)
         else:
             if added_u:
                 data = units_doo_bytes(t_parsed['recs'], t_parsed['version'],
@@ -1706,7 +1722,8 @@ def main():
                                                           t_cnt + added_u)
                 print('units записан: записей %d, размер %d байт'
                       % (len(chk['recs']), len(data)))
-            rewrite_unit_refs(tgt, plan['ref_map'], dry=False, log=print)
+            rewrite_unit_refs(tgt, plan['ref_map'], dry=False, log=print,
+                              mp=mp)
             try:
                 ump = save_unit_ref_map(cfgp, src, tgt, dx, dy,
                                         plan['ref_map'], added_u,
