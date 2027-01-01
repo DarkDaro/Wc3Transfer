@@ -141,3 +141,6 @@ geometry_applied.json
 # 30.11 (v6.9.0): локальные правки словарей пользователя — оверлей над
 # dictionaries/*.yaml; переживает обновление (батники бэкапят в *.bak)
 dictionaries/*.local.yaml
+
+# 02.01: мета-таблицы *MetaData.slk для tool_w3o_to_json.py (копии из w3x2lni, не в git)
+/template/meta/

@@ -1,5 +1,21 @@
 # Список изменений Wc3Transfer
 
+## 02.01 - обслуж: .w3o в JSON — полные поля и разбивка по таблицам
+
+- `tool_w3o_to_json.py`: вывод переделан на каталог с разбивкой по
+  видам объектов (`settings.json` + `units.json`, `items.json`,
+  `destructables.json`, `doodads.json`, `abilities.json`, `buffs.json`,
+  `upgrades.json`); отсутствующие секции помечаются в `settings.json`.
+- Поля полные: id поля `.w3o` переводится в имя поля lni по
+  `*MetaData.slk` (`ID -> field`, `index -> _N`, `data -> A..J`,
+  `repeat` -> массив уровней), база берётся из `template/Custom/*.ini`,
+  поверх накладывается дельта цепочки parent (для original — свои
+  модификации). Уровневые поля — массивы по уровням.
+- `--no-base` (только дельта из файла), `--base`, `--meta`, `--delta`
+  (добавить raw-модификации `modifications`); `--resolved`/`-o файл`
+  больше не используются. `--selftest` проверяет шаблон, мета-маппинг,
+  наследование, уровни и разбивку. `PROJECT_MAP.md`.
+
 ## 02.01 - gui: автосохранение конфига раз в N минут - v6.25.0
 
 - `transfer_gui_ctk.py`: настройка `gui.autosave_min` (минуты, дефолт 5,
