@@ -1,5 +1,21 @@
 # Список изменений Wc3Transfer
 
+## 01.01 — мета: переиспользуемые утилиты в utils/
+
+- Создана трекаемая папка `utils/` (`utils/README.md`): `utils/gg_unit_refs.py`
+  — диагностика/починка ссылок `gg_unit_*` по `war3mapUnits.doo`,
+  `unit_ref_map.json` и `transfer_mapping.json` (псевдонимы с подменённым
+  равкодом типа), dry-run по умолчанию, `--apply` с бэкапом
+  `<карта>_utils_backup/<штамп>/`, `--json`, `--selftest`;
+  `utils/mapdiff.py` (дифф файлов двух lni-карт), `utils/jass_funcs_diff.py`
+  (дифф функций `.j`), `utils/jass_strings.py` (нечётные кавычки, `--fix`),
+  `utils/cjass_diag.py` (структурная предпроверка lni-карты).
+- Применение `gg_unit_refs.py --apply` к `C:\AgentLetta\LOWWWW`: 24 файла,
+  бэкап `C:\AgentLetta\LOWWWW_utils_backup\20270101-161903`, после записи
+  битых `gg_unit_*` 0 (было 67 уникальных, 58 переведены по карте юнитов,
+  9 legacy в `.j` стали `null`).
+- `PROJECT_MAP.md`: раздел «Утилиты (utils/)`.
+
 ## 01.01 — фикс: gg_unit_* с уже подменённым равкодом типа
 
 - `stage_code.py`: `gg_lookup_with_aliases(unit_ref_map, mp)` — к точным
