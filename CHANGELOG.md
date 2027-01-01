@@ -1,5 +1,47 @@
 # Список изменений Wc3Transfer
 
+## 02.01 — перенос: offset по эффективному сдвигу и дубли doo по источнику
+
+- `stage_geometry.py`: предупреждение «offset не кратен 128» считается по
+  фактическому сдвигу с учётом разницы центров карт; дубли doo разделены на
+  `dup_src` (уже в доноре) и `dup` (уже в приёмнике), вставка не изменена.
+- `tests/test_geometry_landscape.py`: регрессии на оба случая.
+
+## 02.01 — фикс: reset и remap сочетаются с полным прогоном
+
+- `transfer_run.py`: `--reset` и `--remap` работают как раньше при одиночном
+  вызове; вместе с `--all/--loop/--dry-run/--stage/--triggers` продолжают
+  прогон, `--remap --all` не делает двойной remap (этап mapping делает его
+  сам), `--reset --remap --all` выполняет всё за один запуск.
+- `tests/test_rollback_chain.py`: регрессии C1 и C2.
+
+## 02.01 — фикс: стандартные функции JASS не префиксуются
+
+- Новый модуль `jass_std.py`: словарь стандартных функций и нативов из
+  `Parser/Blizzard.j` и `Parser/common.j` (`standard_names`, `is_standard`).
+  Добавлен в CORE `tool_integrity.py` и PROJECT_MAP.md.
+- `stage_code.py`: имена из словаря исключаются из префиксации функций
+  донора — ссылки-колбэки вроде `ForGroup(g,function GroupAddGroupEnum)`
+  больше не превращаются в несуществующую `SGGroupAddGroupEnum` (regex
+  сбора донорских функций ловил любое `function Имя`, включая колбэк на
+  функцию Blizzard.j). Свои функции и их колбэки префиксуются как раньше.
+- `stage_verify.py`: проверка `prefixed_std_hits` — в `.j/.lml` из
+  `deploy_manifest.json` не должно быть `prefix + стандартное имя` без
+  объявления такой функции донором.
+- `tests/test_stage_fixes.py`: регрессии на словарь, stage_code и verify.
+
+## 01.01 — фикс: verify ловит старые равкоды в коде переноса
+
+- `stage_verify.py`: новые проверки `old_rawcodes_left` и
+  `ambiguous_targets_missing` — в файлах из `deploy_manifest.json`
+  (`.j` литералы и значения `.lml`) не должно остаться старых равкодов из
+  маппинга; для неоднозначных равкодов (один old -> разные new в разных
+  типах, например `B004/B006` buff и destructable) каждая цель обязана
+  быть секцией своей таблицы приёмника. Родные файлы приёмника не
+  сканируются. По SG: файлов переноса 302, старых равкодов нет, цели
+  `B501/B601` (destructable) и `BDW0/BFW0` (buff) в таблицах есть.
+- `tests/test_stage_fixes.py`: регрессии на обе проверки.
+
 ## 01.01 — конфиг: SG-приёмник LOWWWWTEST
 
 - `transfer_config2.json`: цель `C:/AgentLetta/LOWWWWTEST` (чистый приёмник).

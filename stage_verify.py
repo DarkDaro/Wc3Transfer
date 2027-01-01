@@ -7,6 +7,7 @@
 import io, os, sys, json, re, hashlib
 
 import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work
+import jass_std  # 02.01: словарь стандартных функций Blizzard.j/common.j
 
 # ===== 04.11: фильтр «родных» предупреждений (verify_check.native_warn) =====
 # Все предупреждения прогона проходят через wprint/wmore: печатаются И
@@ -80,6 +81,155 @@ def parse_bodies(path):
         elif in_block and ']=]' in l:
             in_block = False
     return out
+
+def remapped_rawcodes(mp):
+    """01.01: old -> {тип: new} для равкодов, которым маппинг дал новый ID."""
+    out = {}
+    for k, new in (mp or {}).items():
+        if ':' not in k:
+            continue
+        typ, old = k.split(':', 1)
+        if len(old) == 4 and old != new:
+            out.setdefault(old, {})[typ] = new
+    return out
+
+
+def transferred_texts(tgt, files, header_block=None, globals_file=None):
+    """02.01: тексты того, что записал перенос: файлы манифеста по диску
+    плюс только НАШ блок шапки в trigger/code.j (родной код приёмника в
+    code.j не сканируется) и globals-файл из манифеста. Возвращает
+    [(метка, текст)]."""
+    out = []
+    if header_block:
+        p = os.path.join(tgt, 'trigger', 'code.j')
+        if os.path.isfile(p):
+            s = io.open(p, 'rb').read().decode('utf-8', errors='replace')
+            beg = '// === %s header (перенос) ===' % header_block
+            endm = '// === конец %s header ===' % header_block
+            i = s.find(beg)
+            j = s.find(endm, i + len(beg)) if i >= 0 else -1
+            if i >= 0 and j >= 0:
+                out.append(('trigger/code.j (шапка %s)' % header_block,
+                            s[i:j + len(endm)]))
+    seen = set()
+    extra = list(files or ())
+    if globals_file:
+        extra.append(globals_file)
+    for rel in extra:
+        rel_s = str(rel).replace('\\', '/')
+        if rel_s in seen:
+            continue
+        seen.add(rel_s)
+        p = os.path.join(tgt, rel_s.replace('/', os.sep))
+        if not os.path.isfile(p):
+            continue
+        out.append((rel_s, io.open(p, 'rb').read().decode('utf-8', errors='replace')))
+    return out
+
+
+def _is_j_text(rel):
+    low = str(rel).lower()
+    return low.endswith('.j') or 'шапка' in low
+
+
+def old_rawcodes_left(tgt, files, remap, texts=None):
+    """01.01: старые равкоды из маппинга, оставшиеся в записанных переносом
+    файлах (deploy_manifest). .j — литералы 'XXXX', .lml — значения узлов.
+    Родные файлы приёмника не сканируются: у них свои те же равкоды."""
+    out = []
+    if not remap:
+        return out
+    if texts is None:
+        texts = transferred_texts(tgt, files)
+    for rel, s in texts:
+        low = str(rel).lower()
+        if _is_j_text(rel):
+            for m in re.finditer(r"'([A-Za-z0-9]{4})'", s):
+                tok = m.group(1)
+                if tok in remap:
+                    ln = s.count('\n', 0, m.start()) + 1
+                    out.append((rel, ln, tok, dict(remap[tok])))
+        elif low.endswith('.lml'):
+            for i, line in enumerate(s.splitlines(), 1):
+                m = re.match(r'^\s*(?:Preset|[A-Za-z_][A-Za-z0-9_]*)\s*:\s*(.*)$', line)
+                if not m or m.group(1).startswith(("'", '"')):
+                    continue
+                for part in m.group(1).split(','):
+                    tok = part.strip()
+                    if tok in remap:
+                        out.append((rel, i, tok, dict(remap[tok])))
+    return out
+
+
+def ambiguous_targets_missing(tgt, mp):
+    """01.01: у неоднозначного равкода (один old -> разные new в разных типах)
+    каждая цель должна быть секцией своей таблицы приёмника."""
+    remap = remapped_rawcodes(mp)
+    missing = []
+    for old, types in sorted(remap.items()):
+        if len(types) < 2:
+            continue
+        for typ, new in sorted(types.items()):
+            if new not in parse_sections(
+                    os.path.join(tgt, 'table', typ + '.ini')):
+                missing.append((old, typ, new))
+    return missing
+
+
+def prefixed_std_hits(tgt, files, prefix, std=None, texts=None):
+    """02.01: стандартные функции JASS, получившие префикс донора.
+    Ищет в перенесённых файлах идентификаторы prefix+<имя из Blizzard.j/
+    common.j>; объявленные донором функции (function prefix+имя takes)
+    не считаются — это законное совпадение имени."""
+    out = []
+    if not prefix or (not files and not texts):
+        return out
+    std = jass_std.standard_names() if std is None else set(std)
+    if not std:
+        return out
+    if texts is None:
+        texts = transferred_texts(tgt, files)
+    declared = set()
+    for rel, s in texts:
+        if _is_j_text(rel):
+            for m in re.finditer(
+                    r'\bfunction\s+([A-Za-z_][A-Za-z0-9_]*)\s+takes\b', s):
+                declared.add(m.group(1))
+    bad = set(prefix + n for n in std) - declared
+    if not bad:
+        return out
+    for rel, s in texts:
+        for m in re.finditer(r'\b([A-Za-z_][A-Za-z0-9_]*)\b', s):
+            nm = m.group(1)
+            if nm in bad:
+                ln = s.count('\n', 0, m.start()) + 1
+                out.append((rel, ln, nm[len(prefix):], nm))
+    return out
+
+
+def imp_ini_missing(tgt):
+    """7: imp.ini — пути, которых нет на диске приёмника. lni держит файлы
+    в resource/, sound/ и map/ (включая их war3mapImported)."""
+    imp_p = os.path.join(tgt, 'table', 'imp.ini')
+    if not os.path.exists(imp_p):
+        return []
+    s = io.open(imp_p, 'rb').read().decode('utf-8', errors='replace')
+    roots = [os.path.join(tgt, d) for d in
+             ('resource', 'sound', 'map')]
+    roots += [os.path.join(r, 'war3mapImported') for r in roots]
+    missing = []
+    for m in re.finditer(r'"([^"]+)"', s):
+        nm = m.group(1)
+        if nm == 'import':
+            continue
+        # 20.09: w3x2lni для записей без пути ищет в war3mapImported\
+        # 01.01: часть файлов lni держит в map/ (корень карты и
+        # map\war3mapImported) — без них 6 ложных предупреждений SG.
+        if not any(os.path.exists(os.path.join(r2, nm.replace('/', os.sep)))
+                   for r2 in roots):
+            missing.append(nm)
+    return missing
+
 
 def field(lines, key):
     for l in lines:
@@ -591,23 +741,9 @@ def main():
 
     # 7: imp.ini — каждый путь существует на диске приёмника
     imp_p = os.path.join(tgt, 'table', 'imp.ini')
-    if os.path.exists(imp_p):
-        s = io.open(imp_p, 'rb').read().decode('utf-8', errors='replace')
-        res_root = os.path.join(tgt, 'resource')
-        snd_root = os.path.join(tgt, 'sound')
-        for m in re.finditer(r'"([^"]+)"', s):
-            nm = m.group(1)
-            if nm == 'import':
-                continue
-            # 20.09: w3x2lni для записей без пути ищет в war3mapImported\ —
-            # иначе 560+ ложных предупреждений на картах с большим импортом
-            found = any(os.path.exists(os.path.join(r2, nm.replace('/', os.sep)))
-                        for r2 in (res_root, snd_root,
-                                   os.path.join(res_root, 'war3mapImported'),
-                                   os.path.join(snd_root, 'war3mapImported')))
-            if not found:
-                wprint('IMP.INI (предупреждение, файл мог быть удалён ранее):', nm)
-                warns += 1
+    for nm in imp_ini_missing(tgt):
+        wprint('IMP.INI (предупреждение, файл мог быть удалён ранее):', nm)
+        warns += 1
 
     # 8-10 (24.10): проверки волн переноса, которые раньше ловили
     # только вручную (аудит 23-24.10).
@@ -656,6 +792,75 @@ def main():
                                 print('ДОНОРСКИЙ РАВКОД-HEX В .j %s: 0x%s (должно быть %s)'
                                       % (os.path.relpath(p2, tgt), raw3, donor_codes[raw3]))
                                 errs += 1
+
+        # 9b (01.01): перенесённые файлы (deploy_manifest) не должны содержать
+        # старых равкодов из маппинга; отдельно — цели неоднозначных B-кодов
+        # (B004/B006: buff и destructable) обязаны существовать в таблицах.
+        _mani_p = cfgwork.file(cfgp, 'deploy_manifest.json')
+        _code_files = []
+        _mani = None
+        _mh_hdr = _mh_glob = None
+        if os.path.exists(_mani_p):
+            try:
+                _mani = json.load(io.open(_mani_p, encoding='utf-8'))
+            except Exception:
+                _mani = None
+            if isinstance(_mani, dict):
+                _mh_hdr = _mani.get('header_block') or None
+                _mh_glob = _mani.get('globals_file') or None
+                if isinstance(_mani.get('files'), list):
+                    _code_files = [f for f in _mani['files']
+                                   if str(f).lower().endswith(('.j', '.lml'))]
+        _texts = transferred_texts(tgt, _code_files, _mh_hdr, _mh_glob)
+        # 02.01: стандартные функции Blizzard.j/common.j не должны быть
+        # отпрефиксованы (ForGroup(..., function SGGroupAddGroupEnum)).
+        _pref = str((cfg.get('code') or {}).get('func_prefix') or '').strip()
+        if _texts and _pref:
+            _std_bad = prefixed_std_hits(tgt, _code_files, _pref, texts=_texts)
+            if _std_bad:
+                _uniq = []
+                _seen_bad = set()
+                for rel, _ln, old_nm, new_nm in _std_bad:
+                    if (rel, new_nm) in _seen_bad:
+                        continue
+                    _seen_bad.add((rel, new_nm))
+                    _uniq.append((rel, _ln, old_nm, new_nm))
+                for rel, ln, old_nm, new_nm in _uniq[:20]:
+                    print('СТАНДАРТНАЯ ФУНКЦИЯ JASS С ПРЕФИКСОМ %s:%s: %s -> %s'
+                          % (rel, ln, new_nm, old_nm))
+                    errs += 1
+                if len(_uniq) > 20:
+                    print('  ... и ещё %d' % (len(_uniq) - 20))
+                    errs += 1
+            else:
+                print('СТАНДАРТНЫЕ ФУНКЦИИ JASS: с префиксом %s не переименованы'
+                      % _pref)
+        _remap = remapped_rawcodes(mp)
+        if _texts and _remap:
+            _left = old_rawcodes_left(tgt, _code_files, _remap, texts=_texts)
+            if _left:
+                for rel, ln, tok, types in _left[:20]:
+                    print('СТАРЫЙ РАВКОД В КОДЕ %s:%s: %s (маппинг: %s)'
+                          % (rel, ln, tok, ', '.join(
+                              '%s=%s' % (t, n) for t, n in sorted(types.items()))))
+                    errs += 1
+                if len(_left) > 20:
+                    print('  ... и ещё %d' % (len(_left) - 20))
+                    errs += 1
+            else:
+                print('РАВКОДЫ КОДА: файлов переноса %d (с шапкой), старых равкодов нет'
+                      % len(_texts))
+        _amb_miss = ambiguous_targets_missing(tgt, mp)
+        if _amb_miss:
+            for old, typ, new in _amb_miss[:20]:
+                print('НЕТ ЦЕЛИ НЕОДНОЗНАЧНОГО РАВКОДА: %s -> %s (%s)'
+                      % (old, new, typ))
+                errs += 1
+            if len(_amb_miss) > 20:
+                print('  ... и ещё %d' % (len(_amb_miss) - 20))
+                errs += 1
+        elif any(len(d) > 1 for d in _remap.values()):
+            print('НЕОДНОЗНАЧНЫЕ РАВКОДЫ: цели в таблицах приёмника есть')
 
     if os.path.exists(imp_p):
         s4 = io.open(imp_p, 'rb').read().decode('utf-8', errors='replace')

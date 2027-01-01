@@ -22,6 +22,7 @@ sys.path.insert(0, ROOT)
 os.chdir(ROOT)
 
 import cfgwork  # noqa: E402
+import jass_std  # noqa: E402
 import stage_code  # noqa: E402
 import stage_globals  # noqa: E402
 import stage_repair  # noqa: E402
@@ -1131,6 +1132,150 @@ check('stage_code: неоднозначный B без контекста не �
       "UnknownCall('B004')" in _ta
       and 'контекст не определён' in bufa.getvalue(),
       _ta + '\n' + bufa.getvalue()[-500:])
+
+# ---------- G. stage_verify.imp_ini_missing: файлы в map/ не ложные ----------
+tmpi = tempfile.mkdtemp(prefix='stfix_imp_')
+wr(os.path.join(tmpi, 'table', 'imp.ini'),
+   'import = {\n"000LightningData.slk",\n'
+   '"war3mapImported/CommandFunc.txt",\n"real_missing.blp",\n}\n')
+wr(os.path.join(tmpi, 'map', '000LightningData.slk'), 'x')
+wr(os.path.join(tmpi, 'map', 'war3mapImported', 'CommandFunc.txt'), 'x')
+_miss = stage_verify.imp_ini_missing(tmpi)
+check('stage_verify.imp_ini_missing: map/ найден, отсутствует только реальный',
+      _miss == ['real_missing.blp'], repr(_miss))
+
+# ---------- H. stage_verify: старые равкоды в файлах переноса ----------
+_mp_h = {
+    'buff:B004': 'BDW0', 'destructable:B004': 'B501',
+    'buff:B006': 'BFW0', 'destructable:B006': 'B601',
+    'ability:A000': 'A100', 'ability:A001': 'A001',
+}
+_rm_h = stage_verify.remapped_rawcodes(_mp_h)
+check('stage_verify.remapped_rawcodes: одинаковые ID не в счёт, B004 оба типа',
+      _rm_h.get('B004') == {'buff': 'BDW0', 'destructable': 'B501'}
+      and _rm_h.get('B006') == {'buff': 'BFW0', 'destructable': 'B601'}
+      and 'A001' not in _rm_h, repr(_rm_h))
+tmph = tempfile.mkdtemp(prefix='stfix_codes_')
+wr(os.path.join(tmph, 'trigger', 'ok.j'),
+   "if (GetDestructableTypeId(d)=='B501') then\ncall UnitRemoveAbility(u,'BDW0')\nendif\n")
+wr(os.path.join(tmph, 'trigger', 'old.j'),
+   "if (GetDestructableTypeId(d)=='B004') then\ncall UnitRemoveAbility(u,'B006')\nendif\n")
+wr(os.path.join(tmph, 'trigger', 'gui.lml'),
+   "Const : B004\nConst : B501\n")
+wr(os.path.join(tmph, 'trigger', 'native.j'),
+   "if HasAbility(u,'B004') then\n")
+_hits = stage_verify.old_rawcodes_left(
+    tmph, ['trigger/ok.j', 'trigger/old.j', 'trigger/gui.lml'], _rm_h)
+check('stage_verify.old_rawcodes_left: ловит старые в .j и .lml',
+      [(h[0], h[1], h[2]) for h in _hits] == [
+          ('trigger/old.j', 1, 'B004'), ('trigger/old.j', 2, 'B006'),
+          ('trigger/gui.lml', 1, 'B004')], repr(_hits))
+check('stage_verify.old_rawcodes_left: новые ID и родной файл не трогает',
+      all(h[0] != 'trigger/ok.j' and h[0] != 'trigger/native.j'
+          for h in _hits))
+wr(os.path.join(tmph, 'table', 'buff.ini'), '[BDW0]\n[BFW0]\n')
+wr(os.path.join(tmph, 'table', 'destructable.ini'), '[B501]\n')
+_am = stage_verify.ambiguous_targets_missing(tmph, _mp_h)
+check('stage_verify.ambiguous_targets_missing: ловит B601 без секции',
+      _am == [('B006', 'destructable', 'B601')], repr(_am))
+wr(os.path.join(tmph, 'table', 'destructable.ini'), '[B501]\n[B601]\n')
+_am = stage_verify.ambiguous_targets_missing(tmph, _mp_h)
+check('stage_verify.ambiguous_targets_missing: все цели на месте -> []',
+      _am == [], repr(_am))
+
+# ---------- I. jass_std: словарь Blizzard.j/common.j не префиксуется ----------
+_std = jass_std.standard_names()
+check('jass_std: GroupAddGroupEnum/BJDebugMsg/UnitDamageTarget в словаре',
+      {'GroupAddGroupEnum', 'BJDebugMsg', 'UnitDamageTarget'} <= _std
+      and 'CopyGroup' not in _std, str(len(_std)))
+check('jass_std: пустой каталог Parser -> пустое множество',
+      jass_std.standard_names(tempfile.mkdtemp(prefix='stfix_std_')) == frozenset())
+
+tmpe = tempfile.mkdtemp(prefix='stfix_stdcall_')
+srce = os.path.join(tmpe, 'donor')
+tgte = os.path.join(tmpe, 'target')
+wr(os.path.join(srce, 'trigger', 'code.j'),
+   'function CopyGroup takes group g returns group\r\n'
+   '    set bj_groupAddGroupDest=CreateGroup()\r\n'
+   '    call ForGroup(g,function GroupAddGroupEnum)\r\n'
+   '    return bj_groupAddGroupDest\r\n'
+   'endfunction\r\n')
+wr(os.path.join(srce, 'trigger', 'Cat', '1-T.j'),
+   'function MyEnum takes nothing returns nothing\r\n'
+   'endfunction\r\n'
+   'function InitTrig_T takes nothing returns nothing\r\n'
+   '    call ForGroup(g,function MyEnum)\r\n'
+   '    call ForGroup(g,function GroupAddGroupEnum)\r\n'
+   'endfunction\r\n')
+wr(os.path.join(tgte, 'trigger', 'code.j'), 'globals\r\nendglobals\r\n')
+wr(os.path.join(tgte, 'trigger', 'catalog.lml'), "'SG': 'SG'\n")
+cfge = os.path.join(tmpe, 'c.json')
+wr(cfge, json.dumps({
+    'source': srce.replace('\\', '/'),
+    'target': tgte.replace('\\', '/'),
+    'mapping': {'pkl': 'transfer_mapping.pkl'},
+    'code': {
+        'enabled': True,
+        'folders': 'folders_rename',
+        'deploy_to': 'SG',
+        'include_monolith': False,
+        'shift_coords': {'enabled': False, 'dx': 0.0, 'dy': 0.0},
+        'func_prefix': 'SG',
+        'func_prefix_enabled': True,
+        'update_catalog': True,
+        'null_broken_gguits': False,
+        'allow_b': True,
+        'header_mode': 'append',
+    },
+}, ensure_ascii=False))
+wr(cfgwork.file(cfge, 'transfer_mapping.json'), '{}')
+sys.argv = ['stage_code.py', cfge]
+bufe = io.StringIO()
+with contextlib.redirect_stdout(bufe):
+    stage_code.main()
+_he = rd(os.path.join(tgte, 'trigger', 'code.j'))
+_te = ''
+for _dp, _ds, _fs in os.walk(tgte):
+    if '1-T.j' in _fs:
+        _te = rd(os.path.join(_dp, '1-T.j'))
+check('stage_code: стандартная GroupAddGroupEnum не получает префикс',
+      'function GroupAddGroupEnum' in _he
+      and 'SGGroupAddGroupEnum' not in _he
+      and 'function GroupAddGroupEnum' in _te
+      and 'SGGroupAddGroupEnum' not in _te,
+      bufe.getvalue()[-500:] + '\n' + _he + '\n' + _te)
+check('stage_code: своя функция-колбэк MyEnum всё равно с префиксом',
+      'function SGMyEnum takes' in _te
+      and 'ForGroup(g,function SGMyEnum)' in _te
+      and 'function MyEnum' not in _te,
+      _te)
+
+_tmph2 = tempfile.mkdtemp(prefix='stfix_stdhit_')
+wr(os.path.join(_tmph2, 'trigger', 'a.j'),
+   "call ForGroup(g,function SGGroupAddGroupEnum)\n")
+_hits2 = stage_verify.prefixed_std_hits(
+    _tmph2, ['trigger/a.j'], 'SG', {'GroupAddGroupEnum', 'BJDebugMsg'})
+check('stage_verify.prefixed_std_hits: ловит SG+стандарт',
+      [(h[0], h[1], h[2], h[3]) for h in _hits2]
+      == [('trigger/a.j', 1, 'GroupAddGroupEnum', 'SGGroupAddGroupEnum')],
+      repr(_hits2))
+wr(os.path.join(_tmph2, 'trigger', 'b.j'),
+   'function SGGroupAddGroupEnum takes nothing returns nothing\n'
+   'endfunction\n')
+_hits3 = stage_verify.prefixed_std_hits(
+    _tmph2, ['trigger/b.j'], 'SG', {'GroupAddGroupEnum', 'BJDebugMsg'})
+check('stage_verify.prefixed_std_hits: объявленная донором SG-функция ок',
+      _hits3 == [], repr(_hits3))
+wr(os.path.join(_tmph2, 'trigger', 'code.j'),
+   'call NativeOld()\ncall ForGroup(g,function SGGroupAddGroupEnum)\n'
+   '// === SG header (перенос) ===\n'
+   'call ForGroup(g,function SGGroupAddGroupEnum)\n'
+   '// === конец SG header ===\n')
+_txt = stage_verify.transferred_texts(_tmph2, [], 'SG')
+check('stage_verify.transferred_texts: шапка code.j берётся, родной код нет',
+      len(_txt) == 1 and _txt[0][0].startswith('trigger/code.j')
+      and 'NativeOld' not in _txt[0][1]
+      and 'SGGroupAddGroupEnum' in _txt[0][1], repr(_txt))
 
 print('ВСЕ ПРОВЕРКИ ПРОЙДЕНЫ' if not FAILED
       else 'ПРОВАЛ: %s' % ', '.join(FAILED))

@@ -13,6 +13,7 @@ from tool_char_clean import INVIS_ALL, UNI_SPACE, char_desc  # 09.11 v6.4.7
 from stage_triggers import lml_unquote, lml_unescape, jass_crlf, disabled_j_paths  # 21.11 TD-21: разворот '' — единый источник
 from tool_cjass_check import parse_global_decl, GLOBAL_DEF, _code_part, _strip_mods  # 23.12: разбор глобалов — единый источник
 import we_autogen  # 23.12: префикс автоген-функций редактора
+import jass_std  # 02.01: стандартные функции Blizzard.j/common.j не префиксуются
 
 
 # 09.11 (v6.4.7): защита каталога при записи. Повод: в записываемых
@@ -1416,8 +1417,18 @@ def main():
                 if m.group(1).startswith('InitTrig_'):
                     continue
                 donor_funcs.add(m.group(1))
+        # 02.01: ссылки-колбэки вида ForGroup(g, function GroupAddGroupEnum)
+        # тоже ловятся regex выше, но GroupAddGroupEnum — функция Blizzard.j,
+        # а не донора; словарь стандартных функций исключает такие имена
+        # из префиксации (иначе вызов становится несуществующим SG...).
+        _std = jass_std.standard_names()
+        _std_skip = sorted(donor_funcs & _std)
+        donor_funcs -= _std
         print('префикс функций:', prefix, '| функций донора:', len(donor_funcs),
-              '| InitTrig_* пропущено')
+              '| InitTrig_* пропущено',
+              ('| стандартных JASS не тронуто: %d (%s)'
+               % (len(_std_skip), ', '.join(_std_skip[:5]))
+               if _std_skip else ''))
     # 22.10: префиксация одним проходом. Прежний цикл («4 regexa на каждое
     # из ~12 тыс. имён на каждый из ~2 тыс. файлов») давал десятки млн
     # regex-операций и был корневой причиной медленного stage_code.
