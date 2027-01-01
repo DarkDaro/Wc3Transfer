@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 # 26.10: сборка Wc3Transfer в единый .exe (PyInstaller, py -3.14).
 # Требования (DEVELOPMENT п.9, roadmap): --onefile --windowed,
 # --collect-all customtkinter (темы), cfg рядом с exe, не внутри.

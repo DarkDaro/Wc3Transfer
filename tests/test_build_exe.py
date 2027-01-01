@@ -73,6 +73,11 @@ finally:
     subprocess.run = real_run
     os.path.getsize = real_getsize
 
+with open(os.path.join(ROOT, 'build_exe.py'), 'rb') as _fh:
+    _raw = _fh.read()
+check('build_exe.py без BOM (UTF-8 без сигнатуры)',
+      not _raw.startswith(b'\xef\xbb\xbf'), repr(_raw[:6]))
+
 # 25.12: --help — справка код 0 и сборка не запускается (PyInstaller
 # не вызывается; проверяем по выводу и быстрому выходу).
 r = subprocess.run([sys.executable, os.path.join(ROOT, 'build_exe.py'),

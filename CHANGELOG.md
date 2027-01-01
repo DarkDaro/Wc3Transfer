@@ -1,5 +1,11 @@
 # Список изменений Wc3Transfer
 
+## 02.01 - фикс: build_exe.py без BOM
+
+- `build_exe.py`: убрана сигнатура UTF-8 (BOM), ломавшая разбор текста
+  через `ast.parse` в утилитах; поведение сборки не изменилось.
+- `tests/test_build_exe.py`: проверка отсутствия BOM.
+
 ## 02.01 - мета: utils/place_offset.py для подбора и проверки offset
 
 - Новый `utils/place_offset.py`: читает playable-область (`table/w3i.ini`
