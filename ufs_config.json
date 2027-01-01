@@ -1,5 +1,10 @@
 {
   "_comment": "Конфиг переноса объектов между lni-картами. Заполнить под пару карт, затем: python transfer_run.py --plan",
+  "_notes_0101": {
+    "clean_receiver": "Прогон только на чистом приёмнике без следов FW/SG/UFS; поверх FW не гоняем.",
+    "hardcode": "stage_code.py: контекстная замена неоднозначных B-равкодов (buff/destructable) по спискам нативов _AMB_BUFF_RE/_AMB_DESTRUCT_RE, в конфиг не вынесено. allow_b разрешает замену B-литералов.",
+    "not_in_config": "move_area пустой: блоки задаются в FW-конфиге. Утилиты utils/*, tool_lml_check.py, tool_integrity.py запускаются отдельно."
+  },
   "source": "G:/w3x2lni_enUS_v2.7.2/UFS10",
   "target": "C:/AgentLetta/LOWWWW",
   "name": "UFS-перенос UFS10 -> LOWSUFSU (27.10)",

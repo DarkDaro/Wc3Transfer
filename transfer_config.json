@@ -1,5 +1,12 @@
 {
   "_comment": "Конфиг переноса объектов между lni-картами. Заполнить под пару карт, затем: python transfer_run.py --plan",
+  "_notes_0101": {
+    "clean_receiver": "Прогон только на чистом приёмнике без следов FW/SG/UFS; поверх FW не гоняем.",
+    "ice_move": "move_area: левый ледяной остров сдвинут вверх и вправо на 8 клеток (2 больших клетки по 512 ед.): dst [276,240,298,261]. Зазор до правого острова 8 клеток, до соседних участков не меньше 11.",
+    "applied": "applied=false у обоих блоков: текущая LOWWWW уже с переносом, для свежего прогона tool_move_area запускать на чистом приёмнике.",
+    "hardcode": "stage_code.py: контекстные списки нативов для неоднозначных B-равкодов (buff/destructable) зашиты в _AMB_BUFF_RE/_AMB_DESTRUCT_RE, в конфиг не вынесены. code.allow_b разрешает замену B-литералов; без него B не заменяются.",
+    "not_in_config": "Правило зазора 2 больших клеток не автоматизировано; утилиты utils/*, tool_lml_check.py, tool_integrity.py запускаются отдельно."
+  },
   "source": "C:/w3x2lni_enUS_v2.7.2/ForestWarriors2",
   "target": "C:/AgentLetta/LOWWWW",
   "name": "FW",
@@ -120,7 +127,7 @@
     }
   },
   "move_area": {
-    "_comment": "tool_move_area.py: src/dst — клетки w3e i0,j0,i1,j1; applied=true блок пропускается (--force повторяет)",
+    "_comment": "tool_move_area.py: src/dst: клетки w3e i0,j0,i1,j1; applied=true блок пропускается (--force повторяет). Левый блок поднят и сдвинут вправо на 8 клеток (2 большие клетки по 512 ед.) до dst [276,240,298,261].",
     "blocks": [
       {
         "name": "Ледяной остров левый (DopObl, TeleporArea6)",
@@ -131,12 +138,12 @@
           140
         ],
         "dst": [
-          268,
-          232,
-          290,
-          253
+          276,
+          240,
+          298,
+          261
         ],
-        "applied": true
+        "applied": false
       },
       {
         "name": "Ледяной остров правый (SecretOBlda, TeleporArea21)",
@@ -152,7 +159,7 @@
           321,
           253
         ],
-        "applied": true
+        "applied": false
       }
     ]
   },
