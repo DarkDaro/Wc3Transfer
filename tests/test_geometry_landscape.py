@@ -119,11 +119,18 @@ with contextlib.redirect_stdout(buf):
     tmap, new_gt = stage_geometry.terrain_tile_map(s_gt, t_gt)
 check('Agrs -> Ygsb (трава)', tmap[0] == 0, str(tmap))
 check('Adrt -> Ydrt (земля)', tmap[1] == 1, str(tmap))
-check('Arck дописан в extend (слота хватает)',
-      b'Arck' in new_gt and tmap[2] == 2, str(tmap) + ' ' + str(new_gt))
+check('по умолчанию список плиток не расширяется',
+      new_gt == t_gt and b'Arck' not in new_gt, str(new_gt))
+check('Arck -> аналог из палитры (не -1)', tmap[2] >= 0, str(tmap))
 check('Avin -> трава-аналог', tmap[3] >= 0, str(tmap))
 check('автоподбор пишет пояснения в лог',
       'автоподбор' in buf.getvalue(), buf.getvalue())
+with contextlib.redirect_stdout(io.StringIO()):
+    tmap_e, new_gt_e = stage_geometry.terrain_tile_map(
+        s_gt, t_gt, auto_extend=True)
+check('auto_extend=true: Arck дописан в extend',
+      b'Arck' in new_gt_e and tmap_e[2] == 2,
+      str(tmap_e) + ' ' + str(new_gt_e))
 with contextlib.redirect_stdout(io.StringIO()):
     tmap2, _ = stage_geometry.terrain_tile_map(
         s_gt, t_gt, custom_map={'Agrs': 'Ydrt'})

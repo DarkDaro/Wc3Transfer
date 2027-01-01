@@ -450,20 +450,32 @@ def type_similarity(a, b):
     return 50.0
 
 
-def recommend_tile(donor_tid, target_names):
+def recommend_tile(donor_tid, target_names, same_kind=True):
     """Рекомендуемая замена донорской плитки в палитре приёмника.
     Возвращает (target_tid, причина) или (None, причина).
-    Без ИИ: точное имя -> тот же тип -> близкий тип -> первая плитка.
+    Без ИИ: точное имя -> тот же тип -> близкий тип.
+    same_kind: ground ищет только среди ground, обрыв-плитка (c...)
+    только среди обрывов-плиток (не подменять сушей).
     """
     target_names = [t for t in target_names if t]
     if not target_names:
         return None, 'палитра приёмника пуста'
     if donor_tid in target_names:
         return donor_tid, 'точное совпадение'
+    d_info = TILE_INFO.get(donor_tid)
+    d_kind = d_info[3] if d_info else None
+    cands = target_names
+    if same_kind and d_kind:
+        want = 'cliff_terrain' if d_kind == 'cliff_terrain' else 'ground'
+        cands = [t for t in target_names
+                 if (TILE_INFO.get(t) or (None, None, None, 'ground'))[3]
+                 in (want, 'cliff')]
+        if not cands:
+            return None, 'в палитре нет плиток вида %s' % want
     d_type = tile_type(donor_tid)
     if d_type:
         best = None
-        for i, tn in enumerate(target_names):
+        for i, tn in enumerate(cands):
             tt = tile_type(tn)
             if not tt:
                 continue
@@ -476,19 +488,22 @@ def recommend_tile(donor_tid, target_names):
             return best[2], 'близкий тип %s -> %s' % (d_type, best[3])
     if len(donor_tid) == 4 and donor_tid[0] != 'c':
         suf = donor_tid[1:].lower()
-        for tn in target_names:
+        for tn in cands:
             if len(tn) == 4 and tn[0] != 'c' and tn[1:].lower() == suf:
                 return tn, 'совпадение суффикса'
-    return target_names[0], 'нет аналога: взята первая текстура приёмника'
+    return None, 'нет аналога'
 
 
 def recommend_tile_map(donor_names, target_names, custom_map=None,
-                       extend_tiles=None, slots=16):
+                       extend_tiles=None, slots=16, auto_extend=False):
     """Автоподбор карты аналогов donor->target без ИИ.
     custom_map и extend_tiles не перетирает. Возвращает
     {'map': {...}, 'extend': [...], 'notes': [...]}.
-    Если точного/близкого аналога нет, а слот (<16) свободен,
-    стандартная плитка донора дописывается в extend.
+    auto_extend (по умолчанию False): дописывать донорские плитки в
+    extend_tiles при свободном слоте (<16). По умолчанию ВЫКЛ:
+    расширение списка плиток меняет заголовок w3e и может крашить
+    редактор — только по явному желанию; без него непарные плитки
+    получают ближайший аналог или пропускаются.
     """
     custom_map = custom_map or {}
     target = [t for t in target_names if t]
@@ -502,11 +517,20 @@ def recommend_tile_map(donor_names, target_names, custom_map=None,
         if dn in target or dn in custom_map:
             continue
         tn, why = recommend_tile(dn, target)
-        if tn is None:
-            continue
         dinfo = TILE_INFO.get(dn)
-        tinfo = TILE_INFO.get(tn)
         d_type = dinfo[1] if dinfo else None
+        if tn is None:
+            if (auto_extend and dn in TILE_INFO and len(target) < slots
+                    and dn not in target):
+                target.append(dn)
+                if dn not in ext:
+                    ext.append(dn)
+                notes.append('%s: добавлена в extend (аналога нет: %s)'
+                             % (dn, why))
+            else:
+                notes.append('%s: пропуск (%s)' % (dn, why))
+            continue
+        tinfo = TILE_INFO.get(tn)
         t_type = tinfo[1] if tinfo else None
         need_ext = False
         if dinfo and tinfo:
@@ -517,15 +541,23 @@ def recommend_tile_map(donor_names, target_names, custom_map=None,
                   and type_similarity(d_type, t_type) > 2.5):
                 need_ext = True
         free = len(target) < slots and dn not in target
-        if need_ext and free and dn in TILE_INFO:
+        if need_ext and auto_extend and free and dn in TILE_INFO:
             target.append(dn)
             if dn not in ext:
                 ext.append(dn)
             notes.append('%s: добавлена в extend (в палитре нет аналога %s)'
                          % (dn, d_type or ''))
             continue
+        if why == 'нет аналога':
+            notes.append('%s: пропуск (нет аналога; автодополнение выключено)'
+                         % dn)
+            continue
+        if need_ext and free:
+            notes.append('%s -> %s (%s; слот свободен, автодополнение '
+                         'выключено)' % (dn, tn, why))
+        else:
+            notes.append('%s -> %s (%s)' % (dn, tn, why))
         out[dn] = tn
-        notes.append('%s -> %s (%s)' % (dn, tn, why))
     return {'map': out, 'extend': ext, 'notes': notes}
 
 

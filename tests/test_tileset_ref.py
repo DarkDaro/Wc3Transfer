@@ -92,14 +92,21 @@ rec = T.recommend_tile_map(['Agrs', 'Adrt', 'Arck'], ['Ygsb', 'Ydrt'])
 check('автоподбор: трава/земля по типам',
       rec['map'].get('Agrs') == 'Ygsb' and rec['map'].get('Adrt') == 'Ydrt',
       str(rec))
-check('автоподбор: камень дописан в extend',
-      'Arck' in rec['extend'], str(rec))
+check('автоподбор по умолчанию НЕ расширяет список плиток',
+      rec['extend'] == [], str(rec))
+rec_e = T.recommend_tile_map(['Agrs', 'Adrt', 'Arck'], ['Ygsb', 'Ydrt'],
+                             auto_extend=True)
+check('автодополнение (явно вкл): камень в extend',
+      'Arck' in rec_e['extend'] and 'Arck' not in rec_e['map'], str(rec_e))
 rec2 = T.recommend_tile_map(['Agrs'], ['Ygsb'], custom_map={'Agrs': 'Ydrt'})
 check('автоподбор не перетирает ручной словарь',
       'Agrs' not in rec2['map'], str(rec2))
 rec3 = T.recommend_tile_map(['cVc1'], ['Ygsb', 'Ydrt'])
-check('обрыв-плитка не подменяется сушей при свободном слоте',
-      'cVc1' in rec3['extend'] and 'cVc1' not in rec3['map'], str(rec3))
+check('обрыв-плитка не подменяется сушей (без автодополнения — пропуск)',
+      rec3['map'] == {} and rec3['extend'] == [], str(rec3))
+rec4 = T.recommend_tile_map(['cVc1'], ['Ygsb', 'Ydrt'], auto_extend=True)
+check('обрыв-плитка дописывается в extend при auto_extend=True',
+      'cVc1' in rec4['extend'] and 'cVc1' not in rec4['map'], str(rec4))
 check('текст содержит обрывы-плитки', 'обрывы-плитки:' in txt)
 
 print('\nИТОГ: %s' % ('PASS' if not fails else 'FAIL: ' + ', '.join(fails)))
