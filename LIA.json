@@ -99,9 +99,9 @@
       "cliffs": true,
       "cliff_perimeter": false,
       "tile_map": {
+        "Gdkr": "Arck",
         "Ybtl": "Ydrt",
-        "Yhdg": "Ygsb",
-        "Gdkr": "Arck"
+        "Yhdg": "Ygsb"
       },
       "extend_tiles": [
         "Ydtr",
@@ -194,8 +194,8 @@
       "не используется"
     ],
     "protect": true,
-    "unused": false,
-    "bad": false,
+    "unused": true,
+    "bad": true,
     "suffix": false,
     "cascade": true,
     "types": {
@@ -206,7 +206,8 @@
       "upgrade": true,
       "doodad": true,
       "destructable": true
-    }
+    },
+    "last_dir": "C:/AgentLetta/LOWWWWTEST"
   },
   "trigclean": {
     "empty_dirs": true,
