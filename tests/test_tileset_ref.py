@@ -79,5 +79,28 @@ check('текст: блок Reforged', 'Reforged/кампании (patch 3.0):' 
 check('строк в тексте достаточно', len(txt.splitlines()) > 100,
       str(len(txt.splitlines())))
 
+# 02.01: обрывы-плитки (нижний c), машинный словарь и автоподбор
+lc = [t[0] for items in T.TERRAIN_CLIFF_TILES.values()
+      for t in items]
+check('обрывов-плиток 36 (по 2 на тайлсет)', len(lc) == 36
+      and len(set(lc)) == 36, str(len(lc)))
+check('cVc1 в словаре (Village Grass Thick Cliff)',
+      'cVc1' in T.TILE_INFO and T.tile_info('cVc1')[3] == 'cliff_terrain')
+check('TILE_INFO содержит все плитки и обрывы',
+      all(t[0] in T.TILE_INFO for x in T.TILESETS for t in x[3] + x[4]))
+rec = T.recommend_tile_map(['Agrs', 'Adrt', 'Arck'], ['Ygsb', 'Ydrt'])
+check('автоподбор: трава/земля по типам',
+      rec['map'].get('Agrs') == 'Ygsb' and rec['map'].get('Adrt') == 'Ydrt',
+      str(rec))
+check('автоподбор: камень дописан в extend',
+      'Arck' in rec['extend'], str(rec))
+rec2 = T.recommend_tile_map(['Agrs'], ['Ygsb'], custom_map={'Agrs': 'Ydrt'})
+check('автоподбор не перетирает ручной словарь',
+      'Agrs' not in rec2['map'], str(rec2))
+rec3 = T.recommend_tile_map(['cVc1'], ['Ygsb', 'Ydrt'])
+check('обрыв-плитка не подменяется сушей при свободном слоте',
+      'cVc1' in rec3['extend'] and 'cVc1' not in rec3['map'], str(rec3))
+check('текст содержит обрывы-плитки', 'обрывы-плитки:' in txt)
+
 print('\nИТОГ: %s' % ('PASS' if not fails else 'FAIL: ' + ', '.join(fails)))
 sys.exit(0 if not fails else 1)

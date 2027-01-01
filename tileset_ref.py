@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+import re
 """Справочник тайлсетов и ground-плиток Warcraft III (для GUI, окно
 «Словарь тайлсетов...» на вкладке Геометрия; 09.11, v6.4.3).
 
@@ -275,6 +276,253 @@ REFORGED_TILESETS = [
 ]
 
 
+# 02.01: обрывы-ПЛИТКИ (нижний регистр c..., terrain-палитра w3e).
+# Могут встречаться в tilePalette карт наравне с ground-плитками;
+# данные из WorldEditStrings игры (177 записей WESTRING_TERRAINTYPE_).
+TERRAIN_CLIFF_TILES = {
+    'A': [
+        ('cAc1', 'Grass Cliff', 'трава (склон)'),
+        ('cAc2', 'Dirt Cliff', 'почва (склон)'),
+    ],
+    'B': [
+        ('cBc1', 'Grass Cliff', 'трава (склон)'),
+        ('cBc2', 'Desert Cliff', 'пустыня (склон)'),
+    ],
+    'C': [
+        ('cCc1', 'Grass Cliff', 'трава (склон)'),
+        ('cCc2', 'Dirt Cliff', 'почва (склон)'),
+    ],
+    'D': [
+        ('cDc1', 'Square Tiles Cliff', 'квадратные плиты (склон)'),
+        ('cDc2', 'Dirt Cliff', 'почва (склон)'),
+    ],
+    'F': [
+        ('cFc1', 'Grass Cliff', 'трава (склон)'),
+        ('cFc2', 'Dirt Cliff', 'почва (склон)'),
+    ],
+    'G': [
+        ('cGc1', 'Square Tiles Cliff', 'квадратные плиты (склон)'),
+        ('cGc2', 'Dirt Cliff', 'почва (склон)'),
+    ],
+    'I': [
+        ('cIc1', 'Snow Cliff', 'снег (склон)'),
+        ('cIc2', 'Rune Bricks Cliff', 'рунные кирпичи (склон)'),
+    ],
+    'J': [
+        ('cJc1', 'Square Tiles Cliff', 'квадратные плиты (склон)'),
+        ('cJc2', 'Dirt Cliff', 'почва (склон)'),
+    ],
+    'K': [
+        ('cKc1', 'Dirt Cliff', 'почва (склон)'),
+        ('cKc2', 'Dark Tiles Cliff', 'темные плитки (склон)'),
+    ],
+    'L': [
+        ('cLc1', 'Grass Cliff', 'трава (склон)'),
+        ('cLc2', 'Dirt Cliff', 'почва (склон)'),
+    ],
+    'N': [
+        ('cNc1', 'Snow Cliff', 'снег (склон)'),
+        ('cNc2', 'Dirt Cliff', 'почва (склон)'),
+    ],
+    'O': [
+        ('cOc1', 'Abyss Cliff', 'бездна (склон)'),
+        ('cOc2', 'Rough Dirt Cliff', 'грубая почва (склон)'),
+    ],
+    'Q': [
+        ('cQc1', 'Grass Thick Cliff', 'густая трава (склон)'),
+        ('cQc2', 'Dirt Cliff', 'почва (склон)'),
+    ],
+    'V': [
+        ('cVc1', 'Grass Thick Cliff', 'густая трава (склон)'),
+        ('cVc2', 'Dirt Cliff', 'почва (склон)'),
+    ],
+    'W': [
+        ('cWc1', 'Snow Cliff', 'снег (склон)'),
+        ('cWc2', 'Grass Cliff', 'трава (склон)'),
+    ],
+    'X': [
+        ('cXc1', 'Square Tiles Cliff', 'квадратные плиты (склон)'),
+        ('cXc2', 'Dirt Cliff', 'почва (склон)'),
+    ],
+    'Y': [
+        ('cYc1', 'Square Tiles Cliff', 'квадратные плиты (склон)'),
+        ('cYc2', 'Dirt Cliff', 'почва (склон)'),
+    ],
+    'Z': [
+        ('cZc1', 'Large Bricks Cliff', 'большие кирпичи (склон)'),
+        ('cZc2', 'Dirt Cliff', 'почва (склон)'),
+    ],
+}
+
+
+# 02.01: машинный словарь для автоподбора и проверки имён.
+# TILE_INFO: ID -> (буква тайлсета, EN-тип/имя, RU-имя, kind),
+# kind: 'ground' | 'cliff_terrain' | 'cliff'.
+TILE_INFO = {}
+TILESET_INFO = {}
+for _letter, _en, _ru, _tiles, _cliffs in TILESETS:
+    TILESET_INFO[_letter] = (_en, _ru)
+    for _tid, _ten, _tru in _tiles:
+        TILE_INFO[_tid] = (_letter, _ten, _tru, 'ground')
+    for _cid, _cen, _cru in _cliffs:
+        TILE_INFO[_cid] = (_letter, _cen, _cru, 'cliff')
+for _letter, _items in TERRAIN_CLIFF_TILES.items():
+    for _cid, _cen, _cru in _items:
+        TILE_INFO[_cid] = (_letter, _cen, _cru, 'cliff_terrain')
+for _letter, _en, _ru, _ids in REFORGED_TILESETS:
+    TILESET_INFO[_letter] = (_en, _ru)
+    for _pid in _ids.split():
+        TILE_INFO[_pid] = (_letter, _pid, _pid, 'ground')
+
+# Группы близких поверхностей: используется, когда точного типа
+# в палитре приёмника нет. Порядок в группе от близкого к дальнему.
+_SIM_GROUPS = [
+    ['Dirt', 'Light Dirt', 'Dark Dirt', 'Rough Dirt', 'Cracked Dirt',
+     'Grassy Dirt', 'Pebbles', 'Sand', 'Desert', 'Dark Desert'],
+    ['Grass', 'Short Grass', 'Thick Grass', 'Lumpy Grass', 'Dark Grass',
+     'Grass Trim', 'Trim Grass', 'Grassy Dirt', 'Vines', 'Leaves'],
+    ['Rock', 'Rocks', 'Dark Rocks', 'Grey Stones', 'Red Stones',
+     'Flat Stones', 'Light Flat Stones'],
+    ['Square Tiles', 'Round Tiles', 'Brick', 'Brick Tiles', 'Tiled Bricks',
+     'Small Bricks', 'Large Bricks', 'Black Bricks', 'Rune Bricks',
+     'Black Squares', 'Dark Tiles', 'Black Marble', 'White Marble',
+     'Cobble Path', 'Stone Path'],
+    ['Snow', 'Pocky Snow', 'Ice', 'Dark Ice', 'Ice Chunks', 'Grassy Snow'],
+    ['Lava', 'Lava Cracks'],
+    ['Grass Cliff', 'Grass Thick Cliff', 'Dirt Cliff', 'Rough Dirt Cliff',
+     'Snow Cliff', 'Square Tiles Cliff', 'Dark Tiles Cliff',
+     'Large Bricks Cliff', 'Rune Bricks Cliff', 'Abyss Cliff', 'Desert Cliff'],
+]
+_TYPE_GROUP = {}
+for _gi, _grp in enumerate(_SIM_GROUPS):
+    for _ti, _tn in enumerate(_grp):
+        _TYPE_GROUP[_tn.lower()] = (_gi, _ti)
+
+
+def _norm_type(name):
+    """Нормализация типа поверхности: 'Trim Grass' == 'Grass Trim'."""
+    if not name:
+        return ''
+    return ' '.join(sorted(re.findall(r'[a-z]+', name.lower())))
+
+
+def tile_info(tid):
+    """(буква, EN-тип, RU-имя, kind) или None для неизвестного ID."""
+    return TILE_INFO.get(tid)
+
+
+def tile_type(tid):
+    info = TILE_INFO.get(tid)
+    return info[1] if info else None
+
+
+def tile_type_ru(tid):
+    info = TILE_INFO.get(tid)
+    return info[2] if info else None
+
+
+def type_similarity(a, b):
+    """Оценка близости типов поверхностей (меньше = ближе)."""
+    if not a or not b:
+        return 100.0
+    na, nb = _norm_type(a), _norm_type(b)
+    if na == nb:
+        return 0.0
+    wa, wb = set(na.split()), set(nb.split())
+    inter = wa & wb
+    if inter:
+        j = len(inter) / float(len(wa | wb))
+        return 1.0 + (1.0 - j)
+    ga = _TYPE_GROUP.get(a.lower())
+    gb = _TYPE_GROUP.get(b.lower())
+    if ga and gb:
+        if ga[0] == gb[0]:
+            return 2.0 + abs(ga[1] - gb[1]) * 0.05
+        order = [0, 1, 2, 3, 4, 5, 6]
+        d = abs(order.index(ga[0]) - order.index(gb[0]))
+        return 3.0 + d * 0.5
+    return 50.0
+
+
+def recommend_tile(donor_tid, target_names):
+    """Рекомендуемая замена донорской плитки в палитре приёмника.
+    Возвращает (target_tid, причина) или (None, причина).
+    Без ИИ: точное имя -> тот же тип -> близкий тип -> первая плитка.
+    """
+    target_names = [t for t in target_names if t]
+    if not target_names:
+        return None, 'палитра приёмника пуста'
+    if donor_tid in target_names:
+        return donor_tid, 'точное совпадение'
+    d_type = tile_type(donor_tid)
+    if d_type:
+        best = None
+        for i, tn in enumerate(target_names):
+            tt = tile_type(tn)
+            if not tt:
+                continue
+            sc = type_similarity(d_type, tt)
+            if best is None or (sc, i) < (best[0], best[1]):
+                best = (sc, i, tn, tt)
+        if best is not None and best[0] <= 2.5:
+            return best[2], 'аналог %s -> %s' % (d_type, best[3])
+        if best is not None and best[0] < 50.0:
+            return best[2], 'близкий тип %s -> %s' % (d_type, best[3])
+    if len(donor_tid) == 4 and donor_tid[0] != 'c':
+        suf = donor_tid[1:].lower()
+        for tn in target_names:
+            if len(tn) == 4 and tn[0] != 'c' and tn[1:].lower() == suf:
+                return tn, 'совпадение суффикса'
+    return target_names[0], 'нет аналога: взята первая текстура приёмника'
+
+
+def recommend_tile_map(donor_names, target_names, custom_map=None,
+                       extend_tiles=None, slots=16):
+    """Автоподбор карты аналогов donor->target без ИИ.
+    custom_map и extend_tiles не перетирает. Возвращает
+    {'map': {...}, 'extend': [...], 'notes': [...]}.
+    Если точного/близкого аналога нет, а слот (<16) свободен,
+    стандартная плитка донора дописывается в extend.
+    """
+    custom_map = custom_map or {}
+    target = [t for t in target_names if t]
+    ext = list(extend_tiles or [])
+    for name in ext:
+        if name not in target and len(target) < slots:
+            target.append(name)
+    out = {}
+    notes = []
+    for dn in donor_names:
+        if dn in target or dn in custom_map:
+            continue
+        tn, why = recommend_tile(dn, target)
+        if tn is None:
+            continue
+        dinfo = TILE_INFO.get(dn)
+        tinfo = TILE_INFO.get(tn)
+        d_type = dinfo[1] if dinfo else None
+        t_type = tinfo[1] if tinfo else None
+        need_ext = False
+        if dinfo and tinfo:
+            if (dinfo[3] == 'cliff_terrain'
+                    and tinfo[3] != 'cliff_terrain'):
+                need_ext = True
+            elif (d_type and t_type
+                  and type_similarity(d_type, t_type) > 2.5):
+                need_ext = True
+        free = len(target) < slots and dn not in target
+        if need_ext and free and dn in TILE_INFO:
+            target.append(dn)
+            if dn not in ext:
+                ext.append(dn)
+            notes.append('%s: добавлена в extend (в палитре нет аналога %s)'
+                         % (dn, d_type or ''))
+            continue
+        out[dn] = tn
+        notes.append('%s -> %s (%s)' % (dn, tn, why))
+    return {'map': out, 'extend': ext, 'notes': notes}
+
+
 def tilesets_text():
     """Всё содержимое словаря одной текстовой простыней — для кнопки
     «Копировать всё» в окне справочника."""
@@ -287,6 +535,11 @@ def tilesets_text():
             out.append('  %s  %-14s %s' % (tid, ten, tru))
         out.append('  обрывы: ' + ', '.join(
             '%s (%s)' % (cid, cen) for cid, cen, _cru in cliffs))
+        _tc = TERRAIN_CLIFF_TILES.get(letter, [])
+        if _tc:
+            out.append('  обрывы-плитки: ' + ', '.join(
+                '%s (%s, %s)' % (cid, cen, cru)
+                for cid, cen, cru in _tc))
         out.append('')
     out.append('Reforged/кампании (patch 3.0):')
     for letter, en, ru, ids in REFORGED_TILESETS:

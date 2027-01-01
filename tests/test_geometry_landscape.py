@@ -111,6 +111,28 @@ try:
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 
+print('5) автоподбор тайлсетов по словарю (02.01)')
+s_gt = b'AgrsAdrtArckAvin'
+t_gt = b'YgsbYdrt'
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf):
+    tmap, new_gt = stage_geometry.terrain_tile_map(s_gt, t_gt)
+check('Agrs -> Ygsb (трава)', tmap[0] == 0, str(tmap))
+check('Adrt -> Ydrt (земля)', tmap[1] == 1, str(tmap))
+check('Arck дописан в extend (слота хватает)',
+      b'Arck' in new_gt and tmap[2] == 2, str(tmap) + ' ' + str(new_gt))
+check('Avin -> трава-аналог', tmap[3] >= 0, str(tmap))
+check('автоподбор пишет пояснения в лог',
+      'автоподбор' in buf.getvalue(), buf.getvalue())
+with contextlib.redirect_stdout(io.StringIO()):
+    tmap2, _ = stage_geometry.terrain_tile_map(
+        s_gt, t_gt, custom_map={'Agrs': 'Ydrt'})
+check('ручной tile_map не перетирается', tmap2[0] == 1, str(tmap2))
+with contextlib.redirect_stdout(io.StringIO()):
+    tmap3, gt3 = stage_geometry.terrain_tile_map(s_gt, t_gt, auto=False)
+check('auto=false: прежнее поведение (-1 и без extend)',
+      tmap3[0] == -1 and gt3 == t_gt, str(tmap3))
+
 print()
 if fails:
     print('провалено (%d): %s' % (len(fails), '; '.join(fails)))

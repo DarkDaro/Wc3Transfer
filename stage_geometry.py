@@ -668,7 +668,7 @@ def w3e_heights_dict(m):
     return heights
 
 def terrain_tile_map(s_gt, t_gt, custom_map=None, extend_tiles=None,
-                     tgt_path=None):
+                     tgt_path=None, auto=True):
     """Маппинг индексов ground-тайлсетов донора -> приёмника ПО ИМЕНАМ.
     s_gt / t_gt: bytes (списки имен из заголовков w3e).
     custom_map: {'Ydrt': 'Idrt', ...} — ручное переименование из конфига.
@@ -678,11 +678,32 @@ def terrain_tile_map(s_gt, t_gt, custom_map=None, extend_tiles=None,
       new_t_gt — обновлённый gt-blob приёмника (или t_gt если без extend).
     Дописка в КОНЕЦ: существующие индексы приёмника не двигаются —
     конфликтов индексации нет.
+    02.01: auto (geometry.w3e.tile_auto, по умолч. True) — недостающие
+    пары и extend подбирает tileset_ref по словарю (без ИИ); ручной
+    custom_map и extend_tiles не перетираются.
     """
     def to_names(blob):
         return [blob[i:i+4].decode('ascii', errors='replace') for i in range(0, len(blob), 4)]
     s_names = to_names(s_gt)
     t_names = to_names(t_gt)
+    custom_map = dict(custom_map or {})
+    ext_names = list(extend_tiles or [])
+    if auto:
+        try:
+            import tileset_ref
+            rec = tileset_ref.recommend_tile_map(s_names, t_names,
+                                                 custom_map, ext_names, 16)
+        except Exception as ex:
+            print('landscape: автоподбор тайлсетов недоступен — %s' % ex)
+            rec = None
+        if rec:
+            for k, v in rec['map'].items():
+                if k not in custom_map:
+                    custom_map[k] = v
+            ext_names = rec['extend']
+            for note in rec['notes']:
+                print('landscape: автоподбор: %s' % note)
+    extend_tiles = ext_names
     new_t_gt = t_gt
     if extend_tiles:
         # дописка: только имена, которых нет; лимит 16 (WC3, 26.10)
@@ -697,7 +718,6 @@ def terrain_tile_map(s_gt, t_gt, custom_map=None, extend_tiles=None,
             t_names.append(name)
             new_t_gt += name.encode('ascii')
     t_index = {n: i for i, n in enumerate(t_names)}
-    custom_map = custom_map or {}
     # 26.10: '_default' — текстура для неименованных индексов донора (idx вне списка).
     # None/отсутствие ключа = skip (клетка остаётся приёмниковой).
     dflt = custom_map.get('_default')
@@ -949,6 +969,7 @@ def place_w3e(src_map, tgt_map, dx, dy, dry, cfg_w3e, cfgp=None):
               'water': bool(cfg_w3e.get('water', True)),
               'cliffs': bool(cfg_w3e.get('cliffs', True)),
               'tile_mode': cfg_w3e.get('tile_mode', 'keep'),
+              'tile_auto': bool(cfg_w3e.get('tile_auto', True)),
               'extend_tiles': cfg_w3e.get('extend_tiles') or []}
     _applied = w3e_applied_log(cfgp) if cfgp else None
     if _applied and 'w3e' in _applied and not dry:
@@ -957,7 +978,8 @@ def place_w3e(src_map, tgt_map, dx, dy, dry, cfg_w3e, cfgp=None):
         # (WE!) после прошлого переноса = НЕ same, предупреждение честное
         same = all(prev.get(k) == v for k, v in params.items()
                    if k in ('offset', 'donor_md5', 'target_md5', 'water',
-                            'cliffs', 'tile_mode', 'extend_tiles'))
+                            'cliffs', 'tile_mode', 'tile_auto',
+                            'extend_tiles'))
         if same:
             print('landscape: перенос уже применён с теми же параметрами — '
                   'повтор идемпотентен (skip не нужен, замена даст тот же файл)')
@@ -1013,10 +1035,10 @@ def place_w3e(src_map, tgt_map, dx, dy, dry, cfg_w3e, cfgp=None):
     # 26.10: tile_mode — три режима по ситуации: keep|force|off.
     # tmap = переадресация текстур по ИМЕНАМ тайлсетов (индексы списков различаются).
     if s['gt'] != t['gt'] or s['ct'] != t['ct']:
-        _tmap, _new_gt = terrain_tile_map(s['gt'], t['gt'],
-                                          cfg_w3e.get('tile_map'),
-                                          cfg_w3e.get('extend_tiles'),
-                                          tw)
+        _tmap, _new_gt = terrain_tile_map(
+            s['gt'], t['gt'], cfg_w3e.get('tile_map'),
+            cfg_w3e.get('extend_tiles'), tw,
+            auto=cfg_w3e.get('tile_auto', True))
         cfg_w3e['_tmap'] = _tmap
         # 26.10: список приёмника расширен — заголовок переписывается,
         # клеточная сетка не двигается (дописка меняет длину gt, всё после — сдвиг)

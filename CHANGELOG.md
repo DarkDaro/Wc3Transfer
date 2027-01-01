@@ -1,5 +1,19 @@
 # Список изменений Wc3Transfer
 
+## 02.01 - перенос: автоподбор тайлсетов по полному словарю
+
+- `tileset_ref.py`: добавлены обрывы-плитки `cXc1/cXc2` (36 шт. из
+  WorldEditStrings игры; раньше их не было в справочнике), машинный
+  словарь `TILE_INFO`/`TILESET_INFO`, группы близких поверхностей,
+  `recommend_tile`/`recommend_tile_map` (без ИИ: точное имя, тип,
+  близкий тип, при свободном слоте <16 дописка в extend).
+- `stage_geometry.py`: `terrain_tile_map(..., auto=True)` и ключ
+  `geometry.w3e.tile_auto` (по умолчанию true) — недостающие пары
+  донора подбираются автоматически, ручные `tile_map`/`extend_tiles`
+  не перетираются; рекомендации пишутся в лог `landscape: автоподбор:`.
+- `tests/test_tileset_ref.py`, `tests/test_geometry_landscape.py`:
+  проверки словаря и автоподбора.
+
 ## 02.01 - фикс: дублирующиеся имена триггеров получают префикс
 
 - `stage_code.py` (`folders_rename`): файл донора с basename, уже занятым
