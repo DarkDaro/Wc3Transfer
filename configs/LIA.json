@@ -1,9 +1,9 @@
 {
   "_comment": "Конфиг переноса объектов между lni-картами. Заполнить под пару карт, затем: python transfer_run.py --plan",
   "_notes_0101": {
-    "clean_receiver": "LIA: NoobLife в LOWWWWTEST поверх SG; offset ставит ланд в свободной нижней полосе поля без пересечений с SG и родными объектами.",
+    "clean_receiver": "Порядок сборки LOWWWWTEST (352x288): UFS -> ледяные блоки вверх -> FW -> LIA -> SG (последним). LIA идёт четвёртой, целиком: объекты, ландшафт, триггеры и глобалы (code/globals включены). Offset [10752,-14080] = клетки 260,30 (справа-снизу, 65x65), не пересекается с FW (20..148 x 0..128), UFS (286..350 x 144..208), SG (12..108 x 142..270) и льдинами; запас 24/23, областей 0.",
     "hardcode": "stage_code.py: контекстная замена неоднозначных B-равкодов (buff/destructable) по спискам нативов _AMB_BUFF_RE/_AMB_DESTRUCT_RE, в конфиг не вынесено. allow_b разрешает замену B-литералов.",
-    "not_in_config": "move_area пустой: блоки задаются в FW-конфиге. Утилиты utils/*, tool_lml_check.py, tool_integrity.py запускаются отдельно."
+    "not_in_config": "move_area пустой: ледяные блоки в transfer_config.json (FW-конфиг). Утилиты utils/*, tool_lml_check.py, tool_integrity.py запускаются отдельно."
   },
   "source": "C:/AgentLetta/NoobLife_v2.7f_final",
   "target": "C:/AgentLetta/LOWWWWTEST",
@@ -66,10 +66,10 @@
     "nav_cmp": "maps"
   },
   "code": {
-    "enabled": false,
-    "folders": "flat",
+    "enabled": true,
+    "folders": "folders_rename",
     "shift_coords": {
-      "enabled": false,
+      "enabled": true,
       "dx": 0.0,
       "dy": 0.0
     },
@@ -88,7 +88,7 @@
   "geometry": {
     "enabled": true,
     "offset": [
-      -11264.0,
+      10752.0,
       -14080.0
     ],
     "recount_z": false,
@@ -113,6 +113,9 @@
       "decor": true,
       "units": true,
       "regions": true
+    },
+    "regions": {
+      "prefix": "LIA"
     }
   },
   "move_area": {
@@ -162,12 +165,12 @@
     "deps": true,
     "tables": true,
     "import": true,
-    "code": false,
+    "code": true,
     "code_cut": false,
     "geometry": true,
     "testspawn": true,
     "verify": true,
-    "globals": false
+    "globals": true
   },
   "gui": {
     "autolog": true,

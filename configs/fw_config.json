@@ -1,7 +1,7 @@
 {
   "_comment": "FW-прогон: донор ForestWarriors2 в приёмник LOWWWW; таблицы начинки (юниты/способности/баффы/предметы/улучшения), триггеры и глобалы, геометрия выборочно (ландшафт и юниты). Правится из GUI (селектор конфига).",
   "source": "C:/w3x2lni_enUS_v2.7.2/ForestWarriors2",
-  "target": "C:/AgentLetta/LOWWWW",
+  "target": "C:/AgentLetta/LOWWWWTEST",
   "name": "LOWFW",
   "tables": [
     "unit",
@@ -74,8 +74,8 @@
     "enabled": false,
     "_comment_2312": "ландшафт FW отключён (23.12): поле 129x129 не вмещается в свободные места LOWWWW, перезапись ломала рельеф; offset [-5248, -4608] и tile_map оставлены для справки, decor/units/regions выключены",
     "offset": [
-      -5248.0,
-      -4608.0
+      -15872.0,
+      -13824.0
     ],
     "recount_z": true,
     "types": {
@@ -107,7 +107,7 @@
     },
     "auto_offset": false,
     "regions": {
-      "prefix": "SG"
+      "prefix": "FW"
     }
   },
   "move_area": {

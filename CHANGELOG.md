@@ -1,5 +1,19 @@
 # Список изменений Wc3Transfer
 
+## 02.01 - конфиг: LOWWWWTEST приёмник и раскладка без пересечений
+
+- Все конфиги `configs/`: `target` = `C:/AgentLetta/LOWWWWTEST`
+  (352x288); `fw_config.json`: offset `[-15872,-13824]`, префикс FW.
+- Раскладка без пересечений: UFS `[14080,512]` (клетки 286,144), FW
+  `[-15872,-13824]` (20,0), LIA `[10752,-14080]` (260,30, новый offset
+  вместо конфликтного с FW), SG `[-18944,7424]` (12,142, последним);
+  ледяные острова переносятся вверх-вправо до FW.
+- `geometry.regions.prefix` заданы у UFS, FW, LIA, SG (UFS/SG раньше
+  брали имя папки донора).
+- `LIA.json`: полный перенос с триггерами — `code.enabled`,
+  `stage_enabled.code/globals`, `shift_coords.enabled`,
+  `folders_rename`, `map_units/map_regions/use_geometry_map`.
+
 ## 02.01 - конфиг: папка configs/ для конфигов приложения - v6.27.0
 
 - Все конфиги карт переехали из корня программы в подпапку `configs/`:

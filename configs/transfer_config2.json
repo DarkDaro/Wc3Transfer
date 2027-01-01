@@ -1,7 +1,7 @@
 {
   "_comment": "Конфиг переноса объектов между lni-картами. Заполнить под пару карт, затем: python transfer_run.py --plan",
   "_notes_0101": {
-    "clean_receiver": "Цель LOWWWWTEST: чистый приёмник без следов FW/SG/UFS; поверх FW не гоняем. Предыдущий work-каталог 31.12 от LOWWWW сохранён в temp.",
+    "clean_receiver": "Порядок сборки LOWWWWTEST (352x288): UFS -> ледяные блоки вверх -> FW -> LIA -> SG (последним). SG последним: offset [-18944,7424] = клетки 12,142 (левый верх, 97x129), не пересекается с FW (20..148 x 0..128), UFS (286..350 x 144..208), LIA (260..324 x 30..94) и льдинами; 4 клетки за playable слева/сверху, запас 4.",
     "hardcode": "stage_code.py: контекстная замена неоднозначных B-равкодов (buff/destructable) по спискам нативов _AMB_BUFF_RE/_AMB_DESTRUCT_RE, в конфиг не вынесено. Условия строки: один и тот же старый ID в разных типах. allow_b разрешает замену B-литералов.",
     "not_in_config": "move_area пустой: ледяные блоки относятся к FW-конфигу; правило зазора 2 больших клеток и координаты задаются вручную. Утилиты utils/*, tool_lml_check.py, tool_integrity.py запускаются отдельно."
   },
@@ -116,7 +116,10 @@
         "Zvin": "Avin"
       }
     },
-    "auto_offset": false
+    "auto_offset": false,
+    "regions": {
+      "prefix": "SG"
+    }
   },
   "move_area": {
     "blocks": []

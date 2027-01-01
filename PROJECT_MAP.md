@@ -56,8 +56,8 @@
 | Файл | Роль |
 | --- | --- |
 | `configs/transfer_config.json` | Основной конфиг (пары карт, этапы, таблицы, префиксы, раскладка кода). НЕ заменять на example |
-| `configs/fw_config.json` | 04.11: FW-прогон — тот же донор/приёмник, что у SG, но «только начинка»: tables БЕЗ doodad/destructable, deploy_to=FW, префикс FW_. 23.12: перенос геометрии FW выключен (`geometry.enabled=false`, `stage_enabled.geometry=false`): поле 129x129 не вмещается в свободные места `LOWWWW` и ломало рельеф; target `C:/AgentLetta/LOWWWW`, offset `[-5248, -4608]` и `tile_map` оставлены для справки. Выбирается в GUI (селектор конфига), лог fw_config.log |
-| `configs/transfer_config2.json`, `configs/ufs_config.json`, `configs/LIA.json` | Прочие конфиги: LOWSG — LG_v_0.9112dev → LOWWWW (24.12: фактический target; 22.12 прогон SG, оффсет [-18944, 7424] в поле 353x225), старый UFS10→LOWWWW и LIA; селектор GUI берёт любой json в `configs/` с ключами source/target |
+| `configs/fw_config.json` | 04.11: FW-прогон — тот же донор/приёмник, что у SG, но «только начинка»: tables БЕЗ doodad/destructable, deploy_to=FW, префикс FW_. 23.12: перенос геометрии FW выключен (`geometry.enabled=false`, `stage_enabled.geometry=false`): поле 129x129 не вмещается в свободные места `LOWWWW` и ломало рельеф; 02.01: target `C:/AgentLetta/LOWWWWTEST`, offset `[-15872, -13824]`, префикс FW; `tile_map` оставлен для справки. Выбирается в GUI (селектор конфига), лог fw_config.log |
+| `configs/transfer_config2.json`, `configs/ufs_config.json`, `configs/LIA.json` | Прочие конфиги (02.01: target у всех LOWWWWTEST, offset без пересечений: SG [-18944,7424] последним, UFS [14080,512], LIA [10752,-14080] с включёнными code/globals); селектор GUI берёт любой json в `configs/` с ключами source/target |
 | `configs/transfer_config_set.json` | Личный набор выборочного переноса (include/exclude) рядом с конфигом |
 | `transfer_set.json` / `transfer_set.example.json` | Формат набора выбора: исключения объектов/триггеров |
 | `transfer_state.json` | Прогресс этапов (докатка пропускает пройденное) |
