@@ -11,6 +11,8 @@
 #      cfg gui.theme + синхронизация обоих сегментов), акцент
 #      (_apply_accent -> глобальный ACCENT + cfg gui.accent; мусорная
 #      строка игнорируется).
+#   D. Высокий контраст (02.01, v6.24.0): переключатель, палитра, запись
+#      в gui.high_contrast, чтение флага, блокировка во время прогона.
 # Конфиг приложения бэкапится байт-в-байт и возвращается на место.
 # Запуск: bash scripts/run_tests.sh (Xvfb поднимается сам).
 # Коды: 0 — пройден, 1 — провал, 3 — среда (нет GUI-стека/дисплея).
@@ -228,6 +230,42 @@ def main():
         app.update()
         _check('C8 акцент возвращён',
                g.ACCENT == _acc0, repr(g.ACCENT))
+
+        # ---------- D. Высокий контраст (02.01, v6.24.0) ----------
+        _check('D0 текст на жёлтом тёмный (WARN_FG)',
+               g._contrast_fg(g.WARN) == '#111111',
+               repr(g._contrast_fg(g.WARN)))
+        app._apply_high_contrast(True)
+        app.update()
+        _check('D1 высокий контраст включён',
+               g.HIGH_CONTRAST is True
+               and g._PAL['bg'][0] == '#ffffff'
+               and g._PAL['text'][1] == '#ffffff',
+               repr((g.HIGH_CONTRAST, g._PAL.get('bg'))))
+        _check('D2 переключатель и конфиг True',
+               app.v_hc.get() is True
+               and app.cfg.get('gui', {}).get('high_contrast') is True,
+               repr((app.v_hc.get(),
+                     app.cfg.get('gui', {}).get('high_contrast'))))
+        _check('D3 флаг читается из конфига',
+               g._read_hc_flag(CFG_PATH) is True,
+               repr(g._read_hc_flag(CFG_PATH)))
+        _check('D4 _collect_cfg пишет высокий контраст',
+               app._collect_cfg().get('gui', {}).get('high_contrast') is True,
+               repr(app.cfg.get('gui', {}).get('high_contrast')))
+        app.running = True
+        app._apply_high_contrast(False)
+        app.running = False
+        _check('D5 во время прогона переключение заблокировано',
+               g.HIGH_CONTRAST is True and app.v_hc.get() is True,
+               repr((g.HIGH_CONTRAST, app.v_hc.get())))
+        app._apply_high_contrast(False)
+        app.update()
+        _check('D6 высокий контраст выключен, палитра обычная',
+               g.HIGH_CONTRAST is False
+               and g._PAL['bg'][0] == '#fbfbfa'
+               and app.v_hc.get() is False,
+               repr((g.HIGH_CONTRAST, g._PAL.get('bg'), app.v_hc.get())))
 
         try:
             for aid in app.tk.call('after', 'info'):

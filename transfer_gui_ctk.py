@@ -46,7 +46,7 @@ import tool_move_area as tma  # 31.12 (v6.23.0): перенос блоков и�
 # 07.11: версия приложения — в заголовке окна, шапке и на вкладке
 # «Настройки». Правило: любое изменение transfer_gui_ctk.py повышает
 # версию (фича — второй разряд, фикс/правка — третий) в том же коммите.
-APP_VERSION = '6.23.0'
+APP_VERSION = '6.24.0'
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = os.path.join(HERE, 'transfer_config.json')
@@ -317,6 +317,7 @@ def _apply_ctk_theme():
             button_color=T('hover'), button_hover_color=T('border2'),
             text_color=T('text'))
         th['CTkEntry'].update(border_color=T('border2'), text_color=T('text'))
+        th['CTkLabel'].update(text_color=T('text'))
         th['CTkTextbox'].update(border_color=T('border'))
         th['DropdownMenu'].update(
             fg_color=T('surface'), hover_color=T('hover'),
@@ -330,9 +331,18 @@ def _apply_ctk_theme():
 # (оба читают appdicts.load('profiles')).
 
 # 08.11 (v6.4, редизайн Obsidian): семантические цвета (от темы не зависят).
-DANGER  = "#d5474b"; DANGER_H = "#b23a3e"   # боевые операции
-OKGREEN = "#27a558"; OKGREEN_H = "#1f8747"   # успешные действия
+# 02.01 (v6.24.0): белый текст на DANGER/OKGREEN доведён до контраста >= 4.5:1
+# (было 4.35 и 3.18), а у WARN текст тёмный WARN_FG: белый на жёлтом давал
+# 2.09:1 и не читался (жалоба на кнопки «Обслуживания»).
+DANGER  = "#c62828"; DANGER_H = "#a31f1f"   # боевые операции (белый текст 5.62:1)
+OKGREEN = "#16803c"; OKGREEN_H = "#126a31"   # успешные действия (белый текст 5.02:1)
 WARN    = "#e0ac00"; WARN_H    = "#bf9000"   # предупреждение / демо-режим
+WARN_FG = "#111111"                          # текст на жёлтом (9.2:1)
+# 02.01 (v6.24.0): семантические цвета ТЕКСТА — пары (светлая, тёмная),
+# чтобы жёлтый/красный/зелёный читались на любом фоне (контраст >= 4.5:1).
+DANGER_T  = ("#b71c1c", "#ff6b6b")
+OKGREEN_T = ("#0f6b32", "#5fd67a")
+WARN_T    = ("#8a5a00", "#ffd633")
 
 # 08.11 (v6.4, редизайн Obsidian): акцент — пресет как в Obsidian
 # (gui.accent хранит hex, живая перекраска — _apply_accent).
@@ -355,6 +365,38 @@ def _darken(hex_color, f=0.82):
         return hex_color
     return '#%02x%02x%02x' % (int(r * f), int(g * f), int(b * f))
 
+def _rel_lum(hex_color):
+    """02.01: относительная яркость цвета по WCAG 2.x (для выбора текста)."""
+    h = str(hex_color).lstrip('#')
+    r, g, b = int(h[0:2], 16) / 255.0, int(h[2:4], 16) / 255.0, \
+        int(h[4:6], 16) / 255.0
+    def lin(c):
+        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+
+def _log_palette(dark=None):
+    """02.01: цвета журнала (фон, текст, курсор) с учётом высокого контраста."""
+    if dark is None:
+        dark = ctk.get_appearance_mode().lower() == 'dark'
+    if HIGH_CONTRAST:
+        if dark:
+            return '#000000', '#ffffff', '#ffffff'
+        return '#ffffff', '#000000', '#000000'
+    if dark:
+        return '#12151a', '#c8d0da', '#e8edf4'
+    return '#1e1e1e', '#d4d4d4', '#ffffff'
+
+def _contrast_fg(bg_hex):
+    """02.01: белый или почти чёрный текст — что контрастнее на фоне."""
+    try:
+        l = _rel_lum(bg_hex)
+    except (ValueError, IndexError):
+        return '#ffffff'
+    l_dark = _rel_lum('#111111')
+    c_white = 1.05 / (l + 0.05)
+    c_dark = (l + 0.05) / (l_dark + 0.05)
+    return '#111111' if c_dark >= c_white else '#ffffff'
+
 def _load_accent_hex():
     """Акцент из конфига (gui.accent) до создания окна; неверный/чужой —
     дефолт (фиолетовый Obsidian). Правило то же, что у _load_theme_name."""
@@ -372,7 +414,7 @@ ACCENT_H = _darken(ACCENT)                  # ховер акцентных эл
 # 08.11 (v6.4, редизайн Obsidian): токены вида — переменные в коде
 # (01.12 v6.9.1: возврат из theme.yaml — цвета это дизайн интерфейса).
 # Каждый токен — пара (светлая тема, тёмная тема); отступы — сетка 8px.
-_PAL = {
+_PAL_NORMAL = {
     'bg':       ('#fbfbfa', '#1e1e1e'),   # фон окна и вкладок
     'bg_soft':  ('#f1f0f3', '#181818'),   # шапка и статусбар (тон ниже)
     'surface':  ('#f5f4f7', '#262626'),   # карточки
@@ -386,18 +428,54 @@ _PAL = {
     'done_bg':  ('#dcf3e5', '#1d3a28'),   # чип «этап пройден»
     'done_fg':  ('#14663a', '#7ee787'),
 }
+# 02.01 (v6.24.0): высокий контраст (gui.high_contrast) — те же токены,
+# но текст почти чёрный/белый, рамки заметные, поверхности без серой мглы.
+# Жёлтые/красные/зелёные кнопки уже контрастны (WARN_FG, DANGER, OKGREEN).
+_PAL_HC = {
+    'bg':       ('#ffffff', '#000000'),
+    'bg_soft':  ('#f2f2f2', '#111111'),
+    'surface':  ('#ffffff', '#0d0d0d'),
+    'surface2': ('#e8e8e8', '#1f1f1f'),
+    'hover':    ('#cccccc', '#3a3a3a'),
+    'border':   ('#595959', '#a0a0a0'),
+    'border2':  ('#333333', '#c8c8c8'),
+    'text':     ('#000000', '#ffffff'),
+    'muted':    ('#1a1a1a', '#f2f2f2'),
+    'faint':    ('#333333', '#dcdcdc'),
+    'done_bg':  ('#d0f5dd', '#0f4a2a'),
+    'done_fg':  ('#064d24', '#b0ffbe'),
+}
+_PAL = dict(_PAL_NORMAL)
+HIGH_CONTRAST = False
+
+def _read_hc_flag(path):
+    """gui.high_contrast из конфига (битый/нет файла -> False)."""
+    try:
+        return bool(json.load(io.open(path, 'rb')).get('gui', {}).get(
+            'high_contrast', False))
+    except Exception:
+        return False
+
+def _set_hc_mode(enabled):
+    """Выбрать активную палитру (до создания виджетов)."""
+    global HIGH_CONTRAST, _PAL
+    HIGH_CONTRAST = bool(enabled)
+    _PAL = dict(_PAL_HC if HIGH_CONTRAST else _PAL_NORMAL)
+
+_set_hc_mode(_read_hc_flag(CFG))
 
 def T(name):
     """Цветовой токен вида: T('surface') -> (светлый, тёмный)."""
     return _PAL[name]
 
 def _seg_paint(seg, muted):
-    """Выбранный сегмент CTkSegmentedButton — белый текст на акценте
+    """Выбранный сегмент CTkSegmentedButton — контрастный текст на акценте
     (в CTk 6.0 у выбранного сегмента общий text_color с остальными)."""
     try:
         cur = seg.get()
+        fg_on = _contrast_fg(ACCENT)
         for val, btn in seg._buttons_dict.items():
-            btn.configure(text_color=('#ffffff' if val == cur else muted))
+            btn.configure(text_color=(fg_on if val == cur else muted))
     except Exception:
         pass
 
@@ -455,7 +533,12 @@ class Tooltip:
         # 08.11 (v6.4, Obsidian): подсказка — поверхность с рамкой; тёмная
         # в тёмной теме, белая с серой рамкой в светлой (как в Obsidian)
         mode = ctk.get_appearance_mode()
-        if mode == "Dark":
+        if HIGH_CONTRAST:
+            if mode == "Dark":
+                bg, fg, brd = "#000000", "#ffffff", "#c8c8c8"
+            else:
+                bg, fg, brd = "#ffffff", "#000000", "#404040"
+        elif mode == "Dark":
             bg, fg, brd = "#262626", "#dadada", "#3d3d3d"
         else:
             bg, fg, brd = "#ffffff", "#1f1f1f", "#d5d3db"
@@ -1141,7 +1224,7 @@ class App(ctk.CTk):
         # 22.10: text_color=None крашит CTk — всегда явный цвет
         self.head_status.configure(
             text='РЕЖИМ: ОБСЛУЖИВАНИЕ (только приёмник)' if serv else 'готов',
-            text_color=WARN if serv else ("gray35", "gray62"))
+            text_color=WARN_T if serv else T('muted'))
 
     def _stop_run(self):
         # 20.10 (аудит): остановка висящего прогона.
@@ -1801,10 +1884,9 @@ class App(ctk.CTk):
             elif color == 'warn':
                 kw['fg_color'] = WARN
                 kw['hover_color'] = WARN_H
-                # 01.12 (v6.9.3): белый текст ЯВНО — «жёлтые с белыми
-                # надписями» в обеих темах, не зависит от дефолта CTk
-                # (в светлой теме дефолт давал тёмный текст на жёлтом)
-                kw['text_color'] = '#ffffff'
+                # 02.01 (v6.24.0): тёмный текст на жёлтом — белый давал
+                # 2.09:1 и не читался (жалоба пользователя)
+                kw['text_color'] = WARN_FG
             # 05.11 (ночь 6): кнопки, открывающие подокно, помечены ▸ —
             # пользователь сразу видит «там ещё окно/список», а не прямой
             # запуск. Цвета не трогаем (warn/ok/danger остаются как были).
@@ -3150,9 +3232,8 @@ class App(ctk.CTk):
             elif color == 'warn':
                 kw['fg_color'] = WARN
                 kw['hover_color'] = WARN_H
-                # 01.12 (v6.9.3): белый текст ЯВНО (то же правило,
-                # что у ab_svc) — не зависит от дефолта CTk
-                kw['text_color'] = '#ffffff'
+                # 02.01 (v6.24.0): тёмный текст на жёлтом (то же, что ab_svc)
+                kw['text_color'] = WARN_FG
             # 05.11 (ночь 6): маркер ▸ для кнопок-окон (то же правило,
             # что у ab_svc)
             shown = text + (' ▸' if _opens_window(cmd) else '')
@@ -3959,6 +4040,20 @@ class App(ctk.CTk):
                             "Переключатель дублирует шапку — оба синхронны.")
             except Exception:
                 pass
+        # 02.01 (v6.24.0): высокий контраст — контрастный текст/рамки/фон
+        # во всём окне, применяется сразу и запоминается (gui.high_contrast).
+        st_row_hc = ctk.CTkFrame(sti2, fg_color="transparent")
+        st_row_hc.pack(fill="x", pady=(8, 0))
+        self.v_hc = tk.BooleanVar(value=bool(HIGH_CONTRAST))
+        self.hc_sw = ctk.CTkSwitch(
+            st_row_hc, text="Высокий контраст", font=FONT_SMALL,
+            variable=self.v_hc, command=self._on_hc_switch)
+        self.hc_sw.pack(side="left")
+        Tooltip(self.hc_sw,
+                "Высокий контраст: почти чёрный/белый текст, заметные\n"
+                "рамки, контрастные кнопки и журнал. Применяется сразу\n"
+                "ко всему окну и запоминается (gui.high_contrast).\n"
+                "Во время прогона переключение недоступно.")
         # 08.11 (v6.4): акцент как в Obsidian — кружки-пресеты, выбор
         # применяется ко всему окну сразу и запоминается (gui.accent)
         st_row_acc = ctk.CTkFrame(sti2, fg_color="transparent")
@@ -4267,17 +4362,17 @@ class App(ctk.CTk):
 
         log_wrap = ctk.CTkFrame(li, fg_color="transparent")
         log_wrap.pack(fill="both", expand=True)
-        dark = APPEARANCE == 'dark'
+        lbg, lfg, lins = _log_palette(APPEARANCE == 'dark')
         # 22.10 (B): журнал переведён на CTkTextbox — внешний вид в общей
         # теме, встроенный скроллбар, автоскролл с уважением к прокрутке
         self.log = ctk.CTkTextbox(log_wrap, height=9, wrap="word", font=FONT_MONO,
-                                  fg_color="#12151a" if dark else "#1e1e1e",
-                                  text_color="#c8d0da" if dark else "#d4d4d4",
+                                  fg_color=lbg,
+                                  text_color=lfg,
                                   border_width=0, corner_radius=8)
         self.log.pack(side="left", fill="both", expand=True)
         # делегирование методов tk.Text, которые не обёрнуты в CTkTextbox
         tb = self.log._textbox
-        tb.configure(insertbackground="#e8edf4" if dark else "#ffffff",
+        tb.configure(insertbackground=lins,
                      selectbackground=ACCENT, selectforeground="#ffffff")
         self.log.search = tb.search
         self.log.tag_configure = self.log.tag_config
@@ -4547,13 +4642,99 @@ class App(ctk.CTk):
             pass
 
     def _apply_log_theme(self):
-        dark = ctk.get_appearance_mode().lower() == 'dark'
+        lbg, lfg, lins = _log_palette()
         # 22.10 (B): CTkTextbox — цвета через CTk-атрибуты
         self.log.configure(
-            fg_color="#12151a" if dark else "#1e1e1e",
-            text_color="#c8d0da" if dark else "#d4d4d4")
+            fg_color=lbg,
+            text_color=lfg)
         self.log._textbox.configure(
-            insertbackground="#e8edf4" if dark else "#ffffff")
+            insertbackground=lins)
+
+    def _recolor_palette_pairs(self, pairs):
+        """02.01 (v6.24.0): обойти дерево виджетов и заменить пары цветов
+        старой палитры на пары новой (живое переключение ВК)."""
+        def walk(w):
+            try:
+                for k, v in list(vars(w).items()):
+                    if not isinstance(k, str) or '_color' not in k:
+                        continue
+                    if isinstance(v, (tuple, list)) and len(v) == 2:
+                        nv = pairs.get((str(v[0]).lower(), str(v[1]).lower()))
+                        if nv is not None:
+                            try:
+                                w.configure(**{k.lstrip('_'): nv})
+                            except Exception:
+                                pass
+            except Exception:
+                pass
+            try:
+                kids = w.winfo_children()
+            except Exception:
+                kids = []
+            for c in kids:
+                walk(c)
+        walk(self)
+
+    def _apply_high_contrast(self, enabled, save=True):
+        """02.01 (v6.24.0): включить/выключить высокий контраст на лету.
+        Во время прогона переключение не применяется."""
+        global HIGH_CONTRAST
+        enabled = bool(enabled)
+        if enabled == HIGH_CONTRAST:
+            try:
+                if getattr(self, 'v_hc', None) is not None:
+                    self.v_hc.set(enabled)
+            except Exception:
+                pass
+            return
+        if getattr(self, 'running', False):
+            try:
+                if getattr(self, 'v_hc', None) is not None:
+                    self.v_hc.set(bool(HIGH_CONTRAST))
+            except Exception:
+                pass
+            self._log('Высокий контраст: недоступно во время прогона', 'warn')
+            return
+        old = {k: tuple(v) for k, v in _PAL.items()}
+        new = _PAL_HC if enabled else _PAL_NORMAL
+        pairs = {}
+        for k, ov in old.items():
+            nv = new.get(k)
+            if nv and ov != tuple(nv):
+                pairs[(str(ov[0]).lower(), str(ov[1]).lower())] = tuple(nv)
+        _set_hc_mode(enabled)
+        _apply_ctk_theme()
+        self._recolor_palette_pairs(pairs)
+        try:
+            if getattr(self, 'v_hc', None) is not None:
+                self.v_hc.set(enabled)
+        except Exception:
+            pass
+        for fn in (self._apply_log_theme, self._refresh_progress,
+                   self._paint_tab_segments, self._paint_accent_swatches,
+                   self._refresh_head_status):
+            try:
+                fn()
+            except Exception:
+                pass
+        for seg in (getattr(self, 'mode_seg', None),
+                    getattr(self, 'theme_seg', None),
+                    getattr(self, 'theme_seg2', None)):
+            try:
+                if seg is not None:
+                    _seg_paint(seg, T('muted'))
+            except Exception:
+                pass
+        if save:
+            self.cfg.setdefault('gui', {})['high_contrast'] = enabled
+            try:
+                self._save_cfg()
+            except Exception as e:
+                self._log('высокий контраст не сохранён: %s' % e, 'err')
+        self._log('Высокий контраст: ' + ('вкл' if enabled else 'выкл'), 'ok')
+
+    def _on_hc_switch(self):
+        self._apply_high_contrast(bool(self.v_hc.get()))
 
     # ---------- прогресс ----------
 
@@ -4569,14 +4750,11 @@ class App(ctk.CTk):
                 pair = (self.e_src.get().strip() + '->' + self.e_tgt.get().strip())
                 if st.get('pair') == pair:
                     done = set(st.get('completed', []))
-            dark = ctk.get_appearance_mode().lower() == 'dark'
             for s, lbl in self.prog_labels.items():
                 if s in done:
-                    lbl.configure(fg_color="#1d3a28" if dark else "#d9f0e2",
-                                  text_color="#7ee787" if dark else "#14663a")
+                    lbl.configure(fg_color=T('done_bg'), text_color=T('done_fg'))
                 else:
-                    lbl.configure(fg_color="gray20" if dark else "gray85",
-                                  text_color="gray60" if dark else "gray40")
+                    lbl.configure(fg_color=T('surface2'), text_color=T('muted'))
         except Exception:
             pass
         # 08.11 (v6.4): лента чипов на «Переносе» — состояния:
@@ -4595,7 +4773,7 @@ class App(ctk.CTk):
                     ch.configure(fg_color=T('done_bg'), text_color=T('done_fg'))
                     n_done += 1
                 elif s == cur:
-                    ch.configure(fg_color=ACCENT, text_color="#ffffff")
+                    ch.configure(fg_color=ACCENT, text_color=_contrast_fg(ACCENT))
                 elif not on.get(s, True):
                     ch.configure(fg_color="transparent", text_color=T('faint'))
                 else:
@@ -5640,7 +5818,7 @@ class App(ctk.CTk):
             self.lbl_onlydirs.configure(
                 text=('ограничение активно: ' + ', '.join(_od)) if _od
                 else 'ограничение не задано (переносятся все папки)',
-                text_color=WARN if _od else ("gray40", "gray62"))
+                text_color=WARN_T if _od else T('muted'))
         except Exception:
             pass
         # 22.10 (аудит): sounds писался ниже дважды — один раз убран;
@@ -5656,6 +5834,8 @@ class App(ctk.CTk):
             and self.v_istart.get())
         cfg['gui']['log_font'] = self.log_size
         cfg['gui']['theme'] = APPEARANCE
+        cfg['gui']['high_contrast'] = bool(
+            getattr(self, 'v_hc', None) is not None and self.v_hc.get())
         try:
             cfg['gui']['geometry'] = self.geometry()
         except Exception:
@@ -5943,7 +6123,7 @@ class App(ctk.CTk):
             self.lbl_onlydirs.configure(
                 text=('ограничение активно: ' + ', '.join(_od)) if _od
                 else 'ограничение не задано (переносятся все папки)',
-                text_color=WARN if _od else ("gray40", "gray62"))
+                text_color=WARN_T if _od else T('muted'))
         except Exception:
             pass
         # 21.09: null-конверт битых gg_unit — восстановление из конфига
@@ -6013,6 +6193,12 @@ class App(ctk.CTk):
         self.v_autolog.set(g.get('autolog', False))
         # 21.11 (v6.8.0, N1): целостность при старте (по умолчанию ВЫКЛ)
         self.v_istart.set(bool(g.get('integrity_on_start', False)))
+        # 02.01 (v6.24.0): высокий контраст — конфиг -> переключатель/вид
+        _hc_val = bool(g.get('high_contrast', False))
+        if getattr(self, 'v_hc', None) is not None:
+            self.v_hc.set(_hc_val)
+        if _hc_val != bool(HIGH_CONTRAST):
+            self._apply_high_contrast(_hc_val, save=False)
         self.log_size = g.get('log_font', 9)
         self.log.configure(font=('Consolas', self.log_size))
         # 07.11: подпись размера на «Настройках» — вместе с журналом
@@ -6570,7 +6756,8 @@ class App(ctk.CTk):
             lbl2, build2, confirm2 = extra
             b_act = ctk.CTkButton(brow, text=lbl2, width=150, height=28,
                                   command=lambda: None,
-                                  fg_color=WARN, hover_color=WARN_H)
+                                  fg_color=WARN, hover_color=WARN_H,
+                                  text_color=WARN_FG)
             b_act.pack(side='right', padx=(0, 6))
         out = ctk.CTkTextbox(ri, font=FONT_MONO)
         out.pack(fill='both', expand=True, pady=(4, 0))
@@ -7060,13 +7247,13 @@ class App(ctk.CTk):
             self.txt_cmp.insert('end', text or '(отчёта нет)')
             if code == 2:
                 self.lbl_cmp.configure(text='ошибка (см. журнал)',
-                                       text_color=DANGER)
+                                       text_color=DANGER_T)
             else:
                 self._cmp_report = out
                 self.b_cmp_open.configure(state='normal')
                 verdict = 'ЕСТЬ различия' if code == 1 else 'различий нет'
                 self.lbl_cmp.configure(text='%s | отчёт: %s' % (verdict, out),
-                                       text_color=(WARN if code == 1 else OKGREEN))
+                                       text_color=(WARN_T if code == 1 else OKGREEN_T))
             self._log('>>> Сравнение: код %d %s' % (
                 code, '(отчёт %s)' % out if code <= 1 else ''), 
                 'ok' if code <= 1 else 'err')
@@ -7119,11 +7306,11 @@ class App(ctk.CTk):
                 self._snap_manual = out
                 line = next((ln for ln in text.splitlines()
                              if ln.startswith('снапшот:')), '')
-                self.lbl_snap.configure(text=line or 'снапшот снят', text_color=OKGREEN)
+                self.lbl_snap.configure(text=line or 'снапшот снят', text_color=OKGREEN_T)
                 self._toast(line or 'снапшот снят', 'ok')
                 self._log('>>> Снапшот: %s' % (line or 'готово'), 'ok')
             else:
-                self.lbl_snap.configure(text='ошибка снапшота', text_color=DANGER)
+                self.lbl_snap.configure(text='ошибка снапшота', text_color=DANGER_T)
                 self._log('>>> Снапшот: код %d' % code, 'err')
             try:
                 self.b_snap.configure(state='normal')
@@ -7181,9 +7368,9 @@ class App(ctk.CTk):
                 self.b_cmp_open.configure(state='normal')
                 verdict = 'ЕСТЬ изменения' if code == 1 else 'изменений нет'
                 self.lbl_snap.configure(text='%s | отчёт: %s' % (verdict, rep),
-                                        text_color=(WARN if code == 1 else OKGREEN))
+                                        text_color=(WARN_T if code == 1 else OKGREEN_T))
             else:
-                self.lbl_snap.configure(text='ошибка (см. журнал)', text_color=DANGER)
+                self.lbl_snap.configure(text='ошибка (см. журнал)', text_color=DANGER_T)
             self._log('>>> Изменения со снапшота: код %d %s' % (code, rep),
                       'ok' if code <= 1 else 'err')
             try:
@@ -7671,8 +7858,13 @@ class App(ctk.CTk):
         # процесс тоже без консоли. Запуск напрямую (не через лаунчер):
         # версию только что подтянул сам git.
         try:
+            # 02.01 (v6.24.0): в frozen-сборке перезапускаем сам exe
+            if getattr(sys, 'frozen', False):
+                argv = [sys.executable]
+            else:
+                argv = [sys.executable, os.path.join(HERE, 'transfer_gui_ctk.py')]
             subprocess.Popen(
-                [sys.executable, os.path.join(HERE, 'transfer_gui_ctk.py')],
+                argv,
                 cwd=HERE,
                 creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         except Exception as e:
@@ -8175,7 +8367,7 @@ class App(ctk.CTk):
         head, hi = self._card(win, 'Файл набора')
         head.pack(fill='x', padx=8, pady=(6, 2))
         ctk.CTkLabel(hi, text=sp, font=FONT_MONO, anchor='w',
-                     text_color='#9fb3c8' if dark else '#555555').pack(fill='x')
+                     text_color=T('muted')).pack(fill='x')
 
         cols = [
             ('include', 'include — что тянуть',
@@ -8667,7 +8859,7 @@ class App(ctk.CTk):
         # 19.09 (вечер): ДЕМО — что будет удалено, без записи
         b_demo = ctk.CTkButton(btns, text='ДЕМО (без записи)', height=36,
                                font=(_FONT_UI[0], 11),
-                               fg_color=WARN, hover_color=WARN_H,
+                               fg_color=WARN, hover_color=WARN_H, text_color=WARN_FG,
                                command=lambda: self._trigclean_delete(e_dir, lbl, dry=True))
         b_demo.pack(side='left', padx=3, pady=2)
         Tooltip(b_demo, 'ПОКАЗАТЬ что будет удалено — БЕЗ записи в карту\nи без бэкапа. Пишет лог (logs/triggers-дата-demo.md)\nи открывает его. Безопасно.')
@@ -9244,13 +9436,13 @@ class App(ctk.CTk):
         # 19.09 (вечер): ДЕМО — что будет удалено, без записи
         b_demo = ctk.CTkButton(btns, text='ДЕМО (без записи)', height=36,
                                font=(_FONT_UI[0], 11),
-                               fg_color=WARN, hover_color=WARN_H,
+                               fg_color=WARN, hover_color=WARN_H, text_color=WARN_FG,
                                command=lambda: self._cleanup_delete(e_dir, dry=True))
         b_demo.pack(side='left', padx=3, pady=2)
         Tooltip(b_demo, 'ПОКАЗАТЬ какие объекты будут удалены —\nБЕЗ записи в таблицы и без бэкапа.\nПишет лог (logs/cleanup-дата-demo.md) и открывает его.')
         b_rep = ctk.CTkButton(btns, text='ПОЧИНИТЬ ТАБЛИЦЫ', height=36,
                               font=(_FONT_UI[0], 12, "bold"),
-                              fg_color=WARN, hover_color=WARN_H,
+                              fg_color=WARN, hover_color=WARN_H, text_color=WARN_FG,
                               command=lambda: self._repair_tables(e_dir))
         b_rep.pack(side='left', padx=(10, 3), pady=2)
         Tooltip(b_rep, 'Авто-починка table/*.ini: self-parent (родитель = сам себе),\nбитые _parent -> дефолт типа, дубли секций, разбаланс [=[ ]=].\nПервый запуск = скан, повторный = починка (бэкап + лог).')
@@ -10103,7 +10295,7 @@ class App(ctk.CTk):
         ctk.CTkButton(rowb, text='Проверить (dry-run)', width=140, height=30,
                       command=lambda: _run_shift(True)).pack(side='left', padx=3)
         ctk.CTkButton(rowb, text='Сдвинуть (запись)', width=150, height=30,
-                      fg_color=WARN, hover_color=WARN_H,
+                      fg_color=WARN, hover_color=WARN_H, text_color=WARN_FG,
                       command=lambda: _run_shift(False)).pack(side='left', padx=3)
         self._fit_toplevel(win, min_w=780, min_h=520)
         self._win_reg('shift_coords', win)
@@ -10253,7 +10445,7 @@ class App(ctk.CTk):
         ctk.CTkButton(rowb, text='Проверить (dry-run)', width=140, height=30,
                       command=lambda: _run_fix(True)).pack(side='left', padx=3)
         ctk.CTkButton(rowb, text='Починить (запись)', width=150, height=30,
-                      fg_color=WARN, hover_color=WARN_H,
+                      fg_color=WARN, hover_color=WARN_H, text_color=WARN_FG,
                       command=lambda: _run_fix(False)).pack(side='left', padx=3)
         self._fit_toplevel(win, min_w=780, min_h=520)
         self._win_reg('j_eol_fix', win)
@@ -10586,7 +10778,7 @@ class App(ctk.CTk):
         Tooltip(b_scan, 'Отчёт: что и где будет удалено — без записи.\n'
                         'Лог в <конфиг>_work/char_clean_<штамп>.log.')
         b_apply = ctk.CTkButton(rowb, text='Чистить (запись!)', width=150,
-                                height=32, fg_color=WARN, hover_color=WARN_H,
+                                height=32, fg_color=WARN, hover_color=WARN_H, text_color=WARN_FG,
                                 command=lambda: _run(True))
         b_apply.pack(side='left', padx=3)
         Tooltip(b_apply, 'Записать изменения (сначала сделай Скан).\n'
@@ -10764,7 +10956,7 @@ class App(ctk.CTk):
         Tooltip(b_scan, 'План правок: что будет удалено/переименовано —\n'
                         'без записи. Лог в <конфиг>_work/catfix_<штамп>.log')
         b_apply = ctk.CTkButton(rowb, text='Применить (запись!)', width=150,
-                                height=32, fg_color=WARN, hover_color=WARN_H,
+                                height=32, fg_color=WARN, hover_color=WARN_H, text_color=WARN_FG,
                                 command=lambda: _run(True))
         b_apply.pack(side='left', padx=3)
         Tooltip(b_apply, 'Записать ремонт (сначала сделай Скан).\n'
@@ -10936,7 +11128,7 @@ class App(ctk.CTk):
         Tooltip(b_scan, 'План правок без записи. Лог в\n'
                         '<конфиг>_work/varfix_<штамп>.log')
         b_apply = ctk.CTkButton(rowb, text='Применить (запись!)', width=150,
-                                height=32, fg_color=WARN, hover_color=WARN_H,
+                                height=32, fg_color=WARN, hover_color=WARN_H, text_color=WARN_FG,
                                 command=lambda: _run(True))
         b_apply.pack(side='left', padx=3)
         Tooltip(b_apply, 'Записать ремонт (сначала сделай Скан).\n'
@@ -11129,7 +11321,7 @@ class App(ctk.CTk):
         Tooltip(b_scan, 'Отчёт без записи: где лишние ")" и сколько.\n'
                         'Журнал прогона: <конфиг>_work/parenfix_<штамп>.log')
         b_apply = ctk.CTkButton(rowb, text='Применить (запись!)', width=150,
-                                height=32, fg_color=WARN, hover_color=WARN_H,
+                                height=32, fg_color=WARN, hover_color=WARN_H, text_color=WARN_FG,
                                 command=lambda: _run(True))
         b_apply.pack(side='left', padx=3)
         Tooltip(b_apply, 'Записать ремонт (сначала сделай Скан).\n'
@@ -11316,7 +11508,7 @@ class App(ctk.CTk):
         Tooltip(b_scan, 'Dry-run: список невалидных escape по файлам.\n'
                         'Журнал прогона: <конфиг>_work/escfix_<штамп>.log')
         b_apply = ctk.CTkButton(rowb, text='Применить (запись!)', width=150,
-                                height=32, fg_color=WARN, hover_color=WARN_H,
+                                height=32, fg_color=WARN, hover_color=WARN_H, text_color=WARN_FG,
                                 command=lambda: _run(True))
         b_apply.pack(side='left', padx=3)
         Tooltip(b_apply, 'Записать ремонт (сначала сделай Скан).\n'
@@ -11509,7 +11701,7 @@ class App(ctk.CTk):
                         'then не на строке условия.\n'
                         'Журнал прогона: <конфиг>_work/thenfix_<штамп>.log')
         b_apply = ctk.CTkButton(rowb, text='Применить (запись!)', width=150,
-                                height=32, fg_color=WARN, hover_color=WARN_H,
+                                height=32, fg_color=WARN, hover_color=WARN_H, text_color=WARN_FG,
                                 command=lambda: _run(True))
         b_apply.pack(side='left', padx=3)
         Tooltip(b_apply, 'Записать ремонт (сначала сделай Скан).\n'
