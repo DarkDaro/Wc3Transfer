@@ -20,8 +20,8 @@ if errorlevel 1 (
     exit /b 2
 )
 
-if not exist transfer_config2.json (
-    echo [ERROR] transfer_config2.json not found in %CD%
+if not exist configs\transfer_config2.json (
+    echo [ERROR] configs\transfer_config2.json not found in %CD%
     echo Run this bat from the transfer tool folder.
     pause
     exit /b 2
@@ -31,7 +31,7 @@ if /i "%~1"=="apply" goto apply
 
 echo === LNI escape scan (dry-run, nothing is written) ===
 echo.
-python tool_lni_escape_fix.py transfer_config2.json --dry-run
+python tool_lni_escape_fix.py configs\transfer_config2.json --dry-run
 echo.
 
 choice /c YN /m "Apply the fix (double the invalid backslashes)?"
@@ -43,7 +43,7 @@ if errorlevel 2 (
 
 :apply
 echo.
-python tool_lni_escape_fix.py transfer_config2.json
+python tool_lni_escape_fix.py configs\transfer_config2.json
 set RC=%errorlevel%
 echo.
 if "%RC%"=="0" (

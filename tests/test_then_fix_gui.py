@@ -116,7 +116,7 @@ def main():
               '    endif\n'
               'endfunction\n')
     io.open(j, 'wb').write(broken.encode('utf-8'))
-    cfg = json.load(io.open(os.path.join(REPO, 'transfer_config.json'),
+    cfg = json.load(io.open(os.path.join(REPO, 'configs', 'transfer_config.json'),
                             'rb'))
     cfg['source'] = src_dir
     cfg['target'] = src_dir

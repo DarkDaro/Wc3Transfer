@@ -120,7 +120,7 @@ def main():
                      '    "war3mapImported\\\\ok.blp",\n'
                      '}\n')
 
-    cfg = json.load(io.open(os.path.join(HERE, 'transfer_config.json'),
+    cfg = json.load(io.open(os.path.join(HERE, 'configs', 'transfer_config.json'),
                             'rb'))
     cfg['source'] = good_map
     cfg['target'] = bad_map

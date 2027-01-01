@@ -16,7 +16,7 @@ cd /d "%~dp0"
 
 set MAP=%~1
 if not "%MAP%"=="" goto :map_ready
-for /f "usebackq delims=" %%A in (`python -c "import json;print(json.load(open('transfer_config.json',encoding='utf-8'))['source'])" 2^>nul`) do set "MAP=%%A"
+for /f "usebackq delims=" %%A in (`python -c "import json;print(json.load(open('configs/transfer_config.json',encoding='utf-8'))['source'])" 2^>nul`) do set "MAP=%%A"
 if "%MAP%"=="" set "MAP=%~dp0..\..\LG_v_0.9112dev"
 :map_ready
 if not "%MAP%"=="" set "MAP=%MAP:/=\%"

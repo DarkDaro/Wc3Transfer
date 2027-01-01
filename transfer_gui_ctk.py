@@ -46,10 +46,12 @@ import tool_move_area as tma  # 31.12 (v6.23.0): перенос блоков и�
 # 07.11: версия приложения — в заголовке окна, шапке и на вкладке
 # «Настройки». Правило: любое изменение transfer_gui_ctk.py повышает
 # версию (фича — второй разряд, фикс/правка — третий) в том же коммите.
-APP_VERSION = '6.26.0'
+APP_VERSION = '6.27.0'
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CFG = os.path.join(HERE, 'transfer_config.json')
+# 02.01 (v6.26.0): конфиги приложения — в подпапке configs/
+CONFIG_DIR = cfgwork.configs_dir(HERE)
+CFG = cfgwork.default_cfg(HERE)
 
 # 25.10 (T1): единая атомарная запись конфига. Раньше файл открывался на
 # запись ДО сериализации (сбой json.dumps оставлял 0 байт), копии не было,
@@ -103,7 +105,7 @@ def _atomic_write_json(path, data):
 # Раньше _cfg_file ставился только при переключении в селекторе: после
 # перезапуска GUI всегда работал с transfer_config.json, и после работы
 # с другим конфигом (ufs/fw) первый же прогон уходил по ЧУЖИМ настройкам.
-_LAST_CFG_FILE = os.path.join(HERE, 'last_config.txt')
+_LAST_CFG_FILE = os.path.join(CONFIG_DIR, 'last_config.txt')
 
 
 def _is_transfer_cfg_file(p):
@@ -123,14 +125,14 @@ def _restore_last_cfg():
     о выборе пользователя."""
     try:
         if os.path.abspath(CFG) != os.path.abspath(
-                os.path.join(HERE, 'transfer_config.json')):
+                os.path.join(CONFIG_DIR, 'transfer_config.json')):
             return None
         if not os.path.exists(_LAST_CFG_FILE):
             return None
         name = io.open(_LAST_CFG_FILE, encoding='utf-8').read().strip()
         if not name or name != os.path.basename(name):
             return None
-        p = os.path.join(HERE, name)
+        p = os.path.join(CONFIG_DIR, name)
         if os.path.isfile(p) and _is_transfer_cfg_file(p):
             return p
     except Exception:
@@ -2360,9 +2362,9 @@ class App(ctk.CTk):
         # манифест идут по выбранному файлу.
         # 04.11 (универсальность): фильтр «'config' в имени файла» убран —
         # имя любое (fw.json, my1.json); решает содержимое (source+target).
-        _cfgs = [f for f in sorted(os.listdir(HERE))
+        _cfgs = [f for f in sorted(os.listdir(CONFIG_DIR))
                  if f.endswith('.json')
-                 and self._is_transfer_cfg(os.path.join(HERE, f))]
+                 and self._is_transfer_cfg(os.path.join(CONFIG_DIR, f))]
         self.v_cfgfile = ctk.StringVar(value=os.path.basename(self._cfg_path()))
         rowc = ctk.CTkFrame(ci, fg_color="transparent")
         rowc.pack(fill="x", pady=3)
@@ -2373,7 +2375,8 @@ class App(ctk.CTk):
         self.om_cfg = ctk.CTkOptionMenu(rowc, values=_cfgs, variable=self.v_cfgfile,
                                         width=280, command=self._switch_cfg)
         self.om_cfg.pack(side="left", padx=6)
-        Tooltip(self.om_cfg, "Какой JSON-конфиг правят поля и прогоны.\n"
+        Tooltip(self.om_cfg, "Какой JSON-конфиг правят поля и прогоны\n"
+                             "(файлы лежат в папке configs/ рядом с GUI).\n"
                              "Смена конфига перечитывает поля: несохранённые\n"
                              "правки пропадают, как открытие другого документа.\n"
                              "Выбор запоминается между запусками GUI.")
@@ -6531,7 +6534,7 @@ class App(ctk.CTk):
         """30.10: смена конфига: поля перечитываются из выбранного файла.
         Несохранённые правки полей при смене пропадают — как открытие
         другого документа."""
-        p = os.path.join(HERE, name)
+        p = os.path.join(CONFIG_DIR, name)
         if p == self._cfg_path():
             return
         self._cfg_file = p
@@ -6551,9 +6554,9 @@ class App(ctk.CTk):
         """04.11: перечитать список конфигов в селекторе (после создания
         нового файла; критерий прежний — json с source и target)."""
         try:
-            vals = [f for f in sorted(os.listdir(HERE))
+            vals = [f for f in sorted(os.listdir(CONFIG_DIR))
                     if f.endswith('.json')
-                    and self._is_transfer_cfg(os.path.join(HERE, f))]
+                    and self._is_transfer_cfg(os.path.join(CONFIG_DIR, f))]
             self.om_cfg.configure(values=vals)
         except Exception:
             pass
@@ -6614,7 +6617,8 @@ class App(ctk.CTk):
         им пользуются и смоуки. Машинный след (история путей, last_dir)
         в копию не тащится; поле «Название переноса» = имя нового файла."""
         fname = base + '.json'
-        fp = os.path.join(HERE, fname)
+        os.makedirs(CONFIG_DIR, exist_ok=True)
+        fp = os.path.join(CONFIG_DIR, fname)
         if os.path.exists(fp):
             self._log('новый конфиг: %s уже существует — выбери другое имя' % fname, 'err')
             self._toast('Конфиг %s уже есть' % fname, 'err')
@@ -12696,6 +12700,11 @@ class App(ctk.CTk):
 
 if __name__ == '__main__':
     try:
+        # 02.01 (v6.26.0): старые конфиги из корня переезжают в configs/
+        try:
+            cfgwork.migrate_root_configs(HERE)
+        except Exception:
+            pass
         app = App()
         app.mainloop()
     except Exception:

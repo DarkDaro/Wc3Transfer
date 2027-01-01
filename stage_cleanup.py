@@ -208,7 +208,7 @@ def load_std_ids(tgt, cfgp=None):
     std = set()
     here = os.path.dirname(os.path.abspath(__file__))
     if not cfgp:
-        cfgp = os.path.join(here, 'transfer_config.json')
+        cfgp = os.path.join(here, 'configs', 'transfer_config.json')
     pb = ''
     if os.path.exists(cfgp):
         cfg = json.load(io.open(cfgp, 'rb'))

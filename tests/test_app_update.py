@@ -117,7 +117,59 @@ def main():
         with open(os.path.join(HERE, 'Отправить_прогон.bat'), 'rb') as f:
             send = f.read().decode('ascii')
         _check('E3 Отправить_прогон.bat добавляет все *config*.json',
-               'for %%f in (*config*.json) do git add -f' in send)
+               'for %%f in (*config*.json configs\\*config*.json) '
+               'do git add -f' in send)
+
+        # 02.01 (v6.26.0): конфиги в configs/ и переход из корня
+        tmp2 = tempfile.mkdtemp(prefix='app_update_cfgdir_')
+        try:
+            os.makedirs(os.path.join(tmp2, 'configs'))
+            for name in ('configs/transfer_config.json',
+                         'configs/fw_config.json',
+                         'legacy_config.json',
+                         'configs/transfer_config_set.json'):
+                with open(os.path.join(tmp2, name), 'w',
+                          encoding='utf-8') as f:
+                    f.write('{"source":"a","target":"b"}')
+            names = sorted(p.name for p in app_update.config_files(tmp2))
+            _check('F1 configs/*config*.json и legacy-корень найдены',
+                   'transfer_config.json' in names
+                   and 'fw_config.json' in names
+                   and 'legacy_config.json' in names
+                   and 'transfer_config_set.json' in names, str(names))
+            with open(os.path.join(tmp2, 'configs',
+                                   'transfer_config.json.local.bak'),
+                      'w', encoding='utf-8') as f:
+                f.write('NEWBAK')
+            with open(os.path.join(tmp2, 'configs',
+                                   'transfer_config.json'),
+                      'w', encoding='utf-8') as f:
+                f.write('FRESH')
+            app_update.restore(tmp2)
+            with open(os.path.join(tmp2, 'configs',
+                                   'transfer_config.json'),
+                      encoding='utf-8') as f:
+                got = f.read()
+            _check('F2 бэкап рядом с configs/ возвращается',
+                   got == 'NEWBAK', got)
+            os.remove(os.path.join(tmp2, 'configs',
+                                   'transfer_config.json.local.bak'))
+            with open(os.path.join(tmp2, 'transfer_config.json.local.bak'),
+                      'w', encoding='utf-8') as f:
+                f.write('LEGACY')
+            with open(os.path.join(tmp2, 'configs',
+                                   'transfer_config.json'),
+                      'w', encoding='utf-8') as f:
+                f.write('FRESH')
+            app_update.restore(tmp2)
+            with open(os.path.join(tmp2, 'configs',
+                                   'transfer_config.json'),
+                      encoding='utf-8') as f:
+                got2 = f.read()
+            _check('F3 legacy .local.bak из корня возвращается в configs/',
+                   got2 == 'LEGACY', got2)
+        finally:
+            shutil.rmtree(tmp2, ignore_errors=True)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     if FAILED:

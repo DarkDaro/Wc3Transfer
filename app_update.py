@@ -2,9 +2,10 @@
 """app_update.py — файлы пользователя, которые переживают обновление.
 
 Единый список для GUI-обновителя и проверок целостности: все конфиги
-переноса в корне (*config*.json, включая новые), transfer_set.py и
-оверлеи словарей dictionaries/*.local.yaml. Батники обновления делают
-то же wildcard-циклами; согласованность контролирует tool_integrity.
+переноса в configs/ (*config*.json, включая новые; плюс legacy-корень),
+transfer_set.py и оверлеи словарей dictionaries/*.local.yaml. Батники
+обновления делают то же wildcard-циклами; согласованность контролирует
+tool_integrity.
 
 CLI (без сети и git):
   python app_update.py --list-configs   # конфиги для коммита/бэкапа
@@ -19,14 +20,24 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 BAK = '.local.bak'
 CONFIG_GLOB = '*config*.json'
+CONFIG_DIR = 'configs'  # 02.01 (v6.26.0): конфиги приложения в configs/
 STATIC_KEEP = ('transfer_set.py',)
 DICT_GLOB = '*.local.yaml'
 
 
 def config_files(root=HERE):
-    """Конфиги пользователя в корне (включая новые *config*.json)."""
+    """Конфиги пользователя: configs/*config*.json и (legacy/переход) корень
+    *config*.json, плюс transfer_set.py."""
     root = Path(root)
-    out = [p for p in sorted(root.glob(CONFIG_GLOB)) if p.is_file()]
+    out = []
+    seen = set()
+    for base in (root / CONFIG_DIR, root):
+        if not base.is_dir():
+            continue
+        for p in sorted(base.glob(CONFIG_GLOB)):
+            if p.is_file() and p.resolve() not in seen:
+                seen.add(p.resolve())
+                out.append(p)
     for name in STATIC_KEEP:
         p = root / name
         if p.is_file():
@@ -90,6 +101,12 @@ def restore(root=HERE, log=None):
         candidates.append(p)
     for dst in candidates:
         src = Path(str(dst) + BAK)
+        # 02.01 (v6.26.0): переход конфига из корня в configs/ — бэкап
+        # мог остаться в корне под старым именем
+        if not src.is_file() and dst.parent == root / CONFIG_DIR:
+            legacy = root / (dst.name + BAK)
+            if legacy.is_file():
+                src = legacy
         if not src.is_file():
             continue
         try:

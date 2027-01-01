@@ -75,7 +75,7 @@ MAP_B = mkmap('B', {
 })
 
 # tmp-конфиг: копия репозиторного, пути на синтетику
-cfg = json.load(io.open(os.path.join(REPO, 'transfer_config.json'), 'rb'))
+cfg = json.load(io.open(os.path.join(REPO, 'configs', 'transfer_config.json'), 'rb'))
 cfg['source'] = MAP_A
 cfg['target'] = MAP_B
 cfg.setdefault('ui', {})['mode'] = 'transfer'

@@ -1,5 +1,29 @@
 # Список изменений Wc3Transfer
 
+## 02.01 - конфиг: папка configs/ для конфигов приложения - v6.27.0
+
+- Все конфиги карт переехали из корня программы в подпапку `configs/`:
+  `transfer_config.json`, `transfer_config2.json`, `fw_config.json`,
+  `ufs_config.json`, `LIA.json`; рядом с ними их `*_work/`, `.bak`,
+  `*_set.json` и `last_config.txt`.
+- `cfgwork.py`: `configs_dir()`, `default_cfg()`,
+  `migrate_root_configs()` — старые конфиги и их рабочие каталоги из
+  корня переносятся в `configs/` при старте GUI/`transfer_run.py`
+  (повторный вызов безопасен, существующие файлы не перезаписываются).
+- `transfer_gui_ctk.py` (v6.27.0): `CONFIG_DIR`/`CFG`, список и
+  переключение конфигов, `_create_cfg_copy`, `_restore_last_cfg` —
+  в `configs/`; подсказка селектора обновлена.
+- `transfer_run.py`: дефолт `configs/transfer_config.json`; голое имя
+  `--config x.json` ищется и в `configs/`. `stage_cleanup.py`,
+  `stage_repair.py`, `tool_preflight.py`: дефолтный конфиг из `configs/`.
+- `app_update.py`: бэкап/возврат `configs/*config*.json` (+ legacy-корень
+  и `.local.bak` из корня для перехода); `.bat`: конфиги читаются из
+  `configs/`, wildcard-бэкап/отправка покрывают корень и `configs/`;
+  `tool_integrity.py`: проверка `configs/transfer_config.json`.
+- `tests/test_dicts.py`, `tests/test_app_update.py` (F1-F3),
+  GUI-тесты: пути к конфигам из `configs/`. `.gitignore`,
+  `PROJECT_MAP.md`, `GUI_GUIDE.md`, `DEVELOPMENT.md`, `AGENTS.md`.
+
 ## 02.01 - gui: объекты .w3o -> JSON в «Отчётах и прочее» - v6.26.0
 
 - `transfer_gui_ctk.py`: новое подокно `_w3o_window` («Объекты .w3o ->

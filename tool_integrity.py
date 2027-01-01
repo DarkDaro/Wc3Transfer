@@ -196,8 +196,9 @@ CONSIST = [
      'установщик бэкапит оверлеи словарей'),
     ('Установить.bat', 'tool_integrity.py',
      'установщик проверяет целостность после установки'),
-    ('Отправить_прогон.bat', 'for %%f in (*config*.json) do git add -f',
-     'отправка прогона добавляет все *config*.json'),
+    ('Отправить_прогон.bat',
+     'for %%f in (*config*.json configs\\*config*.json) do git add -f',
+     'отправка прогона добавляет все *config*.json (корень и configs/)'),
 ]
 TESTS_MIN = 5          # тестов test_*.py не меньше
 DOCS = ['docs/roadmap.md', 'docs/gui_buttons_map.md', 'CHANGELOG.md',
@@ -560,7 +561,7 @@ def check(root, out=print):
                  'agent-lessons на месте')
 
     # 8. конфиг
-    cfg_path = root / 'transfer_config.json'
+    cfg_path = root / 'configs' / 'transfer_config.json'
     if not cfg_path.is_file():
         out2(FAIL, 'transfer_config.json отсутствует')
     else:
@@ -660,7 +661,8 @@ def selftest():
         # пишем настоящий STAGES (валидатор читает его через ast)
         (root / 'transfer_run.py').write_text(
             "STAGES = ['registry', 'deps']\n", encoding='utf-8')
-        (root / 'transfer_config.json').write_text(json.dumps({
+        (root / 'configs').mkdir(exist_ok=True)
+        (root / 'configs' / 'transfer_config.json').write_text(json.dumps({
             'source': 'C:/donor', 'target': 'C:/receiver',
             'stage_enabled': {'registry': True}}),
             encoding='utf-8')
@@ -706,15 +708,15 @@ def selftest():
         bad.write_bytes(b'@echo off\r\nrem test\r\n')
         print('selftest 3/13: не-ASCII/LF в батнике ловится')
 
-        cfg = json.loads((root / 'transfer_config.json').read_text(
+        cfg = json.loads((root / 'configs' / 'transfer_config.json').read_text(
             encoding='utf-8'))
         cfg['stage_enabled']['nosuchstage'] = True
-        (root / 'transfer_config.json').write_text(
+        (root / 'configs' / 'transfer_config.json').write_text(
             json.dumps(cfg), encoding='utf-8')
         fails, _w = check(root, out=lines.append)
         assert fails == 1, '\n'.join(lines)  # только неизвестный этап
         cfg['stage_enabled'].pop('nosuchstage', None)
-        (root / 'transfer_config.json').write_text(
+        (root / 'configs' / 'transfer_config.json').write_text(
             json.dumps(cfg), encoding='utf-8')
         print('selftest 4/13: неизвестный этап в stage_enabled ловится')
 

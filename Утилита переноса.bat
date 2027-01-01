@@ -56,7 +56,7 @@ if /I "%LOCAL%"=="%REMOTE%" goto fresh
 
 echo Na GitHub est bolee novaya versiya - obnovlyayu...
 rem 23.12: vse *config*.json (vklyuchaya fw_config.json i novye) + overlayi
-for %%f in (*config*.json) do copy /y "%%f" "%%f.local.bak" >nul 2>nul
+for %%f in (*config*.json configs\*config*.json) do copy /y "%%f" "%%f.local.bak" >nul 2>nul
 copy /y transfer_set.py transfer_set.py.local.bak >nul 2>nul
 for %%f in (dictionaries\*.local.yaml) do copy /y "%%f" "%%f.bak" >nul 2>nul
 
@@ -64,7 +64,8 @@ git checkout -- .
 git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 pull --ff-only --quiet
 if errorlevel 1 goto upd_fail
 
-for %%f in (*config*.json) do if exist "%%f.local.bak" copy /y "%%f.local.bak" "%%f" >nul 2>nul
+for %%f in (*config*.json configs\*config*.json) do if exist "%%f.local.bak" copy /y "%%f.local.bak" "%%f" >nul 2>nul
+for %%f in (configs\*config*.json) do if not exist "%%f.local.bak" if exist "%%~nxf.local.bak" copy /y "%%~nxf.local.bak" "%%f" >nul 2>nul
 copy /y transfer_set.py.local.bak transfer_set.py >nul 2>nul
 for %%f in (dictionaries\*.local.yaml) do if exist "%%f.bak" copy /y "%%f.bak" "%%f" >nul 2>nul
 

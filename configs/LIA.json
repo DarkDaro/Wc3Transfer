@@ -58,7 +58,7 @@
     "autogen_prefix": "LIA_"
   },
   "ui": {
-    "mode": "transfer",
+    "mode": "service",
     "nav_page": "stages",
     "nav_set": "notify",
     "nav_svc": "check",
@@ -184,7 +184,9 @@
       "map": [
         "C:/AgentLetta/LOWWWWTEST"
       ]
-    }
+    },
+    "autosave_min": 5.0,
+    "high_contrast": false
   },
   "cleanup": {
     "exclude_dirs": [],

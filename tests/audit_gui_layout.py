@@ -22,7 +22,7 @@ from audit_gui_buttons_map import SCHEMA
 TMP = tempfile.mkdtemp(prefix='audit_layout_')
 fails = []
 
-cfg = json.load(io.open(os.path.join(REPO, 'transfer_config.json'), 'rb'))
+cfg = json.load(io.open(os.path.join(REPO, 'configs', 'transfer_config.json'), 'rb'))
 cfg['source'] = os.path.join(TMP, 'A')
 cfg['target'] = os.path.join(TMP, 'B')
 cfg.setdefault('ui', {})['mode'] = 'transfer'

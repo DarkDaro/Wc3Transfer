@@ -91,11 +91,18 @@ def _missing_keys(d, full, path=''):
 
 _FB = appdicts.FILES['defaults']['fallback']
 _cfg_seen = 0
-for _f in sorted(os.listdir(HERE)):
-    if not (_f.endswith('.json') and 'config' in _f):
+# 02.01 (v6.26.0): конфиги приложения переехали в configs/ (корень —
+# legacy-место, тоже проверяется, если там что-то осталось)
+_cfg_files = []
+for _base in (os.path.join(HERE, 'configs'), HERE):
+    if not os.path.isdir(_base):
         continue
+    for _f in sorted(os.listdir(_base)):
+        if _f.endswith('.json') and 'config' in _f:
+            _cfg_files.append((_f, os.path.join(_base, _f)))
+for _f, _fp in _cfg_files:
     try:
-        _d = json.load(io.open(os.path.join(HERE, _f), encoding='utf-8'))
+        _d = json.load(io.open(_fp, encoding='utf-8'))
     except Exception as exc:
         ck(False, '%s: не читается: %r' % (_f, exc))
         continue

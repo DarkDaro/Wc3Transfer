@@ -30,7 +30,7 @@ if errorlevel 1 (
 
 rem 23.12: vse *config*.json v korne (vklyuchaya fw_config.json i novye), -f dlya transfer_config_set.json
 git add transfer_set.py docs
-for %%f in (*config*.json) do git add -f "%%f"
+for %%f in (*config*.json configs\*config*.json) do git add -f "%%f"
 
 echo === Budet otpravleno: ===
 git diff --cached --stat

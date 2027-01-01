@@ -137,7 +137,7 @@ def main():
     io.open(esc_ini, 'wb').write(esc_body.encode('utf-8'))
 
     # tmp-конфиг (подмена ДО создания App — конвенция смоков)
-    cfg = json.load(io.open(os.path.join(HERE, 'transfer_config.json'),
+    cfg = json.load(io.open(os.path.join(HERE, 'configs', 'transfer_config.json'),
                             'rb'))
     cfg['source'] = esc_map
     cfg['target'] = esc_map

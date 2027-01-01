@@ -906,7 +906,7 @@ def main(argv=None):
         return 2
     map_dir = args[0]
     if cfg is None:
-        cand = os.path.join(REPO, 'transfer_config.json')
+        cand = os.path.join(REPO, 'configs', 'transfer_config.json')
         cfg = cand if os.path.isfile(cand) else None
     rc, verdict, lines = preflight(map_dir, base=base, cfg_path=cfg,
                                    timeout=timeout, skip_build=skip)

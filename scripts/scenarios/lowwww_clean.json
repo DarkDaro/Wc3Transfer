@@ -6,28 +6,28 @@
       "id": "ufs_reset",
       "group": "ufs",
       "title": "UFS: сброс прогресса",
-      "cmd": ["transfer_run.py", "--config", "ufs_config.json", "--reset"],
+      "cmd": ["transfer_run.py", "--config", "configs/ufs_config.json", "--reset"],
       "fatal": true
     },
     {
       "id": "ufs_deps",
       "group": "ufs",
       "title": "UFS: deps (оголённый донор разрешён)",
-      "cmd": ["transfer_run.py", "--config", "ufs_config.json", "--stage", "deps", "--allow-naked-donor"],
+      "cmd": ["transfer_run.py", "--config", "configs/ufs_config.json", "--stage", "deps", "--allow-naked-donor"],
       "fatal": true
     },
     {
       "id": "ufs_remap",
       "group": "ufs",
       "title": "UFS: пересчёт реестра и маппинга",
-      "cmd": ["transfer_run.py", "--config", "ufs_config.json", "--remap"],
+      "cmd": ["transfer_run.py", "--config", "configs/ufs_config.json", "--remap"],
       "fatal": true
     },
     {
       "id": "ufs_all",
       "group": "ufs",
       "title": "UFS: полный прогон",
-      "cmd": ["transfer_run.py", "--config", "ufs_config.json", "--all", "--allow-naked-donor"],
+      "cmd": ["transfer_run.py", "--config", "configs/ufs_config.json", "--all", "--allow-naked-donor"],
       "fatal": true,
       "heavy_skip_stages": ["verify"]
     },
@@ -35,7 +35,7 @@
       "id": "import_trig",
       "group": "import",
       "title": "Импорт триггеров CODE-UFS в 210-UFS (включёнными)",
-      "cmd": ["stage_import_trig.py", "C:\\AgentLetta\\CODE-UFS", "C:\\AgentLetta\\LOWWWW", "--deploy-to", "210-UFS", "--config", "ufs_config.json"],
+      "cmd": ["stage_import_trig.py", "C:\\AgentLetta\\CODE-UFS", "C:\\AgentLetta\\LOWWWW", "--deploy-to", "210-UFS", "--config", "configs/ufs_config.json"],
       "fatal": true
     },
     {
@@ -71,28 +71,28 @@
       "id": "sg_reset",
       "group": "sg",
       "title": "SG: сброс прогресса",
-      "cmd": ["transfer_run.py", "--config", "transfer_config2.json", "--reset"],
+      "cmd": ["transfer_run.py", "--config", "configs/transfer_config2.json", "--reset"],
       "fatal": true
     },
     {
       "id": "sg_deps",
       "group": "sg",
       "title": "SG: deps",
-      "cmd": ["transfer_run.py", "--config", "transfer_config2.json", "--stage", "deps"],
+      "cmd": ["transfer_run.py", "--config", "configs/transfer_config2.json", "--stage", "deps"],
       "fatal": true
     },
     {
       "id": "sg_remap",
       "group": "sg",
       "title": "SG: пересчёт реестра и маппинга",
-      "cmd": ["transfer_run.py", "--config", "transfer_config2.json", "--remap"],
+      "cmd": ["transfer_run.py", "--config", "configs/transfer_config2.json", "--remap"],
       "fatal": true
     },
     {
       "id": "sg_all",
       "group": "sg",
       "title": "SG: полный прогон",
-      "cmd": ["transfer_run.py", "--config", "transfer_config2.json", "--all"],
+      "cmd": ["transfer_run.py", "--config", "configs/transfer_config2.json", "--all"],
       "fatal": true,
       "heavy_skip_stages": ["verify"]
     },
@@ -100,28 +100,28 @@
       "id": "fw_reset",
       "group": "fw",
       "title": "FW: сброс прогресса",
-      "cmd": ["transfer_run.py", "--config", "transfer_config.json", "--reset"],
+      "cmd": ["transfer_run.py", "--config", "configs/transfer_config.json", "--reset"],
       "fatal": true
     },
     {
       "id": "fw_deps",
       "group": "fw",
       "title": "FW: deps",
-      "cmd": ["transfer_run.py", "--config", "transfer_config.json", "--stage", "deps"],
+      "cmd": ["transfer_run.py", "--config", "configs/transfer_config.json", "--stage", "deps"],
       "fatal": true
     },
     {
       "id": "fw_remap",
       "group": "fw",
       "title": "FW: пересчёт реестра и маппинга",
-      "cmd": ["transfer_run.py", "--config", "transfer_config.json", "--remap"],
+      "cmd": ["transfer_run.py", "--config", "configs/transfer_config.json", "--remap"],
       "fatal": true
     },
     {
       "id": "fw_all",
       "group": "fw",
       "title": "FW: полный прогон",
-      "cmd": ["transfer_run.py", "--config", "transfer_config.json", "--all"],
+      "cmd": ["transfer_run.py", "--config", "configs/transfer_config.json", "--all"],
       "fatal": true,
       "heavy_skip_stages": ["verify"]
     },
@@ -177,7 +177,7 @@
       "id": "check_verify",
       "group": "check",
       "title": "Контроль: финальная верификация",
-      "cmd": ["transfer_run.py", "--config", "ufs_config.json", "--stage", "verify", "--allow-naked-donor"],
+      "cmd": ["transfer_run.py", "--config", "configs/ufs_config.json", "--stage", "verify", "--allow-naked-donor"],
       "fatal": true,
       "tags": ["heavy", "verify", "stage:verify"]
     }

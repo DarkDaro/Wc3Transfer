@@ -52,7 +52,8 @@
 
 - `transfer_gui_ctk.py` — GUI (CustomTkinter); `transfer_run.py` —
   оркестратор; `stage_*.py` — этапы; `make_manifest.py`; лаунчер
-  `Утилита переноса.bat`; `transfer_config.json` — реальный конфиг, НЕ
+  `Утилита переноса.bat`; конфиги приложения — в `configs/` (с 02.01,
+  v6.26.0); `configs/transfer_config.json` — реальный конфиг, НЕ
   заменять на example.
 - Комментарии в коде с датой `# ДД.ММ:`. Вся дока и README на русском;
   файла лицензии НЕТ (в README «© Николай (DarkDaro), все права защищены»);
@@ -62,7 +63,8 @@
   `python`. `*.bat` = CRLF (закреплено в `.gitattributes`).
 - Журнал прогона ведётся НА КОНФИГ: `transfer.log` для
   `transfer_config.json`, `<имя>.log` для остальных, в `logs/` рядом с
-  конфигом; state и рабочие файлы тоже рядом с конфигом (мультиконфиг).
+  конфигом (`configs/<имя>_work/logs/`); state и рабочие файлы тоже
+  рядом с конфигом (мультиконфиг).
   Ошибки старта GUI — в `logs/gui_crash.log`.
 - Этапы: mapping → registry → deps → tables → import → code → code_cut →
   globals → geometry → testspawn → verify; раскладка кода

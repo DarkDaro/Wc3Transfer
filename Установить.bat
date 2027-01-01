@@ -49,7 +49,7 @@ if errorlevel 1 (
 
 rem --- konfigy i overlei slovariev -> *.local.bak (nichego ne poteryano)
 rem 23.12: vse *config*.json (vklyuchaya fw_config.json i novye) + overlayi
-for %%f in (*config*.json) do copy /y "%%f" "%%f.local.bak" >nul 2>nul
+for %%f in (*config*.json configs\*config*.json) do copy /y "%%f" "%%f.local.bak" >nul 2>nul
 copy /y transfer_set.py transfer_set.py.local.bak >nul 2>nul
 for %%f in (dictionaries\*.local.yaml) do copy /y "%%f" "%%f.bak" >nul 2>nul
 
@@ -80,7 +80,8 @@ if exist .git (
 )
 
 rem --- konfigy vozvrashchayutsya sverkhu svezhey versii
-for %%f in (*config*.json) do if exist "%%f.local.bak" copy /y "%%f.local.bak" "%%f" >nul 2>nul
+for %%f in (*config*.json configs\*config*.json) do if exist "%%f.local.bak" copy /y "%%f.local.bak" "%%f" >nul 2>nul
+for %%f in (configs\*config*.json) do if not exist "%%f.local.bak" if exist "%%~nxf.local.bak" copy /y "%%~nxf.local.bak" "%%f" >nul 2>nul
 copy /y transfer_set.py.local.bak transfer_set.py >nul 2>nul
 for %%f in (dictionaries\*.local.yaml) do if exist "%%f.bak" copy /y "%%f.bak" "%%f" >nul 2>nul
 

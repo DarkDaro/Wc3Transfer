@@ -25,6 +25,9 @@ mapping_pair.json
 replace_std.json
 # 04.11: указатель последнего выбранного конфига GUI (машино-локальный)
 last_config.txt
+# 02.01 (v6.26.0): конфиги приложения живут в configs/ (рядом — *_work/)
+configs/last_config.txt
+configs/*_set.json
 
 # ============================================
 # Одноразовые диагностические/патчевые скрипты
@@ -38,6 +41,7 @@ _diag_*
 _t_*
 # 22.10: личный набор выборочного переноса (include/exclude) рядом с конфигом
 transfer_config_set.json
+configs/transfer_config_set.json
 _test_*
 _patch_*
 _study_*

@@ -71,7 +71,7 @@ def main():
     global CFG_PATH
     tmpdir = tempfile.mkdtemp(prefix='settings_apply_gui_')
     CFG_PATH = os.path.join(tmpdir, 'transfer_config.json')
-    shutil.copyfile(os.path.join(HERE, 'transfer_config.json'), CFG_PATH)
+    shutil.copyfile(os.path.join(HERE, 'configs', 'transfer_config.json'), CFG_PATH)
     g.CFG = CFG_PATH
     g._restore_last_cfg = lambda *a, **k: None
     g._save_last_cfg = lambda *a, **k: None

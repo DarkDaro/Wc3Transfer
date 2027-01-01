@@ -9,7 +9,8 @@
 ```
 transfer_run.py        : CLI-оркестратор, запускает stage_*.py по очереди,
                          ведёт state (докатка), снапшоты, rollback
-transfer_config.json   : единственный конфиг (правится руками или из GUI)
+configs/transfer_config.json : основной конфиг (правится руками или из GUI);
+                         все конфиги приложения лежат в configs/
 stage_<имя>.py         : этапы пайплайна, каждый читает конфиг сам;
                          sys.argv[1] = путь к конфигу, флаг --dry-run
 transfer_gui_ctk.py    : GUI (CustomTkinter), обёртка над тем же пайплайном

@@ -52,7 +52,7 @@ io.open(TRIG, 'wb').write(
     'function Foo takes nothing returns nothing\nendfunction\n'
     .encode('utf-8'))
 
-cfg = json.load(io.open(os.path.join(REPO, 'transfer_config.json'), 'rb'))
+cfg = json.load(io.open(os.path.join(REPO, 'configs', 'transfer_config.json'), 'rb'))
 cfg['source'] = mkmap('SRC')
 cfg['target'] = MAP
 cfg.setdefault('ui', {})['mode'] = 'transfer'

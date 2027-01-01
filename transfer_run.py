@@ -18,13 +18,21 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # 17.09: конфиг можно указать аргументом (--config X.json) — несколько
 # источников сливаются в 1 приёмник ПОСЛЕДОВАТЕЛЬНЫМИ ПРОГОНАМИ,
 # каждый со своим конфигом (свой state/mapping, общий приёмник).
-CFG_PATH = os.path.join(HERE, 'transfer_config.json')
+# 02.01 (v6.26.0): конфиги переехали в configs/ (cfgwork.configs_dir)
+cfgwork.migrate_root_configs(HERE)
+CFG_PATH = cfgwork.default_cfg(HERE)
 if '--config' in sys.argv:
     i = sys.argv.index('--config')
     if i + 1 >= len(sys.argv):  # 03.11 (аудит): был голый IndexError
         print('ОШИБКА: --config без имени файла')
         sys.exit(2)
-    CFG_PATH = os.path.abspath(sys.argv[i + 1])
+    _arg = sys.argv[i + 1]
+    if not os.path.isabs(_arg) and not os.path.exists(_arg):
+        # голое имя конфига ищем в configs/ (старые привычки --config x.json)
+        _inc = os.path.join(cfgwork.configs_dir(HERE), _arg)
+        if os.path.exists(_inc):
+            _arg = _inc
+    CFG_PATH = os.path.abspath(_arg)
     del sys.argv[i:i + 2]
 
 

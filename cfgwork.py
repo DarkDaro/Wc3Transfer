@@ -8,9 +8,77 @@
 # меняется только каталог, относительно которого они решаются.
 # Справочные данные утилиты (std_ids.json, tables_upd_key.json, template/)
 # живут в каталоге скриптов и к конфигам не относятся.
+import json
 import os
 import re
 import shutil
+
+# 02.01 (v6.26.0): конфиги приложения живут в подпапке configs/ (рядом
+# с ними же их *_work/, .bak, *_set.json и last_config.txt), чтобы корень
+# программы не был завален конфигами.
+CONFIG_DIRNAME = 'configs'
+
+
+def configs_dir(root=None):
+    """Папка конфигов приложения: <корень>/configs."""
+    root = root or os.path.dirname(os.path.abspath(__file__))
+    return os.path.join(root, CONFIG_DIRNAME)
+
+
+def default_cfg(root=None):
+    """Путь дефолтного конфига переноса (configs/transfer_config.json)."""
+    return os.path.join(configs_dir(root), 'transfer_config.json')
+
+
+def _is_cfg_obj(p):
+    try:
+        with open(p, 'rb') as fh:
+            d = json.load(fh)
+    except Exception:
+        return False
+    return isinstance(d, dict) and 'source' in d and 'target' in d
+
+
+def migrate_root_configs(root=None):
+    """02.01 (v6.26.0): перенести конфиги из корня в configs/.
+
+    Переносит json-конфиги карт (source+target), их *_work/, *_set.json,
+    .bak и last_config.txt. Если конфиг уже в configs/, но его рабочие
+    каталоги/компаньоны остались в корне — переносит и их. Повторный
+    вызов безопасен; существующие цели не перезаписываются."""
+    root = root or os.path.dirname(os.path.abspath(__file__))
+    dst_dir = configs_dir(root)
+    moved = []
+
+    def _mv(name, sub=None):
+        src = os.path.join(root, name)
+        dst_dir2 = os.path.join(dst_dir, sub) if sub else dst_dir
+        dst = os.path.join(dst_dir2, name)
+        if os.path.exists(src) and not os.path.exists(dst):
+            os.makedirs(dst_dir2, exist_ok=True)
+            shutil.move(src, dst)
+            moved.append(name)
+
+    try:
+        for f in sorted(os.listdir(root)):
+            if not f.endswith('.json'):
+                continue
+            p = os.path.join(root, f)
+            if os.path.isfile(p) and _is_cfg_obj(p):
+                os.makedirs(dst_dir, exist_ok=True)
+                _mv(f)
+        # компаньоны конфигов, которые теперь в configs/
+        if os.path.isdir(dst_dir):
+            for f in sorted(os.listdir(dst_dir)):
+                if f.endswith('.json') and not f.endswith('_set.json'):
+                    stem = os.path.splitext(f)[0]
+                    _mv(stem + '_work')
+                    _mv(stem + '_set.json')
+                    _mv(f + '.bak')
+        _mv('last_config.txt')
+    except Exception:
+        pass
+    return moved
 
 # Исторические имена рабочих файлов у конфига. Переносятся в work-каталог
 # один раз, ТОЛЬКО для дефолтного transfer_config.json (его артефакты его

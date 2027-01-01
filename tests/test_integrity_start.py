@@ -60,7 +60,7 @@ def _quiesce(app):
 
 
 def _make_cfg(write_flag=False):
-    cfg = json.load(io.open(os.path.join(HERE, 'transfer_config.json'),
+    cfg = json.load(io.open(os.path.join(HERE, 'configs', 'transfer_config.json'),
                             'rb'))
     cfg.setdefault('ui', {})['mode'] = 'transfer'
     cfg.setdefault('gui', {})['geometry'] = '1100x700+2+2'
