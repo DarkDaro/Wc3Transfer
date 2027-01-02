@@ -9,8 +9,10 @@
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -127,6 +129,29 @@ for fn in names:
           p.stdout + p.stderr)
     missing = [sid for sid in ids if sid and sid not in p.stdout]
     check('%s: --list показывает все шаги' % fn, not missing, str(missing))
+
+# 02.01: помощники чистого прогона на другом ПК: --help и выбор чистой базы
+sys.path.insert(0, os.path.join(ROOT, 'scripts'))
+import check_clean_setup as CCS  # noqa: E402
+for helper in ('check_clean_setup.py', 'prepare_clean_receiver.py',
+               'set_clean_paths.py'):
+    hp = os.path.join(ROOT, 'scripts', helper)
+    check('helper %s существует' % helper, os.path.isfile(hp))
+    if os.path.isfile(hp):
+        r = subprocess.run([sys.executable, '-u', hp, '--help'],
+                           capture_output=True, text=True, encoding='utf-8',
+                           timeout=20, cwd=ROOT)
+        check('helper %s --help код 0' % helper, r.returncode == 0,
+              r.stdout + r.stderr)
+_tmp = tempfile.mkdtemp(prefix='clean_setup_')
+try:
+    for name in ('base_cleanup', 'base_clean'):
+        os.makedirs(os.path.join(_tmp, name))
+    got = CCS._latest_clean(_tmp)
+    check('check_clean_setup: *_cleanup не считается чистой базой',
+          [os.path.basename(x) for x in got] == ['base_clean'], str(got))
+finally:
+    shutil.rmtree(_tmp)
 
 print('\nИТОГ: %s' % ('PASS' if not fails else 'FAIL: ' + ', '.join(fails)))
 sys.exit(0 if not fails else 1)

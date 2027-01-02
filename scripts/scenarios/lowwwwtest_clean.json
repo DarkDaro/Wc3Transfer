@@ -13,7 +13,7 @@
       "id": "import_code_ufs",
       "group": "ufs",
       "title": "Импорт CODE-UFS в 210-UFS отключёнными (Disab)",
-      "cmd": ["stage_import_trig.py", "C:/AgentLetta/CODE-UFS", "C:/AgentLetta/LOWWWWTEST", "--deploy-to", "210-UFS", "--config", "configs/ufs_config.json", "--disabled"],
+      "cmd": ["stage_import_trig.py", "CODE-UFS", "C:/AgentLetta/LOWWWWTEST", "--deploy-to", "210-UFS", "--config", "configs/ufs_config.json", "--disabled"],
       "fatal": true,
       "note": "Файлы CODE-UFS в репозитории уже со сдвигом координат UFS; повторно сдвигать не нужно."
     },
