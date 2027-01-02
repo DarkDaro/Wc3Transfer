@@ -507,7 +507,8 @@ def run(root, report_path=None):
             continue
         try:
             text, _bom, _bad = tjc._read(p)
-        except OSError:
+        except OSError as e:
+            print('ВНИМАНИЕ: не читается %s: %s' % (p, e))
             continue
         g = []
         for n, raw in enumerate(text.split('\n'), 1):

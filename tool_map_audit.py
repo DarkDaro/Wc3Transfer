@@ -1025,7 +1025,9 @@ def cmd_unpack(path, donor=None, shift=(0.0, 0.0), repair=False):
             try:
                 txt = io.open(os.path.join(tdir, f), 'rb').read().decode(
                     'utf-8', 'replace')
-            except OSError:
+            except OSError as e:
+                print('ВНИМАНИЕ: не читается %s: %s'
+                      % (os.path.join(tdir, f), e))
                 continue
             seen = set()
             for m in re.finditer(r'^\[([^\]\r\n]+)\]', txt, re.M):

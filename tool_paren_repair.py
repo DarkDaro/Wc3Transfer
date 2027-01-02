@@ -153,7 +153,8 @@ def main(argv):
     for p in files:
         try:
             raw = io.open(p, 'rb').read()
-        except OSError:
+        except OSError as e:
+            print('ВНИМАНИЕ: не читается %s: %s' % (p, e))
             continue
         try:
             text = raw.decode('utf-8-sig')
