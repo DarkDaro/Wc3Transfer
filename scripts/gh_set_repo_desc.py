@@ -25,8 +25,17 @@ DESCRIPTION = (
 )
 TOPICS = ['warcraft3', 'w3x2lni', 'jass', 'python', 'customtkinter']
 
-with open(TOKEN_PATH, encoding='utf-8') as f:
-    tok = f.read().strip()
+try:
+    with open(TOKEN_PATH, encoding='utf-8') as f:
+        tok = f.read().strip()
+except OSError as e:
+    print('ОШИБКА: не читается файл токена %s: %s' % (TOKEN_PATH, e))
+    print('токен GitHub нужен только при запуске скрипта; '
+          'справка: --help')
+    raise SystemExit(1)
+if not tok:
+    print('ОШИБКА: файл токена %s пуст' % TOKEN_PATH)
+    raise SystemExit(1)
 
 hdr = {'Authorization': 'Bearer ' + tok,
        'Accept': 'application/vnd.github+json'}

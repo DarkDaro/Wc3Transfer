@@ -992,10 +992,22 @@ def main():
     cfgp = None
     mapdir = None
     if '--dir' in ap:
-        mapdir = os.path.abspath(ap[ap.index('--dir') + 1])
+        i = ap.index('--dir')
+        if len(ap) <= i + 1:
+            print('ОШИБКА: --dir требует путь к lni-карте')
+            sys.exit(2)
+        mapdir = os.path.abspath(ap[i + 1])
     elif len(ap) > 1 and not ap[1].startswith('--'):
         cfgp = ap[1]
-        mapdir = json.load(io.open(cfgp, 'rb'))['target']
+        try:
+            cfg = json.load(io.open(cfgp, 'rb'))
+            mapdir = cfg['target']
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            print('ОШИБКА: не читается конфиг %s: %s' % (cfgp, e))
+            sys.exit(2)
+        if not mapdir:
+            print('ОШИБКА: в конфиге %s не задан target' % cfgp)
+            sys.exit(2)
     else:
         print('usage: tool_unused_models.py <config.json> | --dir <lni-карта>'
               ' [--delete --yes] [--cascade] [--rollback [штамп] --yes]'
