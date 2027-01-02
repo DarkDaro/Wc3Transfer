@@ -236,7 +236,9 @@ def scan_unit_ref_names(root):
                     continue
                 try:
                     b = io.open(os.path.join(dp, f), 'rb').read()
-                except OSError:
+                except OSError as e:
+                    print('ВНИМАНИЕ: не читается %s: %s'
+                          % (os.path.join(dp, f), e))
                     continue
                 for m in UNIT_REF_RE.finditer(b):
                     names.add(m.group(0).decode('ascii', 'replace'))
@@ -392,7 +394,8 @@ def rewrite_unit_refs(root, ref_map, dry=False, log=print, mp=None):
                 p = os.path.join(dp, f)
                 try:
                     b = io.open(p, 'rb').read()
-                except OSError:
+                except OSError as e:
+                    print('ВНИМАНИЕ: не читается %s: %s' % (p, e))
                     continue
                 b2 = b
                 for pat, rep in pats:

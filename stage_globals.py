@@ -147,7 +147,8 @@ def collect_target_globals(tgt, skip_paths=None):
                     continue
                 try:
                     s = io.open(p, 'rb').read().decode('utf-8', errors='replace')
-                except Exception:
+                except Exception as e:
+                    print('ВНИМАНИЕ: не читается %s: %s' % (p, e))
                     continue
                 in_g = False
                 lib_stack = []

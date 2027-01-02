@@ -229,7 +229,8 @@ def collect_functions(files, texts=None):
                 s = rp(p)
                 if texts is not None:
                     texts[p] = s
-        except OSError:
+        except OSError as e:
+            print('ВНИМАНИЕ: не читается %s: %s' % (p, e))
             continue
         for m in re.finditer(r'^\s*function\s+([A-Za-z_][A-Za-z0-9_]*)\s', s, re.M):
             funcs.setdefault(m.group(1), set()).add(p)
@@ -250,7 +251,8 @@ def collect_calls(files, own_names, texts=None):
                 s = rp(p)
                 if texts is not None:
                     texts[p] = s
-        except OSError:
+        except OSError as e:
+            print('ВНИМАНИЕ: не читается %s: %s' % (p, e))
             continue
         # 21.10: хартбит каждые 100 файлов — видно движение в стриме
         if (i + 1) % 100 == 0:
@@ -359,8 +361,8 @@ def scan_disabled(tgt, closed_too, del_notes, files_code, funcs, called, comment
                 s = rp(jp)
                 for m in re.finditer(r'^\s*function\s+([A-Za-z_][A-Za-z0-9_]*)\s', s, re.M):
                     my_funcs.add(m.group(1))
-            except OSError:
-                pass
+            except OSError as e:
+                print('ВНИМАНИЕ: не читается %s: %s' % (jp, e))
         used_by = sorted(my_funcs & called) if my_funcs else []
         note = ''
         if not del_notes and os.path.exists(base + '.txt'):
@@ -404,8 +406,8 @@ def scan_globals(tgt, files_code):
     for i, p in enumerate(files_code):
         try:
             parts.append(rp(p))
-        except OSError:
-            pass
+        except OSError as e:
+            print('ВНИМАНИЕ: не читается %s: %s' % (p, e))
         # 21.10: хартбит каждые 100 файлов — видно движение в стриме
         if (i + 1) % 100 == 0:
             print('    код: прочитано %d/%d файлов' % (i + 1, len(files_code)))
@@ -415,8 +417,8 @@ def scan_globals(tgt, files_code):
         if os.path.exists(p):
             try:
                 parts.append(rp(p))
-            except OSError:
-                pass
+            except OSError as e:
+                print('ВНИМАНИЕ: не читается %s: %s' % (p, e))
     # .lml/.txt в trigger/ (текст триггеров GUI-формата)
     root = os.path.join(tgt, 'trigger')
     for dirpath, dirs, fs in os.walk(root):
@@ -425,8 +427,8 @@ def scan_globals(tgt, files_code):
                 fp = os.path.join(dirpath, f)
                 try:
                     parts.append(rp(fp))
-                except OSError:
-                    pass
+                except OSError as e:
+                    print('ВНИМАНИЕ: не читается %s: %s' % (fp, e))
     all_code = ''.join(parts)
     # 21.10: ОДИН проход по тексту вместо сотни re.search «на каждое
     # имя по мегабайтам» — поиск udg_имён был главным тормозом скана
@@ -498,7 +500,8 @@ def scan_dead_funcs(tgt, cascade, include_codej, exclude=None):
                 if s is None:
                     s = rp(p)
                     texts[p] = s
-            except OSError:
+            except OSError as e:
+                print('ВНИМАНИЕ: не читается %s: %s' % (p, e))
                 continue
             # грубая проверка: файл содержит живые функции?
             file_funcs = set(m.group(1) for m in re.finditer(r'^\s*function\s+([A-Za-z_][A-Za-z0-9_]*)\s', s, re.M))
