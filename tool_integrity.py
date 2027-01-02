@@ -194,6 +194,13 @@ CONSIST = [
      'этап code читает code.disable_triggers для флага Disab'),
     ('configs/transfer_config2.json', '"disable_triggers": true',
      'SG-конфиг переносит триггеры отключёнными (Disab)'),
+    # 02.01: отдельный лог прогона и счётчик объектов verify
+    ('transfer_run.py', 'def open_run_log(',
+     'отдельный лог прогона (logs/run_<конфиг>_<штамп>.log)'),
+    ('transfer_run.py', 'open_run_log(',
+     'оркестратор открывает отдельный лог прогона'),
+    ('stage_verify.py', 'verify_counts.json',
+     'счётчик объектов после переноса пишется в verify_counts.json'),
     # 23.12 (v6.19.0): контракты обновления приложения — app_update
     # сохраняет все конфиги/оверлеи, после pull проверяется целостность
     ('transfer_gui_ctk.py', 'app_update.backup(',
