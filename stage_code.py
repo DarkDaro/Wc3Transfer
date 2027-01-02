@@ -2339,6 +2339,8 @@ def main():
                         nl2 = lml_newline(cat2)
                         hline = "'" + esc_h(hname_c) + "': '" \
                             + esc_h(dep_c) + " header'" + nl2
+                        if cfg.get('code', {}).get('disable_triggers'):
+                            hline += '        Disab' + nl2
                         if m_ins:
                             cat2 = cat2[:m_ins.start()] + hline + cat2[m_ins.start():]
                             io.open(cat_p2, 'wb').write(cat2.encode('utf-8'))
@@ -2402,6 +2404,11 @@ def main():
                     print('catalog.lml: BOM снят (с BOM purge/поиск секций '
                           'не работал — риск дублей секций устранён)')
                 nl = lml_newline(cat)
+
+                # 02.01: опция code.disable_triggers — все наши записи
+                # секций каталога пишутся с флагом Disab (редактор их
+                # не компилирует; используется для последних волн SG).
+                _dis_trig = bool(cfg.get('code', {}).get('disable_triggers'))
 
                 def esc(x):
                     return x.replace(chr(39), chr(39) * 2)
@@ -2508,7 +2515,11 @@ def main():
                             v0 = disp_of(stem)
                             out.append(kv(stem, trig_rename.get(v0, v0), '    '))
                             # 21.09 фикс C: флаги донора под записью (8-индент)
-                            for fl in donor_flags.get(fkey, []):
+                            _fl = list(donor_flags.get(fkey, []))
+                            if _dis_trig and not any(
+                                    f.strip() == 'Disab' for f in _fl):
+                                _fl.append('Disab')
+                            for fl in _fl:
                                 out.append('        ' + fl)
                         secs.append((sec, nl.join(out) + nl))
                     # purge старых секций: наши ключи + deploy_to/entry_name

@@ -78,6 +78,7 @@
     "include_monolith": false,
     "allow_b": true,
     "header_mode": "append",
+    "disable_triggers": true,
     "func_prefix": "SG",
     "update_catalog": true,
     "null_broken_gguits": true,

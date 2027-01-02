@@ -79,6 +79,7 @@ FALLBACK_DEFAULTS = {
         'deploy_to': '', 'include_monolith': False, 'allow_b': True, 'only_dirs': [],
         'header_mode': 'append', 'func_prefix': '', 'func_prefix_enabled': False,
         'update_catalog': True,
+        'disable_triggers': False,
         'null_broken_gguits': True,
     },
     'geometry': {'enabled': False, 'offset': None, 'recount_z': True,

@@ -1526,6 +1526,52 @@ check('stage_verify.transferred_texts: шапка code.j берётся, род�
       and 'NativeOld' not in _txt[0][1]
       and 'SGGroupAddGroupEnum' in _txt[0][1], repr(_txt))
 
+# ---------- H. stage_code: code.disable_triggers пишет Disab ----------
+tmp_h = tempfile.mkdtemp(prefix='stfix_dis_')
+src_h = os.path.join(tmp_h, 'donor')
+tgt_h = os.path.join(tmp_h, 'target')
+wr(os.path.join(src_h, 'trigger', 'Cat', '1-Demo.j'),
+   'function Trig_Demo_Actions takes nothing returns nothing\r\n'
+   'endfunction\r\n'
+   'function InitTrig_Demo takes nothing returns nothing\r\n'
+   'endfunction\r\n')
+wr(os.path.join(tgt_h, 'trigger', 'catalog.lml'),
+   "'SG': 'SG'\nNative: Native\n    '1-Native': 'Native'\n")
+cfg_h = os.path.join(tmp_h, 'c.json')
+wr(cfg_h, json.dumps({
+    'source': src_h.replace('\\', '/'),
+    'target': tgt_h.replace('\\', '/'),
+    'mapping': {'pkl': 'transfer_mapping.pkl'},
+    'code': {
+        'enabled': True,
+        'folders': 'folders_rename',
+        'deploy_to': 'SG',
+        'include_monolith': False,
+        'shift_coords': {'enabled': False, 'dx': 0.0, 'dy': 0.0},
+        'func_prefix': 'SG',
+        'func_prefix_enabled': True,
+        'update_catalog': True,
+        'disable_triggers': True,
+        'null_broken_gguits': False,
+        'allow_b': True,
+        'header_mode': 'append',
+    },
+}, ensure_ascii=False))
+wr(cfgwork.file(cfg_h, 'transfer_mapping.json'), '{}')
+sys.argv = ['stage_code.py', cfg_h]
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf):
+    stage_code.main()
+cat_h = rd(os.path.join(tgt_h, 'trigger', 'catalog.lml'))
+_demo_blk = cat_h.split('1-Demo', 1)[-1]
+_nat_blk = cat_h.split('1-Native', 1)[-1].split('1-Demo')[0]
+check('stage_code: disable_triggers ставит Disab под нашей записью',
+      bool(_demo_blk)
+      and any('Disab' in x for x in _demo_blk.splitlines()[:2]),
+      cat_h)
+check('stage_code: disable_triggers не трогает родную секцию',
+      'Disab' not in _nat_blk, cat_h)
+
 print('ВСЕ ПРОВЕРКИ ПРОЙДЕНЫ' if not FAILED
       else 'ПРОВАЛ: %s' % ', '.join(FAILED))
 sys.exit(0 if not FAILED else 1)
