@@ -18,6 +18,57 @@ import cfgwork  # 03.11: рабочие файлы — в <имя конфига
 from stage_triggers import jass_crlf  # 22.12: .j пишем с CRLF
 
 
+# 02.01: файл TestSpawn писался вне catalog.lml, и редактор выбрасывал
+# его при сохранении карты. Регистрируем запись в секции deploy_to
+# (или добавляем секцию), иначе триггер «осиротевший».
+def _cat_kv(key, value, indent):
+    def _q(x):
+        return not re.match(r'^[0-9A-Za-z_-]+$', x)
+    if _q(key) or _q(value):
+        return (indent + "'" + key.replace("'", "''") + "': '"
+                + value.replace("'", "''") + "'")
+    return indent + key + ': ' + value
+
+
+def _cat_register(cat_p, deploy_to, stem):
+    """Зарегистрировать trigger/<deploy_to>/<stem>.j в catalog.lml."""
+    if not os.path.exists(cat_p):
+        print('catalog.lml не найден — TestSpawn не зарегистрирован')
+        return False
+    raw = io.open(cat_p, 'rb').read()
+    cat = raw.decode('utf-8', errors='surrogateescape')
+    if re.search(r"(?m)^[ \t]*'?" + re.escape(stem.replace("'", "''"))
+                 + r"'?\s*:", cat):
+        return False
+    crlf = cat.count(chr(13) + chr(10))
+    lf = cat.count(chr(10)) - crlf
+    nl = (chr(13) + chr(10)) if crlf * 2 >= lf and lf else chr(10)
+    lines = cat.splitlines()
+    entry = _cat_kv(stem, stem, '    ')
+    sec_re = re.compile(r"^'?" + re.escape(deploy_to.replace("'", "''"))
+                        + r"'?\s*:")
+    hi = None
+    for i, l in enumerate(lines):
+        if sec_re.match(l):
+            hi = i
+    if hi is None:
+        lines.append('')
+        lines.append(_cat_kv(deploy_to, deploy_to, ''))
+        lines.append(entry)
+    else:
+        end = hi + 1
+        j = hi + 1
+        while j < len(lines) and (not lines[j].strip()
+                                  or lines[j][:1] in (' ', '\t')):
+            if lines[j].strip():
+                end = j + 1
+            j += 1
+        lines.insert(end, entry)
+    io.open(cat_p, 'wb').write(
+        (nl.join(lines) + nl).encode('utf-8', errors='surrogateescape'))
+    return True
+
+
 def _num(ts, key, dflt, cast=float):
     """04.11: число из конфига: мусор -> дефолт с предупреждением (не падаем)."""
     raw = ts.get(key, dflt)
@@ -160,6 +211,9 @@ def main():
         os.makedirs(os.path.dirname(out), exist_ok=True)
         io.open(out, 'wb').write(jass_crlf(body).encode('utf-8'))
         print('TestSpawn записан: %s (%d героев, %d предметов)' % (out, len(hmap), len(items)))
+        cat_p = os.path.join(tgt, 'trigger', 'catalog.lml')
+        if _cat_register(cat_p, deploy_to, deploy_to + ' 90-TestSpawn'):
+            print('catalog.lml: запись %s 90-TestSpawn добавлена' % deploy_to)
 
 if __name__ == '__main__':
     main()

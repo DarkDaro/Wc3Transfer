@@ -78,6 +78,36 @@ def main():
     check('stage_testspawn: имя файла с префиксом deploy_to',
           os.path.isfile(new_ts) and not os.path.exists(old_ts))
 
+    # 02.01: TestSpawn регистрируется в catalog.lml (иначе редактор
+    # выбрасывает триггер вне каталога при сохранении карты)
+    cat_p = os.path.join(tgtt, 'trigger', 'catalog.lml')
+    io.open(cat_p, 'wb').write(
+        b'FW: FW\r\n    FW 01-Foo: Foo\r\n\r\nOther: Other\r\n')
+    sys.argv = ['stage_testspawn.py', cfgp]
+    stage_testspawn.main()
+    cat = io.open(cat_p, 'rb').read().decode('utf-8')
+    lines = cat.splitlines()
+    check('stage_testspawn: запись в секции catalog.lml',
+          "    'FW 90-TestSpawn': 'FW 90-TestSpawn'" in lines
+          and lines.index("    'FW 90-TestSpawn': 'FW 90-TestSpawn'")
+          < lines.index('Other: Other'))
+    stage_testspawn.main()
+    cat2 = io.open(cat_p, 'rb').read().decode('utf-8')
+    check('stage_testspawn: повтор не дублирует запись каталога',
+          cat2.count('FW 90-TestSpawn') == 2)
+    # секции deploy_to ещё нет — создаётся в конце
+    tgtt2 = os.path.join(tmpt, 'target2')
+    os.makedirs(os.path.join(tgtt2, 'trigger'))
+    io.open(os.path.join(tgtt2, 'trigger', 'catalog.lml'), 'wb').write(
+        b'Other: Other\r\n    1-Foo: Foo\r\n')
+    ok2 = stage_testspawn._cat_register(
+        os.path.join(tgtt2, 'trigger', 'catalog.lml'), 'SG',
+        'SG 90-TestSpawn')
+    cat3 = io.open(os.path.join(tgtt2, 'trigger', 'catalog.lml'),
+                   'rb').read().decode('utf-8')
+    check('stage_testspawn: новая секция deploy_to в catalog.lml',
+          ok2 and 'SG: SG' in cat3 and "    'SG 90-TestSpawn': 'SG 90-TestSpawn'" in cat3)
+
     print('ВСЕ ПРОВЕРКИ ПРОЙДЕНЫ' if OK else 'ЕСТЬ ПРОВАЛЫ')
     return 0 if OK else 1
 
