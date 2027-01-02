@@ -393,8 +393,13 @@ def evaluate_offset(occ, s_t, dx, dy, rect, dist=None):
     return res
 
 
-def analyze_tiles(src_root, tgt_root, custom_map=None, extend_tiles=None):
-    """Сверка тайлсетов суши донора с приёмником."""
+def analyze_tiles(src_root, tgt_root, custom_map=None, extend_tiles=None,
+                  auto=True):
+    """Сверка тайлсетов суши донора с приёмником.
+
+    02.01: auto=True (как geometry.w3e.tile_auto) учитывает автоподбор
+    аналогов tileset_ref; auto=False показывает только точные пары.
+    """
     s = sg.parse_w3e(os.path.join(_map_dir(src_root), 'war3map.w3e'))
     t = sg.parse_w3e(os.path.join(_map_dir(tgt_root), 'war3map.w3e'))
 
@@ -420,7 +425,8 @@ def analyze_tiles(src_root, tgt_root, custom_map=None, extend_tiles=None):
             total_dry += 1
     with contextlib.redirect_stdout(io.StringIO()):
         tmap, new_gt = sg.terrain_tile_map(
-            s['gt'], t['gt'], custom_map or {}, extend_tiles or [])
+            s['gt'], t['gt'], custom_map or {}, extend_tiles or [],
+            auto=auto)
     tn_after = names(new_gt)
     skipped = []
     skipped_cells = 0
@@ -647,9 +653,14 @@ def selftest():
         ck('offset 0: ловит сушу/край', (not ev2['ok'])
            and ev2['land_hit'] > 0 and ev2['outside_playable'] > 0, str(ev2))
         tl = analyze_tiles(src, tgt)
-        ck('тайлы: Ydtr отсутствует, 4 клетки пропущены',
-           tl['skipped_cells'] == 4
-           and [x['tile'] for x in tl['skipped_tiles']] == ['Ydtr'], str(tl))
+        ck('тайлы: автоподбор Ydtr -> Ydrt, пропусков нет',
+           tl['skipped_cells'] == 0 and not tl['skipped_tiles']
+           and tl['mapping'] == {'Ydrt': 'Ydrt', 'Ydtr': 'Ydrt'}, str(tl))
+        tl_strict = analyze_tiles(src, tgt, auto=False)
+        ck('тайлы: без автоподбора Ydtr отсутствует, 4 клетки пропущены',
+           tl_strict['skipped_cells'] == 4
+           and [x['tile'] for x in tl_strict['skipped_tiles']] == ['Ydtr'],
+           str(tl_strict))
         tl2 = analyze_tiles(src, tgt, extend_tiles=['Ydtr'])
         ck('тайлы: extend_tiles снимает пропуск',
            tl2['skipped_cells'] == 0 and len(tl2['target_tiles_after']) == 2,

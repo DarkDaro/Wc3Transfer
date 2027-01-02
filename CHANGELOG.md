@@ -1,5 +1,34 @@
 # Список изменений Wc3Transfer
 
+## 02.01 - фикс: place_offset учитывает автоподбор тайлсетов
+
+- `utils/place_offset.py`: `analyze_tiles` получил `auto=True` (как
+  `geometry.w3e.tile_auto`) и передаёт его в `stage_geometry.terrain_tile_map`;
+  иначе после автоподбора 02.01 отчёт врал о пропущенных клетках.
+- `utils/place_offset.py --selftest`: проверки автоподбора Ydtr -> Ydrt
+  (пропусков нет) и строгого режима `auto=False` (4 клетки пропущены).
+
+## 02.01 - фикс: тест навигаторов Геометрии под 5 секций
+
+- `tests/test_nav_tabs_gui.py`: у «Геометрии» теперь пять секций
+  deco/terrain/tiles/launch/move (секция «Перенос блоков» добавлена
+  31.12, v6.23.0); тест D1 ждал четыре и падал на полном прогоне.
+
+## 02.01 - доки: актуальные статусы, .w3o и новый ПК
+
+- `docs/roadmap.md`: конвертер `.w3o` перенесён в закрытые (02.01,
+  `tool_w3o_to_json.py`, окно GUI v6.26.0, `w3o_tool`).
+- `docs/overview.md`, `TECHNICAL_DEBT.md`, `PROJECT_MAP.md`,
+  `DEVELOPMENT.md`, `docs/gui_buttons_map.md`, `docs/project-wc3transfer.md`:
+  состояние на 02.01 (v6.30.0, 86 кнопок, 26 подокон), статус TD-09
+  (LOWWWWTEST ждёт сборки пользователем), текущий сценарий
+  `lowwwwtest_clean`.
+- `README.md`, `README_EN.md`: пути конфигов `configs/...`, текущий и
+  исторический сценарии, `tool_w3o_to_json.py --help` в примерах.
+- `docs/START_HERE.md`: `template/meta/*.slk` в git не входит (нужен
+  только `.w3o`-конвертеру), точный источник — `mpq/Units` и
+  `mpq/Doodads` w3x2lni.
+
 ## 02.01 - мета: перенос чистого прогона на новый ПК
 
 - `docs/START_HERE.md`: вход для нового агента/ПК - что установить,

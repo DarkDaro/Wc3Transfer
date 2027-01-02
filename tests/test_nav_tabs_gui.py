@@ -9,7 +9,7 @@
 #      ссылки виджетов живы.
 #   C. Обслуживание: 4 секции check/code/backup/reports; в 'check'
 #      карточка группы + «Верификация», в 'reports' — «Пути и лимиты».
-#   D. Геометрия: 4 секции deco/terrain/tiles/launch, ссылки живы.
+#   D. Геометрия: 5 секций deco/terrain/tiles/launch/move, ссылки живы.
 #   E. Сравнение: 4 секции maps/cats/report/snap, ссылки живы.
 #   F. _nav_step шагает по секциям ТЕКУЩЕЙ вкладки; «Журнал» — no-op.
 #   G. Память секций: cfg ui.nav_set/nav_svc/nav_geom/nav_cmp.
@@ -138,7 +138,7 @@ def main():
     # D: Геометрия
     gm = by_tab['Геометрия']
     _check('D1 порядок секций Геометрии',
-           gm.order == ['deco', 'terrain', 'tiles', 'launch'],
+           gm.order == ['deco', 'terrain', 'tiles', 'launch', 'move'],
            repr(gm.order))
     app.tabview.set('Геометрия')
     app.update()
