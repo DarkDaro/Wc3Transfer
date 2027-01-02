@@ -107,6 +107,23 @@ def main():
                    'rb').read().decode('utf-8')
     check('stage_testspawn: новая секция deploy_to в catalog.lml',
           ok2 and 'SG: SG' in cat3 and "    'SG 90-TestSpawn': 'SG 90-TestSpawn'" in cat3)
+    # 02.01: code.disable_triggers -> Disab под записью TestSpawn
+    tgtt3 = os.path.join(tmpt, 'target3')
+    os.makedirs(os.path.join(tgtt3, 'trigger'))
+    io.open(os.path.join(tgtt3, 'trigger', 'catalog.lml'), 'wb').write(
+        b'SG: SG\r\n    SG 01-Foo: Foo\r\n        Disab\r\n')
+    ok3 = stage_testspawn._cat_register(
+        os.path.join(tgtt3, 'trigger', 'catalog.lml'), 'SG',
+        'SG 90-TestSpawn', disabled=True)
+    lines3 = io.open(os.path.join(tgtt3, 'trigger', 'catalog.lml'),
+                     'rb').read().decode('utf-8').splitlines()
+    check('stage_testspawn: Disab под записью при disable_triggers',
+          ok3 and "    'SG 90-TestSpawn': 'SG 90-TestSpawn'" in lines3
+          and lines3.index("    'SG 90-TestSpawn': 'SG 90-TestSpawn'") + 1
+          < len(lines3)
+          and lines3[lines3.index(
+              "    'SG 90-TestSpawn': 'SG 90-TestSpawn'") + 1]
+          == '        Disab')
 
     print('ВСЕ ПРОВЕРКИ ПРОЙДЕНЫ' if OK else 'ЕСТЬ ПРОВАЛЫ')
     return 0 if OK else 1

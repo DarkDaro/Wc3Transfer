@@ -1,5 +1,14 @@
 # Список изменений Wc3Transfer
 
+## 02.01 - фикс: TestSpawn пишется с Disab при code.disable_triggers
+
+- `stage_testspawn.py`: `_cat_register(..., disabled=...)` при
+  `code.disable_triggers=true` пишет `Disab` под записью TestSpawn в
+  `catalog.lml` — раньше TestSpawn оставался активным на фоне
+  отключённых триггеров SG. На чистом прогоне свежий приёмник получает
+  всю SG-волну отключённой.
+- `tests/test_jass_eol.py`: проверка `Disab` под записью TestSpawn.
+
 ## 02.01 - gui: галочка «Переносить триггеры отключёнными (Disab)» — v6.30.0
 
 - `transfer_gui_ctk.py`: на вкладке кода галочка

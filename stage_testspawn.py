@@ -30,8 +30,12 @@ def _cat_kv(key, value, indent):
     return indent + key + ': ' + value
 
 
-def _cat_register(cat_p, deploy_to, stem):
-    """Зарегистрировать trigger/<deploy_to>/<stem>.j в catalog.lml."""
+def _cat_register(cat_p, deploy_to, stem, disabled=False):
+    """Зарегистрировать trigger/<deploy_to>/<stem>.j в catalog.lml.
+
+    02.01: disabled=True (code.disable_triggers) пишет Disab под записью —
+    иначе TestSpawn оставался активным на фоне отключённых триггеров SG.
+    """
     if not os.path.exists(cat_p):
         print('catalog.lml не найден — TestSpawn не зарегистрирован')
         return False
@@ -45,6 +49,8 @@ def _cat_register(cat_p, deploy_to, stem):
     nl = (chr(13) + chr(10)) if crlf * 2 >= lf and lf else chr(10)
     lines = cat.splitlines()
     entry = _cat_kv(stem, stem, '    ')
+    if disabled:
+        entry = entry + nl + '        Disab'
     sec_re = re.compile(r"^'?" + re.escape(deploy_to.replace("'", "''"))
                         + r"'?\s*:")
     hi = None
@@ -212,8 +218,11 @@ def main():
         io.open(out, 'wb').write(jass_crlf(body).encode('utf-8'))
         print('TestSpawn записан: %s (%d героев, %d предметов)' % (out, len(hmap), len(items)))
         cat_p = os.path.join(tgt, 'trigger', 'catalog.lml')
-        if _cat_register(cat_p, deploy_to, deploy_to + ' 90-TestSpawn'):
-            print('catalog.lml: запись %s 90-TestSpawn добавлена' % deploy_to)
+        _dis = bool((cfg.get('code') or {}).get('disable_triggers'))
+        if _cat_register(cat_p, deploy_to, deploy_to + ' 90-TestSpawn',
+                         disabled=_dis):
+            print('catalog.lml: запись %s 90-TestSpawn добавлена%s'
+                  % (deploy_to, ' (Disab)' if _dis else ''))
 
 if __name__ == '__main__':
     main()
