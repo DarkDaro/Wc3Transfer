@@ -1,5 +1,16 @@
 # Список изменений Wc3Transfer
 
+## 02.01 - доки: чистый прогон в свежий приёмник
+
+- `README.md`: раздел «Чистый прогон в свежий приёмник» — цепочка
+  `ufs_config.json` → `LIA.json` → `transfer_config.json` →
+  `transfer_config2.json`, для каждого `--reset --remap --all`, SG с
+  `code.disable_triggers=true`; звуки в `sound/`, `imp.ini` создаётся
+  при отсутствии.
+- Проверено живым прогоном в новый приёмник: verify 0 ошибок,
+  1611/1611 объектов, 875 ссылок, битых 0; TestSpawn в каталоге с Disab,
+  run-лог и `verify_counts.json` на месте.
+
 ## 02.01 - фикс: stage_import создаёт imp.ini в свежем приёмнике
 
 - `stage_import.py`: если в свежем приёмнике нет `table/imp.ini`, реестр

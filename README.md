@@ -66,6 +66,20 @@ python transfer_run.py --plan       # план без изменений
 Порядок работы с GUI и кнопками — [`GUI_GUIDE.md`](GUI_GUIDE.md), правила
 безопасности и конфига — [`DEVELOPMENT.md`](DEVELOPMENT.md).
 
+## Чистый прогон в свежий приёмник
+
+1. Распаковать чистую базу карты (w3x2lni) в НОВУЮ папку и прописать её
+   в `target` конфигов цепочки (порядок: `ufs_config.json`, `LIA.json`,
+   `transfer_config.json`, `transfer_config2.json`; для SG
+   `code.disable_triggers=true`, чтобы триггеры SG переносились с Disab).
+2. Для каждого конфига: `transfer_run.py --config <cfg> --reset --remap --all`
+   (сброс состояния, свежий маппинг и все этапы за один запуск).
+3. Проверить лог прогона `logs/run_<конфиг>_<штамп>.log`, счётчик объектов
+   `verify_counts.json` и финальный `stage_verify`.
+
+Звуки (`.mp3/.wav/.ogg`) кладутся в `sound/`, остальные ассеты в
+`resource/`; при отсутствии `table/imp.ini` реестр импорта создаётся.
+
 ## Examples
 
 ```bash
