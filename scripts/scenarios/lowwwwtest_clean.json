@@ -1,0 +1,75 @@
+{
+  "name": "lowwwwtest_clean",
+  "desc": "Полный чистый прогон LOWWWWTEST (02.01.2027): UFS -> импорт CODE-UFS отключёнными (210-UFS) -> ледяные острова вверх-вправо (move_area) -> FW -> LIA -> SG -> контроль. Приёмник C:/AgentLetta/LOWWWWTEST; перед запуском восстановить чистую базу 20270102-021501_00_clean и убрать старые *_work в бэкап.",
+  "steps": [
+    {
+      "id": "ufs_all",
+      "group": "ufs",
+      "title": "UFS: сброс, свежий маппинг и полный прогон",
+      "cmd": ["transfer_run.py", "--config", "configs/ufs_config.json", "--reset", "--remap", "--all", "--allow-naked-donor"],
+      "fatal": true
+    },
+    {
+      "id": "import_code_ufs",
+      "group": "ufs",
+      "title": "Импорт CODE-UFS в 210-UFS отключёнными (Disab)",
+      "cmd": ["stage_import_trig.py", "C:/AgentLetta/CODE-UFS", "C:/AgentLetta/LOWWWWTEST", "--deploy-to", "210-UFS", "--config", "configs/ufs_config.json", "--disabled"],
+      "fatal": true,
+      "note": "Файлы CODE-UFS в репозитории уже со сдвигом координат UFS; повторно сдвигать не нужно."
+    },
+    {
+      "id": "move_ice",
+      "group": "ice",
+      "title": "Ледяные острова вверх-вправо (move_area)",
+      "cmd": ["tool_move_area.py", "C:/AgentLetta/LOWWWWTEST", "--config", "configs/transfer_config.json", "--apply", "--force"],
+      "fatal": true,
+      "note": "--force обязателен: в конфиге блоки move_area отмечены applied=true."
+    },
+    {
+      "id": "fw_all",
+      "group": "fw",
+      "title": "FW: сброс, свежий маппинг и полный прогон",
+      "cmd": ["transfer_run.py", "--config", "configs/transfer_config.json", "--reset", "--remap", "--all"],
+      "fatal": true
+    },
+    {
+      "id": "lia_all",
+      "group": "lia",
+      "title": "LIA: сброс, свежий маппинг и полный прогон",
+      "cmd": ["transfer_run.py", "--config", "configs/LIA.json", "--reset", "--remap", "--all"],
+      "fatal": true
+    },
+    {
+      "id": "sg_all",
+      "group": "sg",
+      "title": "SG: сброс, свежий маппинг и полный прогон (Disab у триггеров и TestSpawn)",
+      "cmd": ["transfer_run.py", "--config", "configs/transfer_config2.json", "--reset", "--remap", "--all"],
+      "fatal": true,
+      "note": "SG строго последним: stage_code пересобирает свою секцию каталога, TestSpawn дописывается после с Disab."
+    },
+    {
+      "id": "check_mapj",
+      "group": "check",
+      "title": "Контроль: war3map.j синхронизирован (dry-run)",
+      "cmd": ["tool_mapj_sync.py", "C:/AgentLetta/LOWWWWTEST", "--dry-run"],
+      "fatal": false,
+      "tags": ["heavy", "audit"]
+    },
+    {
+      "id": "check_bounds",
+      "group": "check",
+      "title": "Контроль: границы координат (tool_map_audit bounds)",
+      "cmd": ["tool_map_audit.py", "bounds", "C:/AgentLetta/LOWWWWTEST"],
+      "fatal": false,
+      "tags": ["heavy", "audit"]
+    },
+    {
+      "id": "check_verify",
+      "group": "check",
+      "title": "Контроль: финальная верификация",
+      "cmd": ["transfer_run.py", "--config", "configs/ufs_config.json", "--stage", "verify", "--allow-naked-donor"],
+      "fatal": true,
+      "tags": ["heavy", "verify", "stage:verify"]
+    }
+  ]
+}
