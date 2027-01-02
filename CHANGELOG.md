@@ -1,5 +1,13 @@
 # Список изменений Wc3Transfer
 
+## 02.01 - gui: подсказка пути бэкапа в «Мусоре» — v6.30.1
+
+- `transfer_gui_ctk.py`: подсказка поля «Сравнить с (--vs)» указывает
+  `configs\transfer_config_work\transfer_backup\globals` (рабочий
+  каталог конфига в `configs/`); версия 6.30.1, ссылки версии в
+  `PROJECT_MAP.md`, `docs/overview.md`, `docs/project-wc3transfer.md`,
+  `TECHNICAL_DEBT.md`.
+
 ## 02.01 - фикс: jass_funcs_diff находит функции JASS
 
 - `utils/jass_funcs_diff.py`: шаблон `FUNC_RE` требовал `(` сразу после
