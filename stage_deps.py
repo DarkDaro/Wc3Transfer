@@ -6,6 +6,7 @@
 import io, os, sys, json, re
 
 import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work
+import table_refs  # 02.01: схема ссылочных полей таблиц — единый источник
 
 def _prev_full_renames(outp):
     """23.10: carry-over assets_renames из прошлого deps_result.json."""
@@ -120,9 +121,8 @@ def main():
     for t in ['unit', 'ability', 'buff', 'item', 'upgrade']:
         tables[t] = parse_sections(os.path.join(tb, t + '.ini'))
 
-    # поля-ссылки: где искать чужие равкоды
-    ABIL_KEYS = ['abilList', 'heroAbilList']
-    BUFF_KEYS = ['buffList', 'BuffID', 'buffs']
+    # 02.01: поля-ссылки и целевые таблицы — из table_refs (магазины,
+    # таверны, производство, исследования, Requires, UnitID, DataA..E).
     # 20.10: 'file' — модель юнита/предмета (раньше модели не попадали
     # в deps и не импортировались: собирались только Art-поля).
     ART_KEYS = ['file', 'Art', 'ButtonModel', 'Model', 'TargetArt', 'CasterArt',
@@ -133,16 +133,14 @@ def main():
     assets = set()  # пути файлов (иконки/модели)
     missing_assets = []
 
-    def add_ids_from(body, keys, table):
-        for k in keys:
-            v = field(body, k)
-            if not v:
-                continue
-            for tok in re.findall(r"'?[A-Za-z][0-9A-Za-z]{3}'?", v):
-                tok = tok.strip("'")
-                if tok in tables[table] and tok not in keep:
+    def add_refs(body):
+        for _key, tok, targets in table_refs.iter_refs(body.splitlines()):
+            for target in targets:
+                if (target in tables and tok in tables[target]
+                        and tok not in keep):
                     keep.add(tok)
                     queue.append(tok)
+                    break
 
     # 23.10: подтяжка _parent (базовые объекты: item:IKK0 -> rlO0 и т.п.).
     # Ранее родитель не попадал в замыкание deps -> stage_verify падал
@@ -160,10 +158,7 @@ def main():
             if sid in tables[t]:
                 body = tables[t][sid]
                 add_parent(sid, t, body)
-                if t in ('unit', 'item'):
-                    add_ids_from(body, ABIL_KEYS, 'ability')
-                if t == 'ability':
-                    add_ids_from(body, BUFF_KEYS, 'buff')
+                add_refs(body)
                 # ассеты
                 for k in ART_KEYS:
                     v = field(body, k)

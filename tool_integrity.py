@@ -88,7 +88,7 @@ CORE = ['transfer_run.py', 'transfer_gui_ctk.py', 'transfer_set.py',
         'cfgwork.py', 'build_exe.py', 'deploy_manifest.py',
         'make_manifest.py', 'table_quotes.py', 'tileset_ref.py',
         'deob2.py', 'split_mono.py', 'appdicts.py', 'app_update.py',
-        'lni_escape.py', 'we_autogen.py', 'jass_std.py']
+        'lni_escape.py', 'we_autogen.py', 'jass_std.py', 'table_refs.py']
 TOOLS_MIN = ['tool_char_clean.py', 'tool_cjass_check.py',
              'tool_code_check.py', 'tool_dup_check.py',
              'tool_gg_null.py', 'tool_icons_check.py',
@@ -172,6 +172,21 @@ CONSIST = [
      'эскейп-правила чистки — единый источник lni_escape'),
     ('stage_tables.py', 'import lni_escape',
      'эскейп-правила этапа tables — единый источник lni_escape'),
+    # 02.01: типизированная схема ссылочных полей таблиц — один источник
+    ('table_refs.py', 'REF_FIELDS = {',
+     'схема ссылочных полей таблиц — единый источник table_refs'),
+    ('stage_tables.py', 'import table_refs',
+     'маппинг ссылочных полей tables — единый источник table_refs'),
+    ('stage_tables_fast.py', 'from table_refs import RefRewriter',
+     'движок замены ссылок fast — единый источник table_refs'),
+    ('stage_deps.py', 'import table_refs',
+     'граф зависимостей deps — единый источник ссылочных полей table_refs'),
+    ('stage_cleanup.py', 'import table_refs',
+     'сбор ссылок чистки — единый источник ссылочных полей table_refs'),
+    ('stage_repair.py', 'import table_refs',
+     'починка ссылочных полей repair — единый источник table_refs'),
+    ('stage_verify.py', 'import table_refs',
+     'проверка ссылок verify — единый источник ссылочных полей table_refs'),
     # 23.12 (v6.19.0): контракты обновления приложения — app_update
     # сохраняет все конфиги/оверлеи, после pull проверяется целостность
     ('transfer_gui_ctk.py', 'app_update.backup(',

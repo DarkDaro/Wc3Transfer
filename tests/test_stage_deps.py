@@ -142,6 +142,38 @@ try:
           'H000' in df['objects'].get('unit', [])
           and 'A001' in df['objects'].get('ability', [])
           and df.get('full_transfer') is True, str(df.get('objects')))
+
+    # 9. 02.01: типизированные ссылки — магазины, производство,
+    #    исследования (Requires upgrade/unit) тянутся в замыкание.
+    w_utf8(os.path.join(src, 'table', 'unit.ini'), '\n'.join([
+        '[H000]', '_parent = "H001"', 'abilList = "A001"',
+        'file = "icon.blp"', '',
+        '[H001]', 'Name = "База"', '',
+        '[H010]', 'abilList = "A010"', 'Trains = "H011"',
+        'Sellitems = "I010"', '',
+        '[H011]', 'Name = "Тренируемый"', '',
+    ]) + '\n')
+    w_utf8(os.path.join(src, 'table', 'ability.ini'), '\n'.join([
+        '[A001]', 'buffList = "B001"', 'Name = "Скилл"', '',
+        '[A010]', 'Requires = {', '  "R010",', '  "H011",', '}',
+        'Name = "С производством"', '',
+    ]) + '\n')
+    w_utf8(os.path.join(src, 'table', 'item.ini'),
+           '[I010]\nName = "Товар"\n')
+    w_utf8(os.path.join(src, 'table', 'upgrade.ini'),
+           '[R010]\nName = "Улучшение"\n')
+    cfg_ref = mk_cfg('refs.json', ['H010'])
+    p6 = run_stage(cfg_ref)
+    check('типизированные ссылки: код 0', p6.returncode == 0,
+          p6.stdout + p6.stderr)
+    dr = json.load(io.open(os.path.join(tmp, 'refs_work', 'deps_result.json'),
+                           encoding='utf-8'))
+    check('deps: Trains/Sellitems/Requires upgrade+unit в замыкании',
+          sorted(dr['objects'].get('unit', [])) == ['H010', 'H011']
+          and dr['objects'].get('item') == ['I010']
+          and sorted(dr['objects'].get('ability', [])) == ['A010']
+          and dr['objects'].get('upgrade') == ['R010'],
+          str(dr.get('objects')))
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 

@@ -180,6 +180,44 @@ def save_state(cfg, st):
         json.dumps(st, indent=2, ensure_ascii=False).encode('utf-8'))
 
 _log_lock = threading.Lock()
+# 02.01: отдельный журнал конкретного прогона (logs/run_<конфиг>_<штамп>.log):
+# полный ход переноса без примеси прошлых запусков; основной журнал
+# конфига остаётся накопительным.
+_RUN_LOG = {'path': None}
+
+
+def open_run_log(cfg, mode, cfgp=None):
+    cfgp = cfgp or CFG_PATH
+    with _log_lock:
+        d = cfg.get('log_dir') or os.path.join(cfgwork.dir(cfgp), 'logs')
+        os.makedirs(d, exist_ok=True)
+        stem = os.path.splitext(os.path.basename(cfgp))[0]
+        path = os.path.join(d, 'run_%s_%s.log'
+                            % (stem, time.strftime('%Y%m%d-%H%M%S')))
+        head = ('# отдельный журнал прогона %s%s\n'
+                '# конфиг: %s\n# пара: %s -> %s\n# режим: %s\n'
+                % (time.strftime('%Y-%m-%d %H:%M:%S'),
+                   ' (DRY-RUN)' if mode == 'dry-run' else '',
+                   cfgp, cfg.get('source', ''), cfg.get('target', ''),
+                   mode))
+        io.open(path, 'wb').write(head.encode('utf-8'))
+        _RUN_LOG['path'] = path
+        try:
+            keep = int((cfg.get('safety') or {}).get('run_log_keep', 0))
+        except (TypeError, ValueError):
+            keep = 0
+        if keep > 0:
+            logs = sorted(
+                (f for f in os.listdir(d)
+                 if f.startswith('run_%s_' % stem) and f.endswith('.log')),
+                key=lambda f: os.path.getmtime(os.path.join(d, f)))
+            for f in logs[:-keep]:
+                try:
+                    os.remove(os.path.join(d, f))
+                except OSError:
+                    pass
+        return path
+
 
 def log(cfg, msg):
     # 21.10: машинные маркеры прогресса идут в stdout без метки времени
@@ -203,6 +241,13 @@ def log(cfg, msg):
             fname = 'transfer.log' if stem == 'transfer_config' else stem + '.log'
             with io.open(os.path.join(d, fname), 'ab') as f:
                 f.write(line.encode('utf-8') + b'\n')
+            rl = _RUN_LOG.get('path')
+            if rl:
+                try:
+                    with io.open(rl, 'ab') as f:
+                        f.write(line.encode('utf-8') + b'\n')
+                except OSError:
+                    pass
 
 def fhash(p):
     return hashlib.md5(io.open(p, 'rb').read()).hexdigest()
@@ -969,6 +1014,12 @@ def main():
                      '(--allow-naked-donor):')
             for _n in _naked:
                 log(cfg, '  - ' + _n)
+        # 02.01: отдельный файл лога на каждый прогон (см. open_run_log)
+        _rl_path = open_run_log(
+            cfg, 'dry-run' if args.dry_run else
+            ('loop' if args.loop else
+             ('stage ' + args.stage if args.stage else
+              ('triggers' if args.triggers else 'all'))))
         # 22.10 (аудит): шапка прогона в файловом журнале — после смены
         # донора/приёмника/конфига прогоны в logs/*.log были
         # неразличимы (append без маркеров)
@@ -978,6 +1029,7 @@ def main():
              ('triggers' if args.triggers else 'all')),
             cfg['source'], cfg['target'],
             time.strftime('%Y-%m-%d %H:%M:%S')))
+        log(cfg, 'ОТДЕЛЬНЫЙ ЖУРНАЛ ПРОГОНА: %s' % _rl_path)
         if skip_stages:
             log(cfg, 'ОТКЛЮЧЕНЫ этапы (--skip-stage): %s'
                      % ', '.join(sorted(skip_stages)))

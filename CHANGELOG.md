@@ -1,5 +1,31 @@
 # Список изменений Wc3Transfer
 
+## 02.01 - перенос: единый модуль ссылок таблиц, лог прогона и счётчик verify
+
+- `table_refs.py` (новый, CORE): единый источник типизированной схемы
+  ссылочных полей `table/*.ini` (`REF_FIELDS`: поле -> таблицы-цели;
+  `Trains`/`Builds`/`Upgrade`/`Requires*`/`DataA..E`/`UnitID` и др.),
+  разбор полей с блоками `{ }` и текстовыми `[=[ ]=]` (`iter_fields`),
+  извлечение равкодов (`iter_refs`), типизированная замена
+  (`rewrite_lines`/`RefRewriter`/`RefRewriters`). `ResearchList` убран
+  (нет в метаданных w3x2lni и в данных карт); `effect1`/`DataF..H` не
+  маппятся.
+- `stage_tables.py`, `stage_tables_fast.py`, `stage_deps.py`,
+  `stage_cleanup.py`, `stage_repair.py`, `stage_verify.py` переведены на
+  `table_refs`: раньше недомаппивались/не проверялись многострочные
+  блоки `BuffID`, магазины/таверны/производство/исследования,
+  `stage_deps` не тянул их в замыкание, `stage_cleanup` держал
+  устаревший `REF_FIELDS`, `stage_repair` чинил только BuffID.
+- `transfer_run.py`: отдельный журнал каждого прогона
+  `logs/run_<конфиг>_<штамп>.log` (опция `safety.run_log_keep`, по
+  умолчанию 0 = без ротации).
+- `stage_verify.py`: счётчик объектов после переноса по типам
+  (в маппинге/перенесено/нет, ссылок/битых) в вывод и файлы
+  `logs/verify_objects_<штамп>.txt`, `verify_counts.json`.
+- Регистрация в `tool_integrity.py` (CORE + 7 правил CONSIST) и
+  `PROJECT_MAP.md`; тесты `tests/test_stage_fixes.py`,
+  `tests/test_stage_cleanup.py`, `tests/test_stage_deps.py`.
+
 ## 02.01 - перенос: oncliffs-декор не переносится при разных клифах
 
 - `stage_geometry.py`: `cliff_decor_allowed` — без явного

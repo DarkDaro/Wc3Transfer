@@ -13,6 +13,7 @@ import io
 import json
 import os
 import struct
+import subprocess
 import sys
 import tempfile
 
@@ -29,6 +30,7 @@ import stage_repair  # noqa: E402
 import stage_tables  # noqa: E402
 import stage_tables_fast  # noqa: E402
 import stage_verify  # noqa: E402
+import table_refs  # noqa: E402
 import tool_preflight  # noqa: E402
 
 FAILED = []
@@ -106,6 +108,45 @@ for mod, label in ((stage_tables, 'legacy'), (stage_tables_fast, 'fast')):
     ]
     check('%s ref_map: Sellunits/Sellitems/upgrades/cooldownID/UnitID/DataA'
           % label, out3 == exp3, repr(out3))
+    # 02.01: многострочные блоки { }, techList Requires (upgrade/unit)
+    # и неприкосновенность текстовых блоков [=[ ]=]
+    refs4 = dict(refs2)
+    refs4['buff'] = {'B000': 'BaZ0'}
+    out4 = mod.replace_refs_in_body([
+        'BuffID = {',
+        '  1 = "B000",',
+        '  2 = "B000",',
+        '}',
+        'Requires = {',
+        '  1 = "R000",',
+        '  2 = "H002",',
+        '}',
+        'Description = [=[',
+        'BuffID = "B000"',
+        ']=]',
+    ], refs4)
+    exp4 = [
+        'BuffID = {',
+        '  1 = "BaZ0",',
+        '  2 = "BaZ0",',
+        '}',
+        'Requires = {',
+        '  1 = "R9Z0",',
+        '  2 = "H900",',
+        '}',
+        'Description = [=[',
+        'BuffID = "B000"',
+        ']=]',
+    ]
+    check('%s ref_map: блок { } и Requires upgrade/unit, текст [=[ ]=] цел'
+          % label, out4 == exp4, repr(out4))
+    # 02.01: переменный тип с разными целями не заменяется (неоднозначно)
+    out5 = table_refs.rewrite_lines(
+        ['DataA = "X000"', 'Requires = "R000"'],
+        {'item': {'X000': 'IX00'}, 'buff': {'X000': 'BX00'},
+         'upgrade': {'R000': 'R9Z0'}, 'unit': {'R000': 'U9Z0'}})
+    check('table_refs: неоднозначный старый ID не заменяется',
+          out5 == ['DataA = "X000"', 'Requires = "R000"'], repr(out5))
     art_in = 'Art = "ReplaceableTextures\\\\CommandButtons\\\\BTNBlackArrows.blp"'
     art_out = mod.replace_asset_paths([art_in], RENAMES)[0]
     check('%s asset: регистр пути заменён на _v2' % label,
@@ -702,6 +743,116 @@ check('stage_repair: не-ASCII секция -> [FA1D], поля целы',
       and any('битая секция' in l for l in lines_r), '\n'.join(lines_r))
 check('stage_repair: строка описания с [ экранирована',
       '(текст описания]' in after_r, after_r)
+
+# ---------- G2. table_refs в stage_repair/verify: все ссылочные поля ----------
+tmpr2 = tempfile.mkdtemp(prefix='stfix_ref_')
+src2 = os.path.join(tmpr2, 'donor')
+tgt2 = os.path.join(tmpr2, 'target')
+wr(os.path.join(tgt2, 'table', 'unit.ini'),
+   '[U100]\nName = "Магазин"\nSellunits = "H002"\n'
+   'Builds = {\n  "H002",\n  "H003",\n}\n'
+   '[H900]\nName = "Цель1"\n'
+   '[H903]\nName = "Цель2"\n'
+   '[N200]\nSellunits = "H002"\nName = "Родной"\n')
+wr(os.path.join(tgt2, 'table', 'ability.ini'),
+   '[A100]\nName = "Способность"\nRequires = {\n  "R000",\n  "H002",\n}\n')
+wr(os.path.join(tgt2, 'table', 'upgrade.ini'),
+   '[R9Z0]\nName = "Улучшение"\n')
+cfg2 = os.path.join(tmpr2, 'c2.json')
+wr(cfg2, json.dumps({
+    'source': src2.replace('\\', '/'),
+    'target': tgt2.replace('\\', '/'),
+    'mapping': {'pkl': 'transfer_mapping.pkl', 'prebuilt_dir': ''},
+    'safety': {'backup_dir': 'transfer_backup'},
+}, ensure_ascii=False))
+wr(cfgwork.file(cfg2, 'transfer_mapping.json'), json.dumps({
+    'unit:U100': 'U100',
+    'unit:H002': 'H900',
+    'unit:H003': 'H903',
+    'ability:A100': 'A100',
+    'upgrade:R000': 'R9Z0',
+}, ensure_ascii=False))
+stage_repair.repair(tgt2, None, os.path.join(tmpr2, 'bak2'),
+                    do=True, cfgp=cfg2)
+u2 = rd(os.path.join(tgt2, 'table', 'unit.ini'))
+ab2 = rd(os.path.join(tgt2, 'table', 'ability.ini'))
+own2, nat2 = u2.split('[N200]', 1)
+check('stage_repair: unit Sellunits/Builds по типизированному маппингу',
+      'Sellunits = "H900"' in own2 and '"H900"' in own2
+      and '"H903"' in own2 and 'H002' not in own2, u2)
+check('stage_repair: ability Requires upgrade/unit и блок { }',
+      '"R9Z0"' in ab2 and '"H900"' in ab2
+      and '"R000"' not in ab2 and '"H002"' not in ab2, ab2)
+check('stage_repair: родная unit-секция не тронута',
+      '"H002"' in nat2, nat2)
+
+# ---------- G3. stage_verify: типизированные ссылки + счётчик объектов ----------
+tmpv = tempfile.mkdtemp(prefix='stfix_ver_')
+srcv = os.path.join(tmpv, 'donor')
+tgtv = os.path.join(tmpv, 'target')
+wr(os.path.join(srcv, 'table', 'unit.ini'),
+   '[H000]\nName = "Донор"\n')
+wr(os.path.join(srcv, 'table', 'ability.ini'),
+   '[A000]\nName = "Скилл"\n')
+wr(os.path.join(tgtv, 'table', 'unit.ini'),
+   '[U100]\nName = "Магазин"\nSellitems = "I999"\n')
+wr(os.path.join(tgtv, 'table', 'ability.ini'),
+   '[A100]\nName = "Скилл"\nRequires = {\n  1 = "R404",\n}\n')
+os.makedirs(os.path.join(tgtv, 'trigger'), exist_ok=True)
+os.makedirs(os.path.join(tgtv, 'map'), exist_ok=True)
+os.makedirs(os.path.join(tgtv, 'resource'), exist_ok=True)
+cfgv = os.path.join(tmpv, 'cv.json')
+wr(cfgv, json.dumps({
+    'source': srcv.replace('\\', '/'),
+    'target': tgtv.replace('\\', '/'),
+    'tables': ['unit', 'ability'],
+    'code': {},
+    'mapping': {'pkl': 'transfer_mapping.pkl', 'prebuilt_dir': ''},
+    'safety': {'backup_dir': 'transfer_backup'},
+    'verify_check': {'trig': False},
+}, ensure_ascii=False))
+wr(cfgwork.file(cfgv, 'transfer_mapping.json'), json.dumps({
+    'unit:H000': 'U100',
+    'ability:A000': 'A100',
+}, ensure_ascii=False))
+pv = subprocess.run(
+    [sys.executable, os.path.join(ROOT, 'stage_verify.py'), cfgv],
+    capture_output=True, text=True, encoding='utf-8')
+check('stage_verify: типизированные поля ловят битые ссылки',
+      pv.returncode == 1
+      and 'БИТАЯ ССЫЛКА unit:U100 поле Sellitems -> I999' in pv.stdout
+      and 'БИТАЯ ССЫЛКА ability:A100 поле Requires -> R404' in pv.stdout,
+      pv.stdout + pv.stderr)
+check('stage_verify: счётчик объектов после переноса в выводе',
+      'СЧЁТЧИК ОБЪЕКТОВ ПОСЛЕ ПЕРЕНОСА' in pv.stdout
+      and 'unit: в маппинге 1, перенесено 1, нет 0' in pv.stdout
+      and 'ИТОГО: в маппинге 2, перенесено 2, нет 0' in pv.stdout,
+      pv.stdout)
+_logd_v = os.path.join(tmpv, 'cv_work', 'logs')
+_reps_v = [f for f in os.listdir(_logd_v)
+           if f.startswith('verify_objects_')]
+check('stage_verify: файл-счётчик и verify_counts.json записаны',
+      bool(_reps_v)
+      and os.path.isfile(os.path.join(_logd_v, _reps_v[0]))
+      and os.path.isfile(os.path.join(tmpv, 'cv_work',
+                                      'verify_counts.json')),
+      str(_reps_v))
+
+# ---------- G4. transfer_run: отдельный журнал прогона ----------
+import transfer_run  # noqa: E402
+cfg_l = os.path.join(tmpv, 'cl.json')
+wr(cfg_l, json.dumps({'source': srcv, 'target': tgtv,
+                      'log_dir': os.path.join(tmpv, 'logs_run')},
+                     ensure_ascii=False))
+_cfg_l = json.load(open(cfg_l, encoding='utf-8'))
+_rl = transfer_run.open_run_log(_cfg_l, 'all', cfg_l)
+transfer_run.log(_cfg_l, 'строка отдельного журнала')
+_rl_text = rd(_rl)
+check('transfer_run: отдельный run-лог пишет строки прогона',
+      os.path.basename(_rl).startswith('run_cl_')
+      and 'строка отдельного журнала' in _rl_text
+      and 'режим: all' in _rl_text, _rl_text)
+transfer_run._RUN_LOG['path'] = None
 
 
 # ---------- E. tool_preflight: смешанные EOL ----------

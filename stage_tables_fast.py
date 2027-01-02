@@ -18,6 +18,8 @@ import io, os, sys, json, re
 import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work
 import table_quotes  # 05.11: прямые кавычки в значениях -> «ёлочки»
 import lni_escape  # 07.11: одиночные \ в значениях -> \\ (см. lni_escape.py)
+import table_refs  # 02.01: единая схема ссылочных полей таблиц
+from table_refs import RefRewriter, RefRewriters  # 02.01: общий движок
 
 
 def write_bytes_atomic(path, data):
@@ -45,31 +47,6 @@ def write_bytes_atomic(path, data):
 
 _SECTION_RE = re.compile(r'^\[([^\]]+)\]')
 _FIELD_RE = re.compile(r'^([A-Za-z_][A-Za-z0-9_]*)\s*=')
-_LIST_FIELD_RE = re.compile(r'^(\w+)\s*=')
-_LIST_FIELDS = ('abilList', 'heroAbilList', 'buffList', 'BuffID', 'buffs',
-                'ResearchList', 'Sellitems', 'Sellunits', 'Makeitems',
-                'upgrades', 'Researches', 'cooldownID', 'DependencyOr',
-                'auto', 'UnitID', 'DataA', 'DataB', 'DataC', 'DataD', 'DataE')
-_REF_FIELD_TABLES = {
-    'abilList': 'ability',
-    'heroAbilList': 'ability',
-    'buffList': 'buff',
-    'BuffID': 'buff',
-    'buffs': 'buff',
-    'ResearchList': 'ability',
-    # 02.01: ссылки в остальных полях-равкодах (магазины, таверны,
-    # производство, исследования, кулдаун предмета, зависимости).
-    'Sellitems': 'item',
-    'Sellunits': 'unit',
-    'Makeitems': 'item',
-    'upgrades': 'upgrade',
-    'Researches': 'upgrade',
-    'cooldownID': 'ability',
-    'DependencyOr': 'unit',
-    'auto': 'ability',
-}
-# 02.01: поля с равкодом переменного типа — заменяем только однозначные.
-_REF_AMBIGUOUS_FIELDS = ('UnitID', 'DataA', 'DataB', 'DataC', 'DataD', 'DataE')
 
 def parse_sections_text(s):
     """Секции с сырыми строками (сохранение форматирования)."""
@@ -110,82 +87,10 @@ def field(body_lines, key):
             return m.group(1)
     return ''
 
-class RefRewriter(object):
-    """25.10: замена равкодов одной скомпилированной альтернацией.
-    Раньше на каждую строку-список шёл цикл из ~1557 re.sub: шаблонный
-    кэш re (512) не вмещал все шаблоны, они компилировались заново.
-    Порядок dict'а сохранён через цепочку: если новый id сам является
-    ключом (замена A->B, B->C), работает старый последовательный путь."""
-    __slots__ = ('_map', 'pat', '_seq')
-    def __init__(self, ref_map):
-        self._map = dict(ref_map or {})
-        keys = sorted(self._map, key=len, reverse=True)
-        self.pat = None
-        self._seq = None
-        if not keys:
-            return
-        self.pat = re.compile(r'(?<![0-9A-Za-z])(?:'
-                              + '|'.join(re.escape(k) for k in keys)
-                              + r')(?![0-9A-Za-z])')
-        if any(self.pat.search(v) for v in self._map.values()):
-            self._seq = [(re.compile(r'(?<![0-9A-Za-z])' + re.escape(o) + r'(?![0-9A-Za-z])'), n)
-                         for o, n in self._map.items()]
-    def sub(self, line):
-        if self.pat is None:
-            return line
-        if self._seq is not None:
-            for pat, new in self._seq:
-                line = pat.sub(new, line)
-            return line
-        return self.pat.sub(lambda m: self._map[m.group(0)], line)
-
-class RefRewriters(object):
-    """22.12: отдельный RefRewriter на тип таблицы — равкоды разных
-    типов совпадают (buff:B000 и destructable:B000). 02.01: ambig —
-    однозначные ID из полей переменного типа (UnitID, DataA..E)."""
-    __slots__ = ('by_field', 'ambig')
-    def __init__(self, ref_maps):
-        self.by_field = {
-            f: RefRewriter((ref_maps or {}).get(t, {}))
-            for f, t in _REF_FIELD_TABLES.items()
-        }
-        cand = {}
-        for m in (ref_maps or {}).values():
-            if not isinstance(m, dict):
-                continue
-            for old, new in m.items():
-                cand.setdefault(old, set()).add(new)
-        self.ambig = RefRewriter({old: next(iter(news))
-                                  for old, news in cand.items()
-                                  if len(news) == 1})
-
 def replace_refs_in_body(lines, ref_map):
-    """Замена равкодов в полях-списках (abilList, buffList и т.п.)."""
-    if (isinstance(ref_map, dict) and ref_map
-            and any(isinstance(v, dict) for v in ref_map.values())):
-        ref_map = RefRewriters(ref_map)
-    if isinstance(ref_map, RefRewriters):
-        out = []
-        for l in lines:
-            m = _LIST_FIELD_RE.match(l)
-            if m:
-                rw = ref_map.by_field.get(m.group(1))
-                if rw is None and m.group(1) in _REF_AMBIGUOUS_FIELDS:
-                    rw = ref_map.ambig
-                if rw is not None and rw.pat is not None:
-                    l = rw.sub(l)
-            out.append(l)
-        return out
-    rw = ref_map if isinstance(ref_map, RefRewriter) else RefRewriter(ref_map)
-    if rw.pat is None:
-        return list(lines)
-    out = []
-    for l in lines:
-        m = _LIST_FIELD_RE.match(l)
-        if m and m.group(1) in _LIST_FIELDS:
-            l = rw.sub(l)
-        out.append(l)
-    return out
+    """Замена равкодов в ссылочных полях (схема и разбор — table_refs;
+    RefRewriter/RefRewriters импортированы оттуда же)."""
+    return table_refs.rewrite_lines(lines, ref_map)
 
 class AssetRenamer(object):
     """20.10: пути из deps_result.assets_renames (конфликт -> _v2).

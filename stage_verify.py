@@ -4,10 +4,11 @@
 # 3. Ссылки в abilList/buffList перенесённых секций целы (в приёмнике)
 # 4. Ассеты из deps на диске приёмника (или стандартные WC3)
 # 5. Баланс скобок в .j приёмника (только перенесённые файлы)
-import io, os, sys, json, re, hashlib
+import io, os, sys, json, re, hashlib, time
 
 import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work
 import jass_std  # 02.01: словарь стандартных функций Blizzard.j/common.j
+import table_refs  # 02.01: схема ссылочных полей таблиц — единый источник
 
 # ===== 04.11: фильтр «родных» предупреждений (verify_check.native_warn) =====
 # Все предупреждения прогона проходят через wprint/wmore: печатаются И
@@ -382,9 +383,17 @@ def main():
             lower[k] = sid
 
     # 3: ссылки в перенесённых секциях
+    # 02.01: типизированная проверка через table_refs (магазины, таверны,
+    # производство, исследования, Requires, UnitID, DataA..E, upgrade),
+    # многострочные блоки { }; счётчик объектов по типам — для отчёта.
     bodies = {}
+    bodies_by_type = {}
+    valid_by_type = {}
     for t in ['unit', 'item', 'ability', 'buff', 'upgrade']:
-        for k2, v2 in parse_bodies(os.path.join(tgt, 'table', t + '.ini')).items():
+        bt = parse_bodies(os.path.join(tgt, 'table', t + '.ini'))
+        bodies_by_type[t] = bt
+        valid_by_type[t] = set(bt) | set(pb.get(t) or ())
+        for k2, v2 in bt.items():
             bodies[k2] = v2
     # 17.09: проверка ПОСЛЕ полной загрузки всех таблиц (была
     # внутри цикла — ability ещё не загружен при проверке unit)
@@ -393,30 +402,64 @@ def main():
     std_ids = set()
     for _ids in pb.values():
         std_ids |= _ids
-    for t in ['unit', 'item', 'ability']:
-        for k, new in mp.items():
-            if not k.startswith(t + ':'):
+    obj_counts = {}
+    _donor_secs = {}
+    _recv_secs = {}
+    for k, new in mp.items():
+        if not isinstance(k, str) or ':' not in k:
+            continue
+        t, old = k.split(':', 1)
+        st = obj_counts.setdefault(t, {'mapping': 0, 'transferred': 0,
+                                       'missing': 0, 'refs': 0,
+                                       'broken': 0, 'broken_own': 0})
+        if t not in _donor_secs:
+            spa = os.path.join(cfg.get('source', ''), 'table', t + '.ini')
+            _donor_secs[t] = (parse_sections(spa)
+                              if os.path.exists(spa) else None)
+            _recv_secs[t] = parse_sections(
+                os.path.join(tgt, 'table', t + '.ini'))
+        # устаревшие записи маппинга (секции нет в доноре) не считаем
+        if _donor_secs[t] is not None and old not in _donor_secs[t]:
+            continue
+        st['mapping'] += 1
+        if new in _recv_secs[t]:
+            st['transferred'] += 1
+        else:
+            st['missing'] += 1
+    for k, new in mp.items():
+        if not isinstance(k, str) or ':' not in k:
+            continue
+        t, old = k.split(':', 1)
+        if t not in bodies_by_type:
+            continue
+        if new not in bodies_by_type.get(t, {}):
+            continue
+        lines = bodies_by_type[t][new]
+        st = obj_counts.setdefault(t, {'mapping': 0, 'transferred': 0,
+                                       'missing': 0, 'refs': 0,
+                                       'broken': 0, 'broken_own': 0})
+        seen = set()
+        for key, tok, targets in table_refs.iter_refs(lines):
+            st['refs'] += 1
+            if any(tok in valid_by_type.get(tgt, ()) for tgt in targets):
                 continue
-            if new not in bodies:
+            if (key, tok) in seen:
                 continue
-            lines = bodies[new]
-            for key in ('abilList', 'heroAbilList', 'buffList', 'BuffID'):
-                v = field(lines, key)
-                for tok in re.findall(r"'?[0-9A-Za-z]{4}'?", v):
-                    tok = tok.strip("'")
-                    if tok and tok not in bodies and tok not in std_ids:
-                        # 26.10: если объект НЕ перенесённый (не в маппинге) — это
-                        # родной мусор приёмника: не блокируем прогон (warning).
-                        _key_id = '%s:%s' % (t, new)
-                        _is_ours = (_key_id in _ours_ids
-                                    or _key_id in _mapping_ref
-                                    or _mapping_ref.get(_key_id) == tok)
-                        if _is_ours:
-                            print('БИТАЯ ССЫЛКА %s:%s поле %s -> %s' % (t, new, key, tok))
-                            errs += 1
-                        else:
-                            wprint('БИТАЯ ССЫЛКА (родной объект, предупреждение) %s:%s поле %s -> %s' % (t, new, key, tok))
-                            warns += 1
+            seen.add((key, tok))
+            # 26.10: если объект НЕ перенесённый (не в маппинге) — это
+            # родной мусор приёмника: не блокируем прогон (warning).
+            _key_id = '%s:%s' % (t, new)
+            _is_ours = (_key_id in _ours_ids
+                        or _key_id in _mapping_ref
+                        or _mapping_ref.get(_key_id) == tok)
+            st['broken'] += 1
+            if _is_ours:
+                print('БИТАЯ ССЫЛКА %s:%s поле %s -> %s' % (t, new, key, tok))
+                errs += 1
+                st['broken_own'] += 1
+            else:
+                wprint('БИТАЯ ССЫЛКА (родной объект, предупреждение) %s:%s поле %s -> %s' % (t, new, key, tok))
+                warns += 1
 
     # 4: ассеты
     # 20.09: (а) исключённые exclude_paths — не ошибки (намеренный
@@ -1294,6 +1337,50 @@ def main():
               % (len(WARN_LIST), _known, len(_new)))
         for _w in _new:
             print('НОВОЕ ПРЕДУПРЕЖДЕНИЕ: %s' % _w.replace(chr(10), ' | '))
+
+    # 02.01: счётчик объектов после переноса — в вывод, отдельный файл
+    # в logs конфига и verify_counts.json (для отчётов/валидаторов).
+    _cnt_lines = []
+    _tot = {'mapping': 0, 'transferred': 0, 'missing': 0,
+            'refs': 0, 'broken': 0, 'broken_own': 0}
+    if obj_counts:
+        _cnt_lines.append('=== СЧЁТЧИК ОБЪЕКТОВ ПОСЛЕ ПЕРЕНОСА ===')
+        for t in sorted(obj_counts):
+            c = obj_counts[t]
+            for _k in _tot:
+                _tot[_k] += c.get(_k, 0)
+            _cnt_lines.append(
+                '  %s: в маппинге %d, перенесено %d, нет %d; '
+                'ссылок %d, битых %d (наших %d)'
+                % (t, c['mapping'], c['transferred'], c['missing'],
+                   c['refs'], c['broken'], c['broken_own']))
+        _cnt_lines.append(
+            '  ИТОГО: в маппинге %d, перенесено %d, нет %d; '
+            'ссылок %d, битых %d (наших %d)'
+            % (_tot['mapping'], _tot['transferred'], _tot['missing'],
+               _tot['refs'], _tot['broken'], _tot['broken_own']))
+    for _ln in _cnt_lines:
+        print(_ln)
+    try:
+        _stamp = time.strftime('%Y%m%d-%H%M%S')
+        _logd = cfg.get('log_dir') or os.path.join(cfgwork.dir(cfgp), 'logs')
+        os.makedirs(_logd, exist_ok=True)
+        _rep_p = os.path.join(_logd, 'verify_objects_%s.txt' % _stamp)
+        _rep = ['# Счётчик объектов после переноса %s'
+                % time.strftime('%Y-%m-%d %H:%M:%S'),
+                'конфиг: %s' % cfgp,
+                'пара: %s -> %s' % (cfg.get('source', ''), cfg.get('target', '')),
+                ''] + _cnt_lines + [
+                '', 'ошибок verify: %d, предупреждений: %d' % (errs, warns)]
+        io.open(_rep_p, 'wb').write(
+            ('\n'.join(_rep) + '\n').encode('utf-8'))
+        io.open(cfgwork.file(cfgp, 'verify_counts.json'), 'wb').write(
+            json.dumps({'objects': obj_counts, 'total': _tot,
+                        'errors': errs, 'warnings': warns},
+                       ensure_ascii=False, indent=1).encode('utf-8'))
+        print('  отчёт-счётчик: %s' % _rep_p)
+    except OSError as _e:
+        print('  ВНИМАНИЕ: отчёт-счётчик не записан: %s' % _e)
 
     print('=== ВЕРИФИКАЦИЯ: ошибок %d, предупреждений %d' % (errs, warns))
     if _n_dis_skip:

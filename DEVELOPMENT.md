@@ -82,13 +82,13 @@ python scripts/run_scenario.py lowwww_clean --skip-heavy   # повторяем�
 | `deps` | граф зависимостей от корней (`deps.roots`): способности, баффы, эффекты/иконки, предметы; mapping читает этот файл | `deps_result.json` |
 | `import` | копирование ассетов (resource/sound): нет, копировать; байт-в-байт, пропуск; конфликт, `<имя>_v2` + подмена пути | файлы приёмника + `assets_renames` в deps_result |
 | `mapping` | сопоставление ID донор к приёмник по свежему deps_result; режимы `smart` / `replace_std` / `custom_only`; классификация «стандарт/кастом» по prebuilt приёмника | `transfer_mapping.json` + `.pkl` + `mapping_report.txt` |
-| `tables` | перенос секций `[ID]` ini-таблиц с новыми ID; `_parent` мапится, равкоды в ссылочных полях (`abilList`/`heroAbilList`/`ResearchList`/`auto` -> ability, `buffList`/`BuffID`/`buffs` -> buff, `Sellitems`/`Makeitems` -> item, `Sellunits`/`DependencyOr` -> unit, `upgrades`/`Researches` -> upgrade, `cooldownID` -> ability; `UnitID`/`DataA..E` — по однозначным целям) заменяются, пути `_vN` из import применяются в том же прогоне | `table/*.ini` приёмника |
+| `tables` | перенос секций `[ID]` ini-таблиц с новыми ID; `_parent` мапится, равкоды в ссылочных полях заменяются по единой схеме `table_refs.py` (фиксированные типы: `abilList`/`heroAbilList`/`auto`/`cooldownID` -> ability, `buffList`/`BuffID`/`buffs` -> buff, `Sellitems`/`Makeitems` -> item, `Sellunits`/`Trains`/`Builds`/`Upgrade`/`DependencyOr`/`Reviveat` -> unit, `upgrades`/`Researches` -> upgrade; techList `Requires`/`Requires1..8` -> upgrade/unit; переменный тип `UnitID`, `DataA..E` — замена только при однозначной цели; блоки `{ }` и многострочные значения обрабатываются целиком, текстовые `[=[ ]=]` не трогаются), пути `_vN` из import применяются в том же прогоне | `table/*.ini` приёмника |
 | `code` | перенос папок триггеров донора (`deploy_to`) с заменой литералов `'Xyyy'` по маппингу; шапка донора (header append); обновление catalog.lml; null-конверт битых gg_unit. Раскладка `code.folders`: `flat` означает всё в `<entry>` (папка донора становится префиксом имени файла), `folders` означает раскладку по папкам верхнего уровня `trigger\` (редактор не умеет вложенность, но поддерживает несколько папок верхнего уровня; чужие/вложенные имена дают предупреждение): `trigger/<folder>/*.j`; `folders_rename` при совпадении имени файла с чужим файлом в любой папке `trigger/` или с другим файлом того же донора переносит файл в `<entry>` как `<folder> <fname>` (дубли basename запрещены: verify считает их по всему `trigger/`) | `trigger/<deploy_to>/*.j`, `code.j`, `catalog.lml` |
 | `code_cut` | вырезка функций героя из монолита war3map.j донора (BFS по вызовам), для карт без исходника; опция `auto_expand` | `cut_heroes.j` + отчёт |
 | `globals` | перенос блока globals из war3map.j донора; `gg_*` выкидываются; имя+тип совпали означает пропуск, тип разный означает блокировку | `<entry>-Globals.j` + catalog.lml |
 | `geometry` | вставка декора/юнитов в war3map.doo/Units.doo со смещением; авто-подбор по воде если offset=null | `map/*.doo` |
 | `testspawn` | генерация TestSpawn .j: спавн перенесённых героев/предметов сеткой (20/ряд) для проверки в игре (имя файла с префиксом `deploy_to`) | `trigger/<deploy_to>/<deploy_to> 90-TestSpawn.j` |
-| `verify` | проверка приёмника: секции на месте, регистр-конфликты, ссылки abilList/buffList, ассеты на диске, баланс скобок, отсутствие старых равкодов в файлах из манифеста, цели неоднозначных равкодов в таблицах, стандартные функции JASS без префикса донора | отчёт; ошибки валят этап |
+| `verify` | проверка приёмника: секции на месте, регистр-конфликты, типизированные ссылки всех полей `table_refs` (включая магазины/таверны/производство/исследования/upgrade и блоки `{ }`), ассеты на диске, баланс скобок, отсутствие старых равкодов в файлах из манифеста, цели неоднозначных равкодов в таблицах, стандартные функции JASS без префикса донора; счётчик объектов после переноса по типам (в маппинге/перенесено/нет, ссылок/битых) в вывод, `logs/verify_objects_<штамп>.txt` и `verify_counts.json` | отчёт; ошибки валят этап |
 
 B-литералы (`'Bxxx'`) в этапе code заменяются только с подтверждением:
 флаг `code.allow_b` в конфиге или `--allow-b` в CLI. Если один старый равкод
@@ -185,7 +185,20 @@ LmlParse.h; script/core/slk/frontend_lml.lua).
 `_t_tsp_center.py`). Не часть пайплайна; трогать не нужно.
 
 `transfer_backup/` хранит снапшоты этапов (по датам), `logs/transfer.log`
-представляет журнал.
+(для прочих конфигов `<имя>.log`) представляет накопительный журнал.
+Каждый прогон дополнительно пишет отдельный файл
+`logs/run_<имя-конфига>_<штамп>.log` (заголовок с конфигом/парой/режимом,
+полный ход прогона без примеси прошлых запусков; хранить последние N —
+`safety.run_log_keep`, по умолчанию 0 = не удалять), а этап verify —
+отчёт-счётчик объектов `logs/verify_objects_<штамп>.txt` и
+`verify_counts.json` в рабочей папке конфига.
+
+`table_refs.py` — единый источник типизированной схемы ссылочных полей
+таблиц (`REF_FIELDS`, разбор `iter_fields`/`iter_refs`, замена
+`rewrite_lines`/`RefRewriter`); `stage_tables`, `stage_tables_fast`,
+`stage_deps`, `stage_cleanup`, `stage_repair`, `stage_verify` только
+импортируют его, своих списков полей не держат (гейт согласованности в
+`tool_integrity.py`).
 
 ## 6. Конфиг transfer_config.json: шпаргалка
 

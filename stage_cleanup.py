@@ -7,6 +7,7 @@
 import io, os, re, sys, json, time, struct
 
 import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work
+import table_refs  # 02.01: ссылочные поля таблиц — единый источник
 
 TYPES = ['unit', 'ability', 'buff', 'item', 'upgrade', 'doodad', 'destructable']
 PREFIX = {
@@ -26,9 +27,6 @@ MUSTUSE = {
              'Xbdt', 'Xbli', 'Xdis', 'Xfhs', 'Xfhm', 'Xfhl', 'Xfos', 'Xfom', 'Xfol',
              'Xfns', 'Xfnm', 'Xfnl', 'Xfus', 'Xfum', 'Xful'},
 }
-REF_FIELDS = {'abilList', 'BuffId', 'upgradeList', 'UpgradeArt',
-              'required1', 'required2', 'required3', 'required4', 'required5', 'required6',
-              'itemAbility'}
 DEFAULT_SUFFIX_PATTERNS = ['(убрано)', '(Убрано)', 'не используется']
 
 # 21.10: предкомпилированные регексы — сканы по 750 тыс. строк
@@ -84,7 +82,10 @@ def field(lines, key):
 
 
 def collect_refs(tabs):
-    """refs: {id: [(владелец_тип, владелец_id, поле), ...]}"""
+    """refs: {id: [(владелец_тип, владелец_id, поле), ...]}.
+    02.01: поля, блоки { }, текстовые блоки и номерные ключи — через
+    table_refs (раньше устаревший список REF_FIELDS с BuffId/required1
+    не видел ссылки магазинов/таверн и считал их мусором)."""
     refs = {}
 
     def add(ref, owner_t, owner_id, key):
@@ -93,34 +94,13 @@ def collect_refs(tabs):
 
     for t, bodies in tabs.items():
         for sid, lines in bodies.items():
-            i = 0
-            while i < len(lines):
-                l = lines[i]
-                m = _RX_FIELD.match(l)
-                if not m:
-                    i += 1
-                    continue
-                key, val = m.group(1), m.group(2)
-                # 19.09: многострочное значение { ... } — токены
-                # собираем и с последующих строк до }
-                if val.rstrip().endswith('{'):
-                    j = i + 1
-                    while j < len(lines) and '}' not in lines[j]:
-                        val += ' ' + lines[j]
-                        j += 1
-                    if j < len(lines):
-                        val += ' ' + lines[j]
-                    i = j
-                # 19.09: номерные ключи (1 = "B023") — в lni так абилки
-                # держат баффы (DataA/DataB = BuffID по уровням).
-                # Токены-слова (self, air) не секции — refs их игнорирует.
-                if key in REF_FIELDS or key.lower() == 'buffid' or key.isdigit():
-                    for tok in re.findall(r'\b[A-Za-z][A-Za-z0-9]{3}\b', val):
-                        if tok != sid:
-                            add(tok, t, sid, key)
+            for key, tok, _targets in table_refs.iter_refs(
+                    lines, numeric=True):
+                if tok != sid:
+                    add(tok, t, sid, key)
+            for _s, _e, key, val in table_refs.iter_fields(lines):
                 if key == '_parent':
                     add(val.strip().strip('"'), t, sid, '_parent')
-                i += 1
     return refs
 
 

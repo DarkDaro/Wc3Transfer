@@ -56,6 +56,27 @@ try:
     })
     check('collect_refs видит A002 из U002',
           refs.get('A002') == [('unit', 'U002', 'abilList')], str(refs))
+    # 02.01: типизированные поля (магазины, производство, блоки { })
+    refs2 = S.collect_refs({
+        'unit': {'U002': [
+            'Sellitems = "I001"', 'Sellunits = "E001"',
+            'Builds = {', '  "U003",', '}', 'BuffID = "B001"',
+            'Description = [=[', 'Sellitems = "I999"', ']=]',
+        ]},
+        'item': {'I001': ['Name = "Предмет"']},
+        'ability': {'A001': [
+            'Requires = {', '  "R001",', '  "U003",', '}',
+        ]},
+    })
+    check('collect_refs: Sellitems/Sellunits/блок Builds/BuffID',
+          refs2.get('I001') == [('unit', 'U002', 'Sellitems')]
+          and refs2.get('E001') == [('unit', 'U002', 'Sellunits')]
+          and refs2.get('U003', [])[:1] == [('unit', 'U002', 'Builds')]
+          and refs2.get('B001') == [('unit', 'U002', 'BuffID')],
+          str(refs2))
+    check('collect_refs: Requires upgrade/unit, текст [=[ ]=] не ссылка',
+          refs2.get('R001') == [('ability', 'A001', 'Requires')]
+          and 'I999' not in refs2, str(refs2))
 
     # 3. Скан синтетической карты.
     tgt = os.path.join(tmp, 'map')

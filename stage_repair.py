@@ -6,13 +6,15 @@
 # и в prebuilt) -> замена на дефолтного родителя типа.
 # 22.12: добавлены битые BuffID способностей (по типизированному
 # transfer_mapping.json) и пути ассетов (deps_result.assets_renames) —
-# только в наших секциях (новые ID маппинга). Не-ASCII секции
+# только в наших секциях (новые ID маппинга). 02.01: ссылочные поля
+# всех таблиц (схема table_refs), а не только BuffID. Не-ASCII секции
 # вида ["<не-ASCII>A1D"] — артефакт распаковки: переименовываются
 # в свободный ASCII-равкод (FA1D), если он есть; иначе только заметка.
 # Раньше строка с '[' экранировалась и поля уезжали в предыдущую секцию.
 import io, os, re, sys, json, time, shutil
 
 import cfgwork  # 03.11: рабочие файлы — в <имя конфига>_work
+import table_refs  # 02.01: ссылочные поля таблиц — единый источник
 
 TYPES = ['unit', 'ability', 'buff', 'item', 'upgrade', 'doodad', 'destructable']
 RAWC_RE = re.compile(r'^[A-Za-z][A-Za-z0-9]{3}$')  # 22.12: 4-символьный ID
@@ -78,12 +80,13 @@ def load_std_ids(cfgp=None):
 
 
 def _load_mapping_repairs(cfgp=None):
-    """22.12: карта починки битых BuffID по итогам прогонов.
+    """22.12: карта починки битых ссылочных полей по итогам прогонов.
     До фикса stage_tables плоский ref_map подставлял в BuffID ID
     деструктибла/другого типа (совпал равкод): значение было целью
-    чужого маппинга. Возвращаем {битое: ID баффа}: для цели чужого
-    типа ищем исходный равкод и его buff-маппинг; плюс прямой
-    старый->новый для недозаменённых исходных ID."""
+    чужого маппинга. 02.01: карты починки по КАЖДОЙ таблице-цели:
+    {таблица: {битое: ID}} — прямой старый->новый этой таблицы плюс
+    для цели чужого типа ищем исходный равкод и его маппинг в нужной
+    таблице. own_ids — наши секции в приёмнике ('тип:new')."""
     if not cfgp:
         return {}, set()
     p = cfgwork.file(cfgp, 'transfer_mapping.json')
@@ -98,22 +101,23 @@ def _load_mapping_repairs(cfgp=None):
         if isinstance(k, str) and ':' in k:
             t, sid = k.split(':', 1)
             typed.setdefault(t, {})[sid] = v
-    fix = {}
-    buffs = typed.get('buff') or {}
-    for old, new in buffs.items():
-        fix.setdefault(old, new)
-    for t, m in typed.items():
-        if t == 'buff':
-            continue
-        for old, new in m.items():
-            good = buffs.get(old)
-            if good:
-                fix.setdefault(new, good)
+    fix_by_table = {}
     own = set()
     for t, m in typed.items():
+        fix = {}
+        for old, new in m.items():
+            fix.setdefault(old, new)
+        for other_t, other_m in typed.items():
+            if other_t == t:
+                continue
+            for old, new in other_m.items():
+                good = m.get(old)
+                if good:
+                    fix.setdefault(new, good)
+        fix_by_table[t] = fix
         for v in m.values():
             own.add('%s:%s' % (t, v))
-    return fix, own
+    return fix_by_table, own
 
 
 def _load_asset_renames(cfgp=None):
@@ -130,76 +134,95 @@ def _load_asset_renames(cfgp=None):
         return {}
 
 
-def _repl_buff_tokens(line, fix, valid):
-    reps = []
-    if '"' not in line:
-        return line, reps
+def _section_ranges(lines):
+    """Диапазоны секций файла: (sid, start_idx, end_idx) с учётом
+    текстовых блоков [=[ ]=] (строки [xxx] внутри — не секции)."""
+    out = []
+    cur = None
+    start = 0
+    in_text = False
+    for i, l in enumerate(lines):
+        if in_text:
+            if ']=]' in l:
+                in_text = False
+            continue
+        m = re.match(r'^\[([^\]]+)\]', l)
+        if m:
+            if cur is not None:
+                out.append((cur, start, i - 1))
+            cur = m.group(1)
+            start = i
+        if '[=[' in l:
+            tail = l[l.index('[=[') + 3:]
+            if ']=]' not in tail:
+                in_text = True
+    if cur is not None:
+        out.append((cur, start, len(lines) - 1))
+    return out
 
-    def sub_val(m):
-        def sub_tok(tm):
-            tok = tm.group(0)
-            if tok in valid:
-                return tok
-            good = fix.get(tok)
-            if good and good in valid and good != tok:
-                reps.append((tok, good))
-                return good
-            return tok
-        return '"' + re.sub(
-            r'(?<![0-9A-Za-z])[A-Za-z][A-Za-z0-9]{3}(?![0-9A-Za-z])',
-            sub_tok, m.group(1)) + '"'
 
-    return re.sub(r'"([^"]*)"', sub_val, line), reps
-
-
-def _fix_buff_refs(lines, fix, valid, own_ids, table):
-    """22.12: битые BuffID (значение — не бафф из buff.ini/prebuilt)
-    заменяются по карте _load_mapping_repairs; inline и блок { }.
-    Только в НАШИХ секциях (по новым ID маппинга): родные не трогаем."""
-    if not fix or not valid or not own_ids:
+def _fix_ref_fields(lines, fix_by_table, valid_by_type, own_ids, table):
+    """02.01: битые ссылочные поля (равкод не из целевой таблицы
+    приёмника/prebuilt) в НАШИХ секциях заменяются по картам починки
+    _load_mapping_repairs. Поля/цели — из table_refs, inline и блоки { },
+    многострочные; родные секции не трогаем."""
+    if not fix_by_table or not own_ids:
         return lines, []
     out = list(lines)
     changes = []
-    sec = ''
-    in_buff = False
-    desc_block = False
-    for i, l in enumerate(out):
-        if desc_block:
-            if ']=]' in l:
-                desc_block = False
+    for sid, s0, s1 in _section_ranges(out):
+        if ('%s:%s' % (table, sid)) not in own_ids:
             continue
-        ms = re.match(r'^\[([^\]]+)\]', l)
-        if ms:
-            sec = ms.group(1)
-            in_buff = False
-        sec_ok = bool(sec) and ('%s:%s' % (table, sec)) in own_ids
-        mb = re.match(r'^(\s*)(BuffID\d*)\s*=\s*(.*)$', l)
-        if mb:
-            rest = mb.group(3).strip()
-            if rest == '{':
-                in_buff = sec_ok
+        body = out[s0:s1 + 1]
+        for fs, fe, key, _val in table_refs.iter_fields(body):
+            targets = table_refs.ref_tables(key)
+            if not targets:
                 continue
-            if not sec_ok:
-                continue
-            nl, reps = _repl_buff_tokens(l, fix, valid)
-            if reps:
-                out[i] = nl
-                changes.append('%s: BuffID %s (строка %d)' % (
-                    sec, ', '.join('%s -> %s' % r for r in reps), i + 1))
-            continue
-        if in_buff:
-            if l.strip().startswith('}'):
-                in_buff = False
-                continue
-            nl, reps = _repl_buff_tokens(l, fix, valid)
-            if reps:
-                out[i] = nl
-                changes.append('%s: BuffID %s (строка %d)' % (
-                    sec, ', '.join('%s -> %s' % r for r in reps), i + 1))
-            continue
-        if l.rstrip().endswith('[=['):
-            desc_block = True
+            fix = {}
+            valid = set()
+            for tgt in targets:
+                valid |= valid_by_type.get(tgt, set())
+                for bad, good in (fix_by_table.get(tgt) or {}).items():
+                    if good in valid_by_type.get(tgt, set()):
+                        fix.setdefault(bad, good)
+
+            def repl(tm):
+                tok = tm.group(1)
+                if tok in valid:
+                    return tok
+                good = fix.get(tok)
+                if good and good != tok:
+                    reps.append((tok, good))
+                    return good
+                return tok
+
+            for li in range(s0 + fs, s0 + fe + 1):
+                line = out[li]
+                reps = []
+                if li == s0 + fs:
+                    eq = line.find('=')
+                    if eq >= 0:
+                        nl = line[:eq + 1] + table_refs.TOKEN_RE.sub(
+                            repl, line[eq + 1:])
+                    else:
+                        nl = table_refs.TOKEN_RE.sub(repl, line)
+                else:
+                    nl = table_refs.TOKEN_RE.sub(repl, line)
+                if reps:
+                    out[li] = nl
+                    changes.append('%s: %s %s (строка %d)' % (
+                        sid, key, ', '.join('%s -> %s' % r for r in reps),
+                        li + 1))
     return out, changes
+
+
+def _fix_buff_refs(lines, fix, valid, own_ids, table):
+    """Совместимость: починка только BuffID (старый вызов)."""
+    if isinstance(fix, dict) and fix and not isinstance(
+            next(iter(fix.values()), None), dict):
+        fix = {'buff': fix}
+        valid = {'buff': valid}
+    return _fix_ref_fields(lines, fix, valid, own_ids, table)
 
 
 def _fix_asset_paths(lines, renames, own_ids, table):
@@ -265,22 +288,28 @@ def repair(tgt, log_dir, backup_dir, do=True, cfgp=None, progress=None):
     std = set()
     for _ids in std_by_type.values():
         std |= _ids
-    buff_fix, own_ids = _load_mapping_repairs(cfgp)
+    fix_by_table, own_ids = _load_mapping_repairs(cfgp)
     asset_ren = _load_asset_renames(cfgp)
-    valid_buffs = set(std_by_type.get('buff') or ())
-    bp = os.path.join(tgt, 'table', 'buff.ini')
-    if os.path.exists(bp):
-        _bs = io.open(bp, 'rb').read().decode('utf-8', errors='replace')
-        _bblk = False
-        for _bl in _bs.splitlines():
-            if not _bblk:
-                _bm = re.match(r'^\[([^\]]+)\]', _bl)
-                if _bm:
-                    valid_buffs.add(_bm.group(1))
-                if _bl.rstrip().endswith('[=['):
-                    _bblk = True
-            elif ']=]' in _bl:
-                _bblk = False
+    # 02.01: допустимые ID по КАЖДОЙ таблице (приёмник + prebuilt)
+    valid_by_type = {}
+    for _tt, _ids in std_by_type.items():
+        valid_by_type[_tt] = set(_ids)
+    for _t in TYPES:
+        _tp = os.path.join(tgt, 'table', _t + '.ini')
+        if not os.path.exists(_tp):
+            continue
+        _ts = io.open(_tp, 'rb').read().decode('utf-8', errors='replace')
+        _vset = valid_by_type.setdefault(_t, set())
+        _in_blk = False
+        for _ln in _ts.splitlines():
+            if not _in_blk:
+                _hm = re.match(r'^\[([^\]]+)\]', _ln)
+                if _hm:
+                    _vset.add(_hm.group(1))
+                if _ln.rstrip().endswith('[=['):
+                    _in_blk = True
+            elif ']=]' in _ln:
+                _in_blk = False
     _p('сбор ID...')
     all_ids = collect_ids(tgt)
     total = 0
@@ -435,9 +464,9 @@ def repair(tgt, log_dir, backup_dir, do=True, cfgp=None, progress=None):
                     continue
                 out.append(l)
             i += 1
-        if buff_fix:
-            out, _ch = _fix_buff_refs(out, buff_fix, valid_buffs,
-                                      own_ids, t)
+        if fix_by_table:
+            out, _ch = _fix_ref_fields(out, fix_by_table, valid_by_type,
+                                       own_ids, t)
             fixed.extend(_ch)
         if asset_ren:
             out, _ch = _fix_asset_paths(out, asset_ren, own_ids, t)
