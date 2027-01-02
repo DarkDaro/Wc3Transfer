@@ -258,6 +258,10 @@ null_broken_gguits, map_units (true: юниты донора
   (02.01): без ключа декор с `oncliffs=1` переносится только при одинаковых
   списках клифов w3e донора и приёмника (иначе CliffDoodad OOM); явное
   true/false переопределяет;
+- прочее обслуживание карты: `tool_oncliffs_clean.py` безопасно удаляет
+  импортированный oncliffs-декор, сохраняя родной декор из чистой базы,
+  включая сдвинутый `applied`-блоками `move_area.blocks` (`--config`);
+  типы oncliffs общие с `stage_geometry.decor_type_sets`;
 - `testspawn`: enabled, heroes (пусто означает все из deps), items, rect;
 - `mapping`: mode (smart/replace_std/custom_only), prebuilt_dir (обязательно
   задавать: источник истины «что стандарт»), case_conflict_check,

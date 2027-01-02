@@ -38,7 +38,7 @@ description: "МАСТЕР-заметка по Утилите Трансфер (
   все галочки подокон и главного окна читаются из конфига карты и
   пишутся в него; окно «Обновить с GitHub...» сохраняет файлы
   пользователя через `app_update` и шагом 7/7 проверяет `tool_integrity.py`.
-- `tool_integrity.py`: полные регистры CORE (17) / TOOLS_MIN (34) /
+- `tool_integrity.py`: полные регистры CORE (17) / TOOLS_MIN (35) /
   AUX_STAGES (6) / BATS (18) / BATS_ANSI (4) / BATS_OWNER / GATES (6) /
   GATES_AUX (4), 37 правил согласованности; карта
   `PROJECT_MAP.md` обязана упоминать все корневые скрипты и `tool_*.py`,

@@ -59,6 +59,34 @@ def cliff_decor_allowed(types, src_map, tgt_map):
         return True
     return sc == tc
 
+def decor_type_sets(prebuilt_dir, table_dir):
+    """02.01: ID декора/деструктибла карты: (valid_ids, cliff_ids oncliffs=1).
+    table_dir - table карты приёмника, prebuilt_dir - prebuilt Custom (рядом
+    ищется Melee). Единый источник для stage_geometry и oncliffs-чистки,
+    чтобы правила не расходились."""
+    valid_ids = set()
+    cliff_ids = set()
+    dirs = []
+    if table_dir and os.path.isdir(table_dir):
+        dirs.append(table_dir)
+    pb = prebuilt_dir or ''
+    for d in (pb, (os.path.join(os.path.dirname(pb), 'Melee') if pb else '')):
+        if d and os.path.isdir(d):
+            dirs.append(d)
+    for d in dirs:
+        for t in ('doodad', 'destructable'):
+            fp = os.path.join(d, t + '.ini')
+            if not os.path.exists(fp):
+                continue
+            s = io.open(fp, encoding='utf-8', errors='replace').read()
+            valid_ids.update(re.findall(r'^\[([A-Za-z0-9_-]{1,7})\]', s, re.M))
+            for m in re.finditer(r'^\[([A-Za-z0-9_-]{1,7})\]\s*$(.*?)(?=^\[|\Z)',
+                                 s, re.M | re.S):
+                if re.search(r'^oncliffs\s*=\s*1', m.group(2), re.M):
+                    cliff_ids.add(m.group(1))
+    return valid_ids, cliff_ids
+
+
 def write_doo(recs, out_path, tail=None):
     out = io.BytesIO()
     out.write(b'W3do')
@@ -1607,36 +1635,9 @@ def main():
             # 26.10: валидные ID приёмника (table/doodad.ini + destructable.ini +
             # prebuilt Melee MPQ-стандарты): декор с ID вне них = краш редактора
             # (CliffDoodad OOM на вкладке Декораций) — НЕ переносим.
-            valid_ids = set()
-            try:
-                for _t in ('doodad', 'destructable'):
-                    _fp = os.path.join(tgt_map, '..', 'table', _t + '.ini')
-                    _fp = os.path.normpath(_fp)
-                    _s = io.open(_fp, encoding='utf-8', errors='replace').read()
-                    valid_ids.update(re.findall(r'^\[([A-Za-z0-9_-]{1,7})\]', _s, re.M))
-            except Exception:
-                pass
-            # 28.10: стандартные декорации и разрушаемые из prebuilt тоже
-            # валидны. Без них фильтр срезал 872 записи со стандартными ID
-            # (деревья ATtr, кусты AObd), которых нет в table приёмника.
             _pb = (cfg.get('mapping') or {}).get('prebuilt_dir') or ''
-            # 28.10: oncliffs=1 = декор, который редактор цепляет к клифу
-            # (класс CliffDoodad). Когда тайлсеты клифов донора и приёмника
-            # разные, такие записи роняют загрузку — их можно отключать
-            # ключом geometry.types.decor_oncliffs = false.
-            cliff_ids = set()
-            for _d in (_pb, os.path.join(os.path.dirname(_pb), 'Melee')):
-                if not _d or not os.path.isdir(_d):
-                    continue
-                for _t in ('doodad', 'destructable'):
-                    _fp = os.path.join(_d, _t + '.ini')
-                    if not os.path.exists(_fp):
-                        continue
-                    _s = io.open(_fp, encoding='utf-8', errors='replace').read()
-                    valid_ids.update(re.findall(r'^\[([A-Za-z0-9_-]{1,7})\]', _s, re.M))
-                    for _m in re.finditer(r'^\[([A-Za-z0-9_-]{1,7})\]\s*$(.*?)(?=^\[|\Z)', _s, re.M | re.S):
-                        if re.search(r'^oncliffs\s*=\s*1', _m.group(2), re.M):
-                            cliff_ids.add(_m.group(1))
+            _tdir = os.path.normpath(os.path.join(tgt_map, '..', 'table'))
+            valid_ids, cliff_ids = decor_type_sets(_pb, _tdir)
             allow_oncliffs = cliff_decor_allowed(types, src_map, tgt_map)
             if not allow_oncliffs and types.get('decor_oncliffs') is None:
                 print('doo: тайлсеты клифов донора и приёмника различаются — '

@@ -1,5 +1,30 @@
 # Список изменений Wc3Transfer
 
+## 02.01 - фикс: безопасная чистка oncliffs-декора
+
+- `tool_oncliffs_clean.py`: чистит импортированный oncliffs-декор по чистой
+  базе, но родные записи сохраняет с учётом `applied`-блоков
+  `move_area.blocks` из конфига (координаты базы из src переносятся в dst)
+  и допуска 0.05 на float32 после сдвига. Раньше разовая чистка сравнивала
+  только точные координаты базы и удалила перенесённые ледяные декорации.
+  Dry-run по умолчанию, `--apply` с бэкапом
+  `<карта>_backups/<штамп>_pre_oncliffs_clean/`, самотест.
+- `stage_geometry.decor_type_sets`: общий загрузчик `valid_ids`/`cliff_ids`
+  (table карты + prebuilt Custom/Melee); `stage_geometry` переведён на него.
+- `PROJECT_MAP.md`, `docs/overview.md`, `tool_integrity.py`: инструмент
+  зарегистрирован (TOOLS_MIN 35); `tests/test_tool_selftests.py`: явная
+  регистрация в гейте покрытия.
+
+## 02.01 - фикс: возвращены ледяные декорации на LOWWWWTEST
+
+- На `LOWWWWTEST` восстановлены 449 записей `map/war3map.doo` в зонах
+  перенесённых ледяных островов (165 левый, 284 правый; 3 `NWf4` уже
+  были на месте): чистка oncliffs 05:47 удалила их как «не родные»,
+  потому что сравнивала координаты с чистой базой, а `tool_move_area`
+  сдвинул декор вместе с островами. Источник -
+  `LOWWWWTEST_backups/20270102-054711_12_pre_oncliffs_cleanup`, бэкап
+  до восстановления - `LOWWWWTEST_backups/20270102-101722_15_pre_ice_decor_restore`.
+
 ## 02.01 - доки: пути configs/ в доках, батниках и справках
 
 - `PROJECT_MAP.md`, `docs/overview.md`, `docs/project-wc3transfer.md`,
