@@ -305,6 +305,133 @@ print('C: --help проверен у %d tool_*.py, transfer_run.py, %d корн�
       'и %d служебных скриптов'
       % (len(_tools), len(_root_cli), len(_script_cli)))
 
+# ---------- Часть D (02.01): утилиты utils/*.py — справка и поведение ----------
+# Аудит покрытия: utils/mapdiff, jass_funcs_diff, jass_strings, cjass_diag,
+# gg_unit_refs не исполнялись ни одним тестом (place_offset --selftest
+# гоняет test_w3i_playable). Контракт: --help у всех, основные сценарии
+# (совпадает/различие, dry-run/--fix, чисто/дубль) дают ожидаемые коды.
+_utils_dir = os.path.join(ROOT, 'utils')
+_utils = sorted(f for f in os.listdir(_utils_dir) if f.endswith('.py'))
+for _u in _utils:
+    _utxt, _uerr = tool_flags_strong(script_path('utils/' + _u))
+    if _utxt is None:
+        fail('D: utils/%s: --help не отработал: %s' % (_u, _uerr))
+    elif len(_utxt.strip()) < 40 or _u not in _utxt:
+        fail('D: utils/%s: --help пустой/без имени скрипта (%d симв.)'
+             % (_u, len(_utxt.strip())))
+
+
+def _run_util(args, timeout=30):
+    r = subprocess.run(
+        [sys.executable, '-u', os.path.join(_utils_dir, args[0])]
+        + list(args[1:]), capture_output=True, timeout=timeout,
+        cwd=tempfile.gettempdir())
+    return r.returncode, (r.stdout + r.stderr).decode('utf-8', 'replace')
+
+
+_dtmp = tempfile.mkdtemp(prefix='cli_utils_')
+try:
+    # mapdiff: одинаковые карты -> 0, различающиеся -> 1
+    ma = os.path.join(_dtmp, 'ma')
+    mb = os.path.join(_dtmp, 'mb')
+    for d in (ma, mb):
+        os.makedirs(os.path.join(d, 'map'))
+        os.makedirs(os.path.join(d, 'trigger'))
+    with open(os.path.join(ma, 'map', 'war3map.j'), 'w',
+              encoding='utf-8') as fh:
+        fh.write('// same\n')
+    with open(os.path.join(mb, 'map', 'war3map.j'), 'w',
+              encoding='utf-8') as fh:
+        fh.write('// same\n')
+    rc, out = _run_util(['mapdiff.py', ma, mb])
+    if rc != 0:
+        fail('D: mapdiff.py: одинаковые карты вернули код %d (%s)'
+             % (rc, out[-200:]))
+    with open(os.path.join(mb, 'map', 'war3map.j'), 'w',
+              encoding='utf-8') as fh:
+        fh.write('// changed\n')
+    rc, out = _run_util(['mapdiff.py', ma, mb, '--content'])
+    if rc != 1 or 'различаются: 1' not in out:
+        fail('D: mapdiff.py: различие не поймано (код %d, %s)'
+             % (rc, out[-200:]))
+
+    # jass_funcs_diff: те же функции -> 0, новая функция -> 1
+    ja = os.path.join(_dtmp, 'a.j')
+    jb = os.path.join(_dtmp, 'b.j')
+    for jp in (ja, jb):
+        with open(jp, 'w', encoding='utf-8') as fh:
+            fh.write('function A takes nothing returns nothing\n'
+                     'endfunction\n')
+    rc, out = _run_util(['jass_funcs_diff.py', ja, jb])
+    if rc != 0:
+        fail('D: jass_funcs_diff.py: одинаковые файлы вернули код %d (%s)'
+             % (rc, out[-200:]))
+    with open(jb, 'a', encoding='utf-8') as fh:
+        fh.write('function B takes nothing returns nothing\nendfunction\n')
+    rc, out = _run_util(['jass_funcs_diff.py', ja, jb])
+    if rc != 1 or 'B' not in out:
+        fail('D: jass_funcs_diff.py: новая функция не найдена (код %d, %s)'
+             % (rc, out[-200:]))
+
+    # jass_strings: чистая строка -> 0; висячая кавычка -> 1 в dry-run,
+    # --fix склеивает и создаёт бэкап
+    sa = os.path.join(_dtmp, 's.j')
+    with open(sa, 'w', encoding='utf-8', newline='\n') as fh:
+        fh.write('call BJDebugMsg("ok")\n')
+    rc, _ = _run_util(['jass_strings.py', sa])
+    if rc != 0:
+        fail('D: jass_strings.py: чистая строка дала код %d' % rc)
+    with open(sa, 'w', encoding='utf-8', newline='\n') as fh:
+        fh.write('call BJDebugMsg("one\ntwo")\n')
+    rc, _ = _run_util(['jass_strings.py', sa])
+    if rc != 1:
+        fail('D: jass_strings.py: висячая кавычка в dry-run дала код %d'
+             % rc)
+    rc, out = _run_util(['jass_strings.py', sa, '--fix'])
+    if rc != 0 or not os.path.isfile(sa + '.bak_before_join'):
+        fail('D: jass_strings.py --fix: код %d, бэкап %s'
+             % (rc, os.path.isfile(sa + '.bak_before_join')))
+    else:
+        fixed = io.open(sa, encoding='utf-8').read()
+        if 'BJDebugMsg("onetwo")' not in fixed:
+            fail('D: jass_strings.py --fix: строки не склеены: %r' % fixed)
+
+    # cjass_diag: чистая синтетическая карта -> 0; дубль функции -> 1
+    ca = os.path.join(_dtmp, 'cmap')
+    os.makedirs(os.path.join(ca, 'map'))
+    os.makedirs(os.path.join(ca, 'trigger', '01'))
+    with open(os.path.join(ca, 'map', 'war3map.j'), 'w',
+              encoding='utf-8') as fh:
+        fh.write('function One takes nothing returns nothing\n'
+                 'endfunction\n')
+    with open(os.path.join(ca, 'trigger', '01', 'One.j'), 'w',
+              encoding='utf-8') as fh:
+        fh.write('function Two takes nothing returns nothing\n'
+                 'endfunction\n')
+    rc, out = _run_util(['cjass_diag.py', ca])
+    if rc != 0:
+        fail('D: cjass_diag.py: чистая карта дала код %d (%s)'
+             % (rc, out[-200:]))
+    with open(os.path.join(ca, 'trigger', '01', 'Two.j'), 'w',
+              encoding='utf-8') as fh:
+        fh.write('function One takes nothing returns nothing\n'
+                 'endfunction\n')
+    rc, out = _run_util(['cjass_diag.py', ca])
+    if rc != 1 or 'One' not in out:
+        fail('D: cjass_diag.py: дубль функции не пойман (код %d, %s)'
+             % (rc, out[-200:]))
+
+    # gg_unit_refs: встроенный --selftest
+    rc, out = _run_util(['gg_unit_refs.py', '--selftest'], timeout=60)
+    if rc != 0 or not out.strip():
+        fail('D: utils/gg_unit_refs.py --selftest: код %d, вывод %d симв.'
+             % (rc, len(out.strip())))
+finally:
+    import shutil
+    shutil.rmtree(_dtmp, ignore_errors=True)
+print('D: utils/ — справка (%d) и поведение mapdiff/jass_funcs_diff/'
+      'jass_strings/cjass_diag/gg_unit_refs проверены' % len(_utils))
+
 # ---------- Итог ----------
 for n in notes:
     print('note:', n)

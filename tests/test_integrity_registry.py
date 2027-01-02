@@ -28,7 +28,7 @@ def _check(name, cond, detail=''):
 
 
 def main():
-    _check('A1 selftest 13/13', T.selftest() == 0)
+    _check('A1 selftest 14/14', T.selftest() == 0)
 
     lines = []
     fails, warns = T.check(Path(HERE), out=lines.append)
@@ -101,18 +101,48 @@ def main():
     _check('E5 версия PROJECT_MAP совпадает с APP_VERSION',
            bool(_ver) and ('v' + _ver) in pmap, str(_ver))
 
+    # E6 (02.01): счётчики регистров в описании tool_integrity.py
+    # (PROJECT_MAP.md) сверяются с фактом, а не правятся на память
+    _counts = (
+        'CORE (%d корневых модулей)' % len(T.CORE),
+        'TOOLS_MIN (все %d tool_*.py)' % len(T.TOOLS_MIN),
+        'AUX_STAGES (%d вспомогательных' % len(T.AUX_STAGES),
+        'BATS (%d ASCII+CRLF)' % len(T.BATS),
+        'BATS_ANSI (%d cp1251+CRLF)' % len(T.BATS_ANSI),
+        'GATES (%d)' % len(T.GATES),
+        'GATES_AUX (%d)' % len(T.GATES_AUX),
+        'согласованность (%d правил/контрактов' % len(T.CONSIST),
+        'самотест 14/14',
+    )
+    _bad_counts = [c for c in _counts if c not in pmap]
+    _check('E6 счётчики регистров в PROJECT_MAP.md совпадают с фактом',
+           not _bad_counts, str(_bad_counts))
+
+    # E7 (02.01): пути рабочих каталогов <имя>_work только в configs/
+    _legacy = T._legacy_config_paths(HERE)
+    _check('E7 нет устаревших путей *_work вне configs/',
+           not _legacy, str(_legacy[:8]))
+
     # F1 (25.12): каждый корневой .py упомянут хотя бы в одном тесте —
     # зелёные гейты и клики GUI не заменяют покрытие модуля (урок 13).
     test_files = sorted(glob.glob(os.path.join(HERE, 'tests', 'test_*.py')))
     tests_txt = '\n'.join(open(p, encoding='utf-8').read()
                           for p in test_files)
+    mod_py = []
+    for sub in ('utils', 'scripts'):
+        d = os.path.join(HERE, sub)
+        if os.path.isdir(d):
+            mod_py.extend(sub + '/' + f for f in sorted(os.listdir(d))
+                          if f.endswith('.py'))
+    checked = sorted(root_py) + mod_py
     no_test = []
-    for f in sorted(root_py):
-        stem = f[:-3]
+    for f in checked:
+        stem = os.path.basename(f)[:-3]
         pat = r'(?<![A-Za-z0-9_])' + re.escape(stem) + r'(?![A-Za-z0-9_])'
         if not re.search(pat, tests_txt):
             no_test.append(f)
-    _check('F1 каждый корневой .py упомянут в tests/test_*.py',
+    _check('F1 каждый .py (корень, utils, scripts) упомянут в '
+           'tests/test_*.py',
            not no_test, str(no_test))
 
     # F2 (25.12): счётчик тестов в доках сверяется с фактом, а не правится

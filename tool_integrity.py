@@ -233,6 +233,17 @@ CONSIST = [
 TESTS_MIN = 5          # тестов test_*.py не меньше
 DOCS = ['docs/roadmap.md', 'docs/gui_buttons_map.md', 'CHANGELOG.md',
         'PROJECT_MAP.md', 'docs/agent-lessons.md']
+# 02.01: актуальные документы/справки и исходники, где не должно быть
+# устаревших путей рабочих каталогов <имя>_work вне configs/
+ACTIVE_DOCS = ['AGENTS.md', 'DEVELOPMENT.md', 'GUI_GUIDE.md',
+               'PROJECT_MAP.md', 'README.md', 'README_EN.md',
+               'TECHNICAL_DEBT.md', 'docs/overview.md',
+               'docs/project-wc3transfer.md',
+               'docs/START_HERE.md', 'docs/roadmap.md',
+               'utils/README.md', 'scripts/once/README.md']
+LEGACY_WORK_RE = re.compile(
+    r'(transfer_config_work|transfer_config2_work|'
+    r'ufs_config_work|fw_config_work|LIA_work)\b')
 PARSER = ['Parser/pjass.exe', 'Parser/common.j', 'Parser/Blizzard.j']
 PJASS_NOTICES = ['third_party/pjass/LICENSE-pjass.txt',
                  'third_party/pjass/README-pjass.txt']
@@ -306,6 +317,38 @@ def _stale_map_refs(root, ptext):
         if not (Path(root) / t).is_file():
             stale.append(t)
     return stale
+
+
+def _legacy_config_paths(root):
+    """Устаревшие пути <имя>_work вне configs/ в актуальных доках,
+    корневых .py/.bat и utils/*.py (историю CHANGELOG и датированных
+    docs/ не трогаем). Возврат: ['файл:строка: токен', ...]."""
+    root = Path(root)
+    files = []
+    for rel in ACTIVE_DOCS:
+        p = root / rel
+        if p.is_file():
+            files.append(p)
+    files.extend(sorted(root.glob('*.py')))
+    files.extend(sorted(root.glob('*.bat')))
+    if (root / 'utils').is_dir():
+        files.extend(sorted((root / 'utils').glob('*.py')))
+    bad = []
+    for p in files:
+        if p.name == 'tool_integrity.py':
+            continue  # сам гейт хранит шаблон LEGACY_WORK_RE
+        try:
+            text = p.read_text(encoding='utf-8', errors='ignore')
+        except OSError:
+            continue
+        rel = p.relative_to(root).as_posix()
+        for ln, line in enumerate(text.splitlines(), 1):
+            for m in LEGACY_WORK_RE.finditer(line):
+                prefix = line[:m.start()].rstrip('/\\')
+                if prefix.endswith('configs'):
+                    continue
+                bad.append('%s:%d: %s' % (rel, ln, m.group(1)))
+    return bad
 
 
 def _bat_encoding_ok(path):
@@ -435,6 +478,17 @@ def check(root, out=print):
         elif ver:
             out2(OK, f'карта: версия v{ver} совпадает с APP_VERSION, '
                      f'мёртвых ссылок нет')
+
+    # 3б2. пути конфигов: рабочие каталоги <имя>_work живут в configs/
+    # (02.01: после переноса конфигов подсказки/доки не откатываются
+    # к корневым путям)
+    legacy = _legacy_config_paths(root)
+    if legacy:
+        out2(FAIL, 'пути конфигов: устаревший <имя>_work вне configs/: '
+             + ', '.join(legacy[:8]))
+    else:
+        out2(OK, 'пути конфигов: рабочие каталоги *_work только в '
+                 'configs/')
 
     # 3в. согласованность: общие правила в едином источнике (21.11)
     bad = []
@@ -660,7 +714,7 @@ def check(root, out=print):
 
 
 def selftest():
-    """Синтетическое дерево: чистое = 0 провалов; 12 порч ловятся."""
+    """Синтетическое дерево: чистое = 0 провалов; 14 порч ловятся."""
     with tempfile.TemporaryDirectory() as td:
         root = Path(td)
         stages = ['registry', 'deps']
@@ -722,13 +776,13 @@ def selftest():
         lines = []
         fails, _w = check(root, out=lines.append)
         assert fails == 0, '\n'.join(lines)
-        print('selftest 1/13: чистое дерево — 0 провалов')
+        print('selftest 1/14: чистое дерево — 0 провалов')
 
         (root / 'Parser' / 'pjass.exe').unlink()
         fails, _w = check(root, out=lines.append)
         assert fails == 1, '\n'.join(lines)
         (root / 'Parser' / 'pjass.exe').write_bytes(b'x')
-        print('selftest 2/13: пропавший pjass.exe ловится')
+        print('selftest 2/14: пропавший pjass.exe ловится')
 
         bad = root / 'check_pjass.bat'
         bad.write_bytes('@echo off\nрем по-русски\n'.encode('cp1251')
@@ -736,7 +790,7 @@ def selftest():
         fails, _w = check(root, out=lines.append)
         assert fails == 1, '\n'.join(lines)  # один ПРОВАЛ на файл
         bad.write_bytes(b'@echo off\r\nrem test\r\n')
-        print('selftest 3/13: не-ASCII/LF в батнике ловится')
+        print('selftest 3/14: не-ASCII/LF в батнике ловится')
 
         cfg = json.loads((root / 'configs' / 'transfer_config.json').read_text(
             encoding='utf-8'))
@@ -748,7 +802,7 @@ def selftest():
         cfg['stage_enabled'].pop('nosuchstage', None)
         (root / 'configs' / 'transfer_config.json').write_text(
             json.dumps(cfg), encoding='utf-8')
-        print('selftest 4/13: неизвестный этап в stage_enabled ловится')
+        print('selftest 4/14: неизвестный этап в stage_enabled ловится')
 
         unreg = root / 'tool_fake_unreg.py'
         unreg.write_text('# unregistered\n', encoding='utf-8')
@@ -764,7 +818,7 @@ def selftest():
         (root / 'PROJECT_MAP.md').write_text(pmap_text, encoding='utf-8')
         fails, _w = check(root, out=lines.append)
         assert fails == 0, '\n'.join(lines)
-        print('selftest 5/13: новый tool_*.py вне TOOLS_MIN/регистра '
+        print('selftest 5/14: новый tool_*.py вне TOOLS_MIN/регистра '
               'ловится')
 
         helper = root / 'helper_fake.py'
@@ -772,14 +826,14 @@ def selftest():
         fails, _w = check(root, out=lines.append)
         assert fails == 2, '\n'.join(lines)  # вне CORE + не в карте
         helper.unlink()
-        print('selftest 6/13: новый .py вне CORE ловится')
+        print('selftest 6/14: новый .py вне CORE ловится')
 
         stg = root / 'stage_fake.py'
         stg.write_text('# unknown stage\n', encoding='utf-8')
         fails, _w = check(root, out=lines.append)
         assert fails == 2, '\n'.join(lines)  # вне списка + не в карте
         stg.unlink()
-        print('selftest 7/13: новый stage_*.py вне STAGES/AUX_STAGES '
+        print('selftest 7/14: новый stage_*.py вне STAGES/AUX_STAGES '
               'ловится')
 
         bat = root / 'mystery_fake.bat'
@@ -787,7 +841,7 @@ def selftest():
         fails, _w = check(root, out=lines.append)
         assert fails == 2, '\n'.join(lines)  # вне списка + не в карте
         bat.unlink()
-        print('selftest 8/13: новый .bat вне BATS/BATS_ANSI/BATS_OWNER '
+        print('selftest 8/14: новый .bat вне BATS/BATS_ANSI/BATS_OWNER '
               'ловится')
 
         # 30.11 (v6.9.0): битый словарь ловится, докачка (fetch-заглушка
@@ -805,14 +859,14 @@ def selftest():
         assert (_fixed, _broken) == (1, 0), '\n'.join(lines)
         fails, _w = check(root, out=lines.append)
         assert fails == 0, '\n'.join(lines)
-        print('selftest 9/13: битый словарь ловится и докачивается')
+        print('selftest 9/14: битый словарь ловится и докачивается')
 
         # 23.12: обёртка GUI-аудитов разошлась с GATES — ловится
         (root / 'tests' / 'test_gui_audits.py').write_text(
             'AUDITS = []\n', encoding='utf-8')
         fails, _w = check(root, out=lines.append)
         assert fails == 1, '\n'.join(lines)
-        print('selftest 10/13: AUDITS обёртки != GATES ловится')
+        print('selftest 10/14: AUDITS обёртки != GATES ловится')
         (root / 'tests' / 'test_gui_audits.py').write_text(
             'AUDITS = ' + repr([Path(g).name for g in GATES]) + '\n',
             encoding='utf-8')
@@ -823,7 +877,7 @@ def selftest():
         fails, _w = check(root, out=lines.append)
         assert fails == 1, '\n'.join(lines)
         (root / 'PROJECT_MAP.md').write_text(pmap_text, encoding='utf-8')
-        print('selftest 11/13: мёртвая ссылка на скрипт в PROJECT_MAP.md '
+        print('selftest 11/14: мёртвая ссылка на скрипт в PROJECT_MAP.md '
               'ловится')
 
         # корневой скрипт не упомянут в карте — ловится
@@ -832,7 +886,7 @@ def selftest():
         fails, _w = check(root, out=lines.append)
         assert fails == 1, '\n'.join(lines)
         (root / 'PROJECT_MAP.md').write_text(pmap_text, encoding='utf-8')
-        print('selftest 12/13: забытый в PROJECT_MAP.md скрипт ловится')
+        print('selftest 12/14: забытый в PROJECT_MAP.md скрипт ловится')
 
         # версия карты разошлась с APP_VERSION — ловится
         (root / 'PROJECT_MAP.md').write_text(
@@ -840,8 +894,18 @@ def selftest():
         fails, _w = check(root, out=lines.append)
         assert fails == 1, '\n'.join(lines)
         (root / 'PROJECT_MAP.md').write_text(pmap_text, encoding='utf-8')
-        print('selftest 13/13: версия карты vs APP_VERSION ловится')
-    print('САМОТЕСТ ПРОЙДЕН (13/13)')
+        print('selftest 13/14: версия карты vs APP_VERSION ловится')
+
+        # 02.01: устаревший путь <имя>_work вне configs/ — ловится
+        (root / 'PROJECT_MAP.md').write_text(
+            pmap_text + 'transfer_config_work\\logs\n',
+            encoding='utf-8')
+        fails, _w = check(root, out=lines.append)
+        assert fails == 1, '\n'.join(lines)
+        (root / 'PROJECT_MAP.md').write_text(pmap_text, encoding='utf-8')
+        print('selftest 14/14: устаревший путь *_work вне configs/ '
+              'ловится')
+    print('САМОТЕСТ ПРОЙДЕН (14/14)')
     return 0
 
 

@@ -1,5 +1,22 @@
 # Список изменений Wc3Transfer
 
+## 02.01 - мета: гейты и тесты покрытия utils, путей configs и счётчиков
+
+- `tests/test_cli_parity.py` (часть D): `--help` всех `utils/*.py` и
+  поведение `mapdiff` (совпадает/различие), `jass_funcs_diff`
+  (новая функция), `jass_strings` (dry-run/`--fix` с бэкапом),
+  `cjass_diag` (чисто/дубль), `gg_unit_refs --selftest`.
+- `tool_integrity.py`: гейт «пути конфигов» — `<имя>_work` вне
+  `configs/` в актуальных доках, справках, батниках и исходниках =
+  ПРОВАЛ; самотест 14/14 (порча 14). `PROJECT_MAP.md`: TOOLS_MIN 35,
+  самотест 14/14, описание гейта.
+- `tests/test_integrity_registry.py`: E6 — счётчики регистров в
+  `PROJECT_MAP.md` сверяются с `tool_integrity.py`; E7 — нет путей
+  `*_work` вне `configs/`; F1 расширен на `utils/*.py` и `scripts/*.py`;
+  A1 — самотест 14/14.
+- `docs/overview.md`: F1/E6/E7 и часть D `test_cli_parity`, самотест
+  14/14.
+
 ## 02.01 - gui: подсказка пути бэкапа в «Мусоре» — v6.30.1
 
 - `transfer_gui_ctk.py`: подсказка поля «Сравнить с (--vs)» указывает

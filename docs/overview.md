@@ -31,7 +31,10 @@ description: "МАСТЕР-заметка по Утилите Трансфер (
 - 71 файл `tests/test_*.py` (CI — матрица 3.10–3.13), полный прогон —
   `bash scripts/run_tests.sh` или `python scripts/run_tests.py`; счётчик
   в README RU/ENG и доках сверяет гейт `test_integrity_registry` F2,
-  покрытие корневых `.py` тестами — F1 (25.12); аудит покрытия/уроков —
+  покрытие корневых `.py`, `utils/*.py` и `scripts/*.py` тестами — F1;
+  счётчики регистров в `PROJECT_MAP.md` и отсутствие путей `*_work`
+  вне `configs/` — E6/E7 и `tool_integrity.py` (02.01), поведение
+  `utils/*.py` — `test_cli_parity.py` часть D; аудит покрытия/уроков —
   `docs/audit-2026-12-24-coverage-lessons.md`.
 - GUI v6.30.1: 7 вкладок (Ctrl+1…7, включая «Аудит»), 86 кнопок
   `self.b_*` / 26 подокон (гейт `tests/audit_gui_buttons_map.py` на AST),
@@ -43,7 +46,7 @@ description: "МАСТЕР-заметка по Утилите Трансфер (
   GATES_AUX (4), 37 правил согласованности; карта
   `PROJECT_MAP.md` обязана упоминать все корневые скрипты и `tool_*.py`,
   битая ссылка на скрипт и расхождение версии карты с `APP_VERSION` =
-  ПРОВАЛ; самотест 13/13, `tests/test_integrity_registry.py`.
+  ПРОВАЛ; самотест 14/14, `tests/test_integrity_registry.py`.
 - `we_autogen.py` (23.12): словарь стандартных автоген-функций World
   Editor (`CreateRegions`, `InitSounds`, `CreateBuildingsForPlayerN`,
   `CreateNeutral*`, ...); импорт триггеров (`import_trig.autogen_prefix`)
