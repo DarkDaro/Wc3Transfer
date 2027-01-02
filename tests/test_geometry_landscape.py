@@ -140,7 +140,22 @@ with contextlib.redirect_stdout(io.StringIO()):
 check('auto=false: прежнее поведение (-1 и без extend)',
       tmap3[0] == -1 and gt3 == t_gt, str(tmap3))
 
-print()
+print('6) oncliffs-декор при разных тайлсетах клифов (02.01)')
+check('FW и LOWWWWEX4: клифы разные -> oncliffs запрещён',
+      stage_geometry.cliff_decor_allowed({}, os.path.dirname(SRC),
+                                         os.path.dirname(TGT)) is False)
+check('одинаковые w3e: oncliffs разрешён',
+      stage_geometry.cliff_decor_allowed({}, os.path.dirname(TGT),
+                                         os.path.dirname(TGT)) is True)
+check('явное decor_oncliffs=true перебивает автоопределение',
+      stage_geometry.cliff_decor_allowed({'decor_oncliffs': True},
+                                         os.path.dirname(SRC),
+                                         os.path.dirname(TGT)) is True)
+check('явное decor_oncliffs=false всегда запрещает',
+      stage_geometry.cliff_decor_allowed({'decor_oncliffs': False},
+                                         os.path.dirname(TGT),
+                                         os.path.dirname(TGT)) is False)
+
 if fails:
     print('провалено (%d): %s' % (len(fails), '; '.join(fails)))
     sys.exit(1)

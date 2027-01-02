@@ -43,6 +43,22 @@ def parse_doo(d):
 def parse_doo_records(d):
     return parse_doo(d)[0]
 
+
+def cliff_decor_allowed(types, src_map, tgt_map):
+    """02.01: декор oncliffs при разных тайлсетах клифов донора и приёмника
+    вешает загрузку (CliffDoodad OOM). Явное geometry.types.decor_oncliffs
+    (true/false) уважается; без него oncliffs переносится только при
+    совпадающих списках клифов w3e."""
+    val = (types or {}).get('decor_oncliffs')
+    if val is not None:
+        return bool(val)
+    try:
+        sc = parse_w3e(os.path.join(src_map, 'war3map.w3e'))['ct']
+        tc = parse_w3e(os.path.join(tgt_map, 'war3map.w3e'))['ct']
+    except Exception:
+        return True
+    return sc == tc
+
 def write_doo(recs, out_path, tail=None):
     out = io.BytesIO()
     out.write(b'W3do')
@@ -1621,7 +1637,11 @@ def main():
                     for _m in re.finditer(r'^\[([A-Za-z0-9_-]{1,7})\]\s*$(.*?)(?=^\[|\Z)', _s, re.M | re.S):
                         if re.search(r'^oncliffs\s*=\s*1', _m.group(2), re.M):
                             cliff_ids.add(_m.group(1))
-            allow_oncliffs = bool(types.get('decor_oncliffs', True))
+            allow_oncliffs = cliff_decor_allowed(types, src_map, tgt_map)
+            if not allow_oncliffs and types.get('decor_oncliffs') is None:
+                print('doo: тайлсеты клифов донора и приёмника различаются — '
+                      'oncliffs не переносится (CliffDoodad OOM); принудительно '
+                      'geometry.types.decor_oncliffs = true')
             for r in s_recs:
                 nid = mp.get('doodad:' + r['id']) or mp.get('destructable:' + r['id']) or r['id']
                 # 26.10: skip если nid не валиден

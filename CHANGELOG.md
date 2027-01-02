@@ -1,5 +1,18 @@
 # Список изменений Wc3Transfer
 
+## 02.01 - перенос: oncliffs-декор не переносится при разных клифах
+
+- `stage_geometry.py`: `cliff_decor_allowed` — без явного
+  `geometry.types.decor_oncliffs` декор с `oncliffs = 1` пропускается,
+  если списки клифов w3e донора и приёмника различаются (иначе
+  CliffDoodad OOM при загрузке карты). Явное true/false работает как
+  раньше.
+- `tests/test_geometry_landscape.py`: проверки автоопределения и
+  переопределения.
+- На `LOWWWWTEST` из `map/war3map.doo` удалены 9259 oncliffs-записей,
+  принесённых UFS/FW/SG (осталось 2630 родных; backup
+  `LOWWWWTEST_backups/20270102-054711_12_pre_oncliffs_cleanup`).
+
 ## 02.01 - перенос: маппинг ссылочных полей таблиц (магазины, таверны)
 
 - `stage_tables.py`, `stage_tables_fast.py`: `_REF_FIELD_TABLES` дополнен
