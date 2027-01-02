@@ -30,7 +30,9 @@
   конвертер `.w3o -> JSON` (`tool_w3o_to_json.py`, окно GUI), звуки в
   `sound/`, `code.disable_triggers` (Disab), run-логи и `verify_counts.json`,
   сценарий чистого прогона `scripts/scenarios/lowwwwtest_clean.json`
-  (UFS -> `CODE-UFS` -> лёд -> FW -> LIA -> SG -> контроль); живьём
+  (UFS -> `CODE-UFS` -> лёд -> FW -> LIA -> SG -> контроль); нечитаемые
+  файлы этапов/инструментов дают `ВНИМАНИЕ`, `get_pjass.bat` пишет
+  `get_pjass.log`, долгий `audit_gui_layout` режется `--phase/--step`; живьём
   проверен свежий прогон SG (verify 0 ошибок, 1611/1611 объектов, 875
   ссылок), `LOWWWWTEST` готов к сборке пользователем. Перенос на другой
   ПК: `docs/START_HERE.md` + `scripts/check_clean_setup.py`,

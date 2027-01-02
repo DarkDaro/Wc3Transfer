@@ -751,6 +751,18 @@ UFS (`configs/ufs_config.json`, `--allow-naked-donor`, offset
   (причины поздних находок, сделанное, оставшиеся непроверяемые пункты);
   `docs/grabli.md` п. 17, `docs/agent-lessons.md` п. 18. Тяжёлые GUI-
   аудиты не перезапускались (пройдены 24.12 на неизменном GUI).
+- 02.01 (надёжность и GUI-аудиты): молчаливые пропуски заменены на явные
+  предупреждения: `stage_triggers`/`stage_globals`/`stage_geometry` и
+  `tool_paren_repair`/`tool_map_audit`/`tool_trigger_check` при нечитаемом
+  файле печатают `ВНИМАНИЕ: не читается <путь>: <ошибка>`; `tool_unused_models`
+  и `scripts/gh_set_repo_desc.py` вместо traceback печатают `ОШИБКА` и
+  возвращают код 2/1. `get_pjass.bat` пишет `get_pjass.log` (код возврата
+  сохраняется). `tests/audit_gui_layout.py` ускорен: `_overlaps` отсекает
+  листья по прямоугольнику до `_clip_of`/`_ancestors`/`winfo_viewable`,
+  уже проверенные кнопки не перепроверяются в секциях; полный прогон
+  на Windows 197 с вместо ~25 мин, `OPENERS` покрывает все 51 кнопку-окно
+  (AST-гейт полноты). Этапы запуска: `--phase A|B`, `--step tabs|buttons|windows`.
+  Грабли и урок - `docs/grabli.md` п. 21, `docs/agent-lessons.md` урок 31.
 
 ## 11. История и контекст
 

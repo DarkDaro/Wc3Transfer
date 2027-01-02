@@ -41,6 +41,10 @@ description: "МАСТЕР-заметка по Утилите Трансфер (
   все галочки подокон и главного окна читаются из конфига карты и
   пишутся в него; окно «Обновить с GitHub...» сохраняет файлы
   пользователя через `app_update` и шагом 7/7 проверяет `tool_integrity.py`.
+  Вкладка «Аудит»: 8 кнопок-аудитов, включая «Аудит распаковки...»
+  (`tool_map_audit.py unpack`, донор/сдвиг/`--repair`). Вёрстка:
+  `tests/audit_gui_layout.py` проверяет все 51 кнопку-окно и 171 кнопку
+  (197 с на Windows; этапы `--phase A|B`, `--step tabs|buttons|windows`).
 - `tool_integrity.py`: полные регистры CORE (17) / TOOLS_MIN (35) /
   AUX_STAGES (6) / BATS (18) / BATS_ANSI (4) / BATS_OWNER / GATES (6) /
   GATES_AUX (4), 37 правил согласованности; карта
