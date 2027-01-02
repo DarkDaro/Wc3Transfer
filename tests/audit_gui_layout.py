@@ -5,7 +5,7 @@
 #   Xvfb :99 -screen 0 1600x1000x24;  DISPLAY=:99 python3 tests/audit_gui_layout.py
 #   Xvfb :99 -screen 0 1024x640x24;   DISPLAY=:99 python3 tests/audit_gui_layout.py
 # Отчёт: окно шире/выше 96% экрана или уехало за край = FAIL.
-import io, os, sys, json, time, shutil, tempfile, traceback
+import ast, io, os, sys, json, time, shutil, tempfile, traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
@@ -21,6 +21,118 @@ from audit_gui_buttons_map import SCHEMA
 
 TMP = tempfile.mkdtemp(prefix='audit_layout_')
 fails = []
+
+# 02.01: все кнопки-окна главного окна (обновлять вместе с SCHEMA).
+# Полнота списка проверяется по коду GUI в check_openers_coverage().
+OPENERS = [
+    ('b_mapdiag', 'Диагностика карты'),
+    ('b_codechk', 'Код (JASS)'),
+    ('b_cjasschk', 'CJass'),
+    ('b_iconchk', 'Иконки'),
+    ('b_dupchk', 'Дубли'),
+    ('b_garbchk', 'Мусор'),
+    ('b_w3rchk', 'w3r'),
+    ('b_buildchk', 'Сборка'),
+    ('b_jcheck', 'JASS2'),
+    ('b_pjasschk', 'pjass'),
+    ('b_lmlchk', 'Каталог .lml'),
+    ('b_preflight', 'Префлайт карты'),
+    ('b_implim', 'Лимиты импортов'),
+    ('b_monodiff', 'Монолит vs дерево'),
+    ('b_cleanup', 'Чистка объектов'),
+    ('b_trigclean', 'Чистка триггеров'),
+    ('b_gdedup', 'Дедуп глобалов'),
+    ('b_umodels', 'Неисп. модели'),
+    ('b_charclean', 'Символы: чистка'),
+    ('b_catfix', 'Каталог .lml: ремонт'),
+    ('b_varfix', 'Глобалки .lml: ремонт'),
+    ('b_parenfix', 'Скобки .j: починить'),
+    ('b_escfix', 'Эскейпы lni: починить'),
+    ('b_thenfix', 'Then в if: починить'),
+    ('b_eolfix', 'EOL .j (CRLF): починить'),
+    ('b_baknew', 'Бэкап карты'),
+    ('b_bakrestore', 'Восстановить из бэкапа'),
+    ('b_ggfix', 'gg_ null: починить'),
+    ('b_rawconv', 'Конверт равкодов'),
+    ('b_deob', 'Деобфускация'),
+    ('b_import_trig', 'Импорт триггеров'),
+    ('b_split_mono', 'Распил монолита'),
+    ('b_shift_coords', 'Сдвиг координат'),
+    ('b_tileref', 'Справочник тайлов'),
+    ('b_setedit', 'Редактор набора'),
+    ('b_testmap', 'Тест-карта'),
+    ('b_triggers', 'Триггеры...'),
+    ('b_preset_save', 'Свой пресет'),
+    ('b_w3o', 'Объекты .w3o -> JSON'),
+    ('b_integrity', 'Целостность приложения'),
+    ('b_dictchk', 'Словари: статус'),
+    ('b_dictfix', 'Докачка словарей'),
+    ('b_update', 'Обновление с GitHub'),
+    ('b_au_coords', 'Аудит: координаты'),
+    ('b_au_bounds', 'Аудит: границы'),
+    ('b_au_state', 'Аудит: сдвиг'),
+    ('b_au_units', 'Аудит: юниты'),
+    ('b_au_regions', 'Аудит: области'),
+    ('b_au_codes', 'Аудит: равкоды'),
+    ('b_au_config', 'Аудит: конфиг'),
+    ('b_au_unpack', 'Аудит распаковки'),
+]
+
+
+def check_openers_coverage():
+    """02.01: каждая кнопка-окно из GUI должна быть в OPENERS (иначе
+    новое окно остаётся без проверки размера/открытия)."""
+    import audit_gui_buttons_map as _bmap
+    src = io.open(os.path.join(REPO, 'transfer_gui_ctk.py'),
+                  encoding='utf-8').read()
+    real, _methods, _windows = _bmap._extract(src)
+    tree = ast.parse(src)
+    cls = next(n for n in tree.body
+               if isinstance(n, ast.ClassDef) and n.name == 'App')
+    wopen = set()
+    for fn in cls.body:
+        if not isinstance(fn, ast.FunctionDef):
+            continue
+        for n in ast.walk(fn):
+            if isinstance(n, ast.Call):
+                f = n.func
+                if isinstance(f, ast.Attribute) and f.attr in (
+                        '_diag_window', 'CTkToplevel'):
+                    wopen.add(fn.name)
+                    break
+                if isinstance(f, ast.Name) and f.id == 'CTkToplevel':
+                    wopen.add(fn.name)
+                    break
+    diag_sel = set()
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) \
+                and n.func.attr == '_diag_window':
+            for a in n.args:
+                if isinstance(a, ast.Lambda):
+                    m = _bmap._method_call(a.body)
+                    if m:
+                        diag_sel.add(m)
+    need = set()
+    for name, r in real.items():
+        sel = r['sel']
+        if sel in wopen or sel in diag_sel:
+            need.add(name)
+    have = {a for a, _n in OPENERS}
+    miss = sorted(need - have)
+    extra = sorted(have - need)
+    print('=== полнота списка окон: кнопок-окон %d, в OPENERS %d'
+          % (len(need), len(have)))
+    for a in miss:
+        fails.append('окно %s не проверяется в audit_gui_layout: '
+                     'добавь в OPENERS' % a)
+        print('  FAIL нет в OPENERS: %s' % a)
+    for a in extra:
+        fails.append('OPENERS: лишняя кнопка %s (окна нет в GUI)' % a)
+        print('  FAIL лишняя в OPENERS: %s' % a)
+    dup = sorted({a for a, _n in OPENERS if [x for x, _y in OPENERS].count(a) > 1})
+    for a in dup:
+        fails.append('OPENERS: дубль %s' % a)
+        print('  FAIL дубль в OPENERS: %s' % a)
 
 cfg = json.load(io.open(os.path.join(REPO, 'configs', 'transfer_config.json'), 'rb'))
 cfg['source'] = os.path.join(TMP, 'A')
@@ -524,37 +636,6 @@ def probe_windows(app, tag):
     probe_buttons(app, tag)
 
     # подокна: открываем командами кнопок
-    openers = [
-        ('b_mapdiag', 'Диагностика карты'),
-        ('b_cjasschk', 'CJass'),
-        ('b_codechk', 'Код (JASS)'),
-        ('b_iconchk', 'Иконки'),
-        ('b_dupchk', 'Дубли'),
-        ('b_garbchk', 'Мусор'),
-        ('b_w3rchk', 'w3r'),
-        ('b_buildchk', 'Сборка'),
-        ('b_umodels', 'Неисп. модели'),
-        ('b_trigclean', 'Чистка триггеров'),
-        ('b_triggers', 'Триггеры...'),
-        ('b_cleanup', 'Чистка объектов'),
-        ('b_deob', 'Деобфускация'),
-        ('b_rawconv', 'Конверт равкодов'),
-        ('b_split_mono', 'Распил монолита'),
-        ('b_import_trig', 'Импорт триггеров'),
-        ('b_testmap', 'Тест-карта'),
-        ('b_setedit', 'Редактор набора'),
-        ('b_preset_save', 'Свой пресет'),
-        ('b_baknew', 'Бэкап карты'),
-        ('b_bakrestore', 'Восстановить из бэкапа'),
-        ('b_ggfix', 'gg_ null: починить'),
-        ('b_au_coords', 'Аудит: координаты'),
-        ('b_au_bounds', 'Аудит: границы'),
-        ('b_au_state', 'Аудит: сдвиг'),
-        ('b_au_units', 'Аудит: юниты'),
-        ('b_au_regions', 'Аудит: области'),
-        ('b_au_codes', 'Аудит: равкоды'),
-        ('b_au_config', 'Аудит: конфиг'),
-    ]
     before = []
     stack = [app]
 
@@ -565,7 +646,7 @@ def probe_windows(app, tag):
 
     walk(app, before)
     before = {w for w in before if isinstance(w, ctk.CTkToplevel)}
-    for attr, name in openers:
+    for attr, name in OPENERS:
         btn = getattr(app, attr, None)
         if btn is None:
             print('  [SKIP] %s: кнопки нет' % name)
@@ -601,6 +682,7 @@ def probe_windows(app, tag):
 
 
 try:
+    check_openers_coverage()
     app = tg.App()
     pump(app)
     probe_windows(app, 'A')
@@ -611,7 +693,7 @@ try:
     app2 = tg.App()
     pump(app2)
     app2.geometry('900x540')
-    pump(app, 2)
+    pump(app2, 2)
     probe_windows(app2, 'B(900x540)')
     quiesce(app2)
     app2.destroy()

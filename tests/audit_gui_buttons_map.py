@@ -129,6 +129,7 @@ SCHEMA = [
     ('b_au_regions',  'Аудит', None, '_cmd_audit_regions'),
     ('b_au_codes',    'Аудит', None, '_cmd_audit_codes'),
     ('b_au_config',   'Аудит', None, '_cmd_audit_config'),
+    ('b_au_unpack',   'Аудит', None, '_cmd_audit_unpack'),
 ]
 
 GRID_GROUPS = {'Проверка и чистка', 'Чистка и ремонт',

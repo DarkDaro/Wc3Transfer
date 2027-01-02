@@ -46,7 +46,7 @@ import tool_move_area as tma  # 31.12 (v6.23.0): перенос блоков и�
 # 07.11: версия приложения — в заголовке окна, шапке и на вкладке
 # «Настройки». Правило: любое изменение transfer_gui_ctk.py повышает
 # версию (фича — второй разряд, фикс/правка — третий) в том же коммите.
-APP_VERSION = '6.30.1'
+APP_VERSION = '6.31.0'
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # 02.01 (v6.26.0): конфиги приложения — в подпапке configs/
@@ -4381,6 +4381,30 @@ class App(ctk.CTk):
         self.b_au_config.grid(row=3, column=0, sticky="ew", padx=(0, 4), pady=3)
         Tooltip(self.b_au_config, "Сводка ключей конфига переноса и EXTRA-ключи.")
 
+        self.b_au_unpack = ctk.CTkButton(
+            arow, text="Аудит распаковки...", height=32,
+            command=lambda: self._diag_window(
+                'au_unpack', 'Аудит распаковки lni-карты',
+                [('Карта (lni, распакованная):',
+                  lambda: self.e_tgt.get().strip(), 'dir',
+                  'Корень lni-карты после --unpack w3x2lni.'),
+                 ('Донор (для --repair областей, необяз.):',
+                  lambda: self.e_src.get().strip(), 'dir',
+                  'Карта-донор: с --repair добирает области w3r.'),
+                 ('Сдвиг DX,DY (для --repair, пусто = 0,0):', '', 'text',
+                  'Например: 14080,512')],
+                lambda v: self._cmd_audit_unpack(v),
+                note='Аудит распакованной lni-карты перед сборкой: структура, '
+                     'EOL .j, области, ссылки и импорт.',
+                extra=('Починить (--repair)',
+                       lambda v: self._cmd_audit_unpack(v, repair=True),
+                       'Починить EOL .j (CRLF) и добрать области от донора?\n'
+                       'План без записи — кнопка «Проверить» выше.')))
+        self.b_au_unpack.grid(row=3, column=1, sticky="ew", padx=(4, 0), pady=3)
+        Tooltip(self.b_au_unpack, "Аудит распакованной lni-карты перед сборкой:\n"
+                                  "структура, EOL .j, области, ссылки и импорт;\n"
+                                  "--repair чинит EOL и добирает области от донора.")
+
         # --- статусбар ---
         # 22.10 (UI): перенесён выше вкладок (до них по порядку паковки).
 
@@ -7408,6 +7432,22 @@ class App(ctk.CTk):
             raise ValueError('Укажи JSON-конфиг (или несколько через «;»).')
         return [sys.executable, '-u',
                 os.path.join(HERE, 'tool_map_audit.py'), 'config'] + paths
+
+    def _cmd_audit_unpack(self, vals, repair=False):
+        mp = (vals[0] if vals else '').strip().strip('"')
+        if not mp:
+            raise ValueError('Укажи карту (корень lni-папки).')
+        cmd = [sys.executable, '-u',
+               os.path.join(HERE, 'tool_map_audit.py'), 'unpack', mp]
+        dn = (vals[1] if len(vals) > 1 else '').strip().strip('"')
+        if dn:
+            cmd += ['--donor', dn]
+        sh = (str(vals[2]).strip() if len(vals) > 2 else '')
+        if sh:
+            cmd += ['--shift', sh]
+        if repair:
+            cmd.append('--repair')
+        return cmd
 
     def _cmd_cjass_check(self, vals):
         # 05.11 (аудит): кнопка «CJass: проверить...» ссылалась на

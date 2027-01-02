@@ -33,7 +33,7 @@ for fl in ('--map', '--shift', '--backup-dir', '--diff', '--donor',
            '--mapping', '--expect', '--trigger', '--find', '--selftest'):
     check('--help содержит %s' % fl, fl in (p.stdout or ''))
 for mode in ('coords', 'bounds', 'state', 'units', 'regions', 'codes',
-             'config'):
+             'config', 'unpack'):
     check('--help содержит режим %s' % mode, mode in (p.stdout or ''))
 
 # 3. Разбор пары DX,DY.

@@ -1,5 +1,26 @@
 # Список изменений Wc3Transfer
 
+## 02.01 - gui: вкладка «Аудит» получила аудит распаковки — v6.31.0
+
+- `transfer_gui_ctk.py`: кнопка `b_au_unpack` «Аудит распаковки...» на
+  вкладке «Аудит» — окно `_diag_window('au_unpack', ...)` с полями
+  «Карта (lni)», «Донор» и «Сдвиг DX,DY», кнопка «Починить (--repair)»
+  с подтверждением; билдер `_cmd_audit_unpack` собирает
+  `tool_map_audit.py unpack` с `--donor`/`--shift`/`--repair`, пустая
+  карта — `ValueError`. Версия 6.31.0, счётчики 87 кнопок / 26 подокон.
+- `tests/smoke_gui.py`: проверка кнопки и окна `b_au_unpack`, проход
+  «Проверить» по всем 8 окнам вкладки «Аудит» (команда доходит до
+  `tool_map_audit.py <режим>`), проверка билдеров `_cmd_audit_*`,
+  `_cmd_shift_coords`, `_cmd_w3o_to_json`, `_cmd_j_eol_fix`.
+- `tests/audit_gui_layout.py`: `OPENERS` расширен с 29 до 51 кнопки-окна
+  (все 26 подокон, диагностические `_diag_window` и оба бэкапа), гейт
+  полноты `check_openers_coverage()` по AST — новое окно без записи в
+  `OPENERS` = ПРОВАЛ.
+- `tests/test_tool_map_audit.py`: `--help` проверяет режим `unpack`.
+- `docs/gui_buttons_map.md` (87 кнопок, 8 кнопок «Аудита»),
+  `GUI_GUIDE.md`, `README.md`, `README_EN.md`, `PROJECT_MAP.md`,
+  `DEVELOPMENT.md`, `docs/overview.md`, `docs/project-wc3transfer.md`.
+
 ## 02.01 - мета: гейты и тесты покрытия utils, путей configs и счётчиков
 
 - `tests/test_cli_parity.py` (часть D): `--help` всех `utils/*.py` и

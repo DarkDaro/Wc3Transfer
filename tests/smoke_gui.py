@@ -249,7 +249,8 @@ try:
                        ('b_au_units', 'кнопка «Аудит: юниты» (22.12)'),
                        ('b_au_regions', 'кнопка «Аудит: области» (22.12)'),
                        ('b_au_codes', 'кнопка «Аудит: равкоды» (22.12)'),
-                       ('b_au_config', 'кнопка «Аудит: конфиг» (22.12)')):
+                       ('b_au_config', 'кнопка «Аудит: конфиг» (22.12)'),
+                       ('b_au_unpack', 'кнопка «Аудит распаковки» (02.01)')):
         check(hasattr(app, attr), 'виджет 04.11: %s (%s)' % (name, attr))
     cats = set(app.v_cmp_cats)
     check(cats == {'unit', 'ability', 'item', 'buff', 'upgrade'},
@@ -267,7 +268,7 @@ try:
               app.b_baknew, app.b_bakrestore, app.b_ggfix,
               app.b_au_coords, app.b_au_bounds, app.b_au_state,
               app.b_au_units, app.b_au_regions, app.b_au_codes,
-              app.b_au_config):
+              app.b_au_config, app.b_au_unpack):
         try:
             b.cget('command')()
             opened.append(((b.cget('text') or '')[:30], True))
@@ -291,6 +292,68 @@ try:
     pump(app, 2)
     for name, ok in opened:
         print('       окно: %s -> %s' % (name, 'OK' if ok is True else 'FAIL'))
+
+    # 4b) вкладка «Аудит»: окно -> «Проверить» -> команда tool_map_audit
+    print('=== смок GUI: Аудит — кнопка «Проверить» ===')
+    ran = []
+    _orig_rs = app._run_streamed
+    _orig_bg = app._bg
+
+    def _fake_rs(cmd, *a, **k):
+        ran.append(list(cmd))
+        return (0, 'ok')
+
+    app._run_streamed = _fake_rs
+    app._bg = lambda fn, done=None: (done(fn()) if done else fn())
+    audit_cases = [
+        ('au_coords', 'b_au_coords', 'coords'),
+        ('au_bounds', 'b_au_bounds', 'bounds'),
+        ('au_state', 'b_au_state', 'state'),
+        ('au_units', 'b_au_units', 'units'),
+        ('au_regions', 'b_au_regions', 'regions'),
+        ('au_codes', 'b_au_codes', 'codes'),
+        ('au_config', 'b_au_config', 'config'),
+        ('au_unpack', 'b_au_unpack', 'unpack'),
+    ]
+    try:
+        for key, attr, mode in audit_cases:
+            before_n = len(ran)
+            try:
+                getattr(app, attr).cget('command')()
+                pump(app, 2)
+                win = app._win_existing(key)
+                check(win is not None, 'аудит: окно %s открылось' % key)
+                if win is None:
+                    continue
+                ws2 = []
+                walk(win, ws2)
+                bchk = next((w for w in ws2 if isinstance(w, ctk.CTkButton)
+                             and (w.cget('text') or '').strip() == 'Проверить'),
+                            None)
+                check(bchk is not None,
+                      'аудит %s: кнопка «Проверить» на месте' % key)
+                if bchk is not None:
+                    bchk.cget('command')()
+                    pump(app, 2)
+                    cmd = ran[-1] if len(ran) > before_n else None
+                    ok = (bool(cmd) and cmd[2].endswith('tool_map_audit.py')
+                          and cmd[3] == mode)
+                    check(ok, 'аудит %s: «Проверить» -> %s' % (
+                        key, cmd[2:] if cmd else 'команда не собрана'))
+                try:
+                    win.destroy()
+                except Exception:
+                    pass
+                pump(app, 1)
+                try:
+                    app._subwins.pop(key, None)
+                except Exception:
+                    pass
+            except Exception as e:
+                check(False, 'аудит %s: сбой: %r' % (key, e))
+    finally:
+        app._run_streamed = _orig_rs
+        app._bg = _orig_bg
 
     # 5) билдеры команд
     try:
@@ -400,6 +463,88 @@ try:
                   % fn.__name__)
         except Exception as e:
             check(False, '%s: не тот тип ошибки: %r' % (fn.__name__, e))
+
+    # 5b) билдеры вкладки «Аудит» и новых окон (02.01)
+    audit_builders = [
+        (app._cmd_audit_coords, ['C:/M1'],
+         ['tool_map_audit.py', 'coords', 'C:/M1'], {}),
+        (app._cmd_audit_bounds, ['C:/M1', 'C:/MAP', '10,20'],
+         ['tool_map_audit.py', 'bounds', 'C:/M1',
+          '--map', 'C:/MAP', '--shift', '10,20'], {}),
+        (app._cmd_audit_state, ['C:/M1', 'C:/BK', '8'],
+         ['tool_map_audit.py', 'state', 'C:/M1',
+          '--backup-dir', 'C:/BK', '--diff', '8'], {}),
+        (app._cmd_audit_units, ['C:/M1', 'C:/D', 'C:/map.json', '1,2'],
+         ['tool_map_audit.py', 'units', 'C:/M1', '--donor', 'C:/D',
+          '--mapping', 'C:/map.json', '--expect', '1,2'], {}),
+        (app._cmd_audit_regions, ['C:/M1', 'C:/D', 'C:/J'],
+         ['tool_map_audit.py', 'regions', 'C:/M1',
+          '--donor', 'C:/D', '--trigger', 'C:/J'], {}),
+        (app._cmd_audit_codes, ['C:/J', 'C:/M1; C:/M2', 'C:/map.json'],
+         ['tool_map_audit.py', 'codes', 'C:/J', 'C:/M1', 'C:/M2',
+          '--mapping', 'C:/map.json'], {}),
+        (app._cmd_audit_config, ['C:/c1.json; C:/c2.json'],
+         ['tool_map_audit.py', 'config', 'C:/c1.json', 'C:/c2.json'], {}),
+        (app._cmd_audit_unpack, ['C:/M1', 'C:/D', '10,20'],
+         ['tool_map_audit.py', 'unpack', 'C:/M1',
+          '--donor', 'C:/D', '--shift', '10,20'], {}),
+        (app._cmd_audit_unpack, ['C:/M1'],
+         ['tool_map_audit.py', 'unpack', 'C:/M1', '--repair'],
+         {'repair': True}),
+    ]
+    for fn, vals, tail, kw in audit_builders:
+        try:
+            cmd = fn(vals, **kw)
+            ok = (cmd[0] == sys.executable
+                  and cmd[2].endswith(tail[0]) and cmd[3:] == tail[1:])
+            check(ok, '%s%s: CLI собран: %s'
+                  % (fn.__name__, '(%s)' % ','.join('%s=%s' % kv for kv in
+                                                    sorted(kw.items()))
+                     if kw else '', cmd[2:]))
+        except Exception as e:
+            check(False, '%s%s упал: %r'
+                  % (fn.__name__, repr(kw) if kw else '', e))
+        try:
+            fn([''])
+            check(False, '%s: пустая карта должна давать ValueError'
+                  % fn.__name__)
+        except ValueError:
+            check(True, '%s: пустая карта -> ValueError (как задумано)'
+                  % fn.__name__)
+        except Exception as e:
+            check(False, '%s: не тот тип ошибки: %r' % (fn.__name__, e))
+    try:
+        cmd = app._cmd_audit_unpack(['C:/M1', '', ''])
+        check('--donor' not in cmd and '--shift' not in cmd
+              and cmd[3] == 'unpack',
+              '_cmd_audit_unpack: пустые донор/сдвиг не добавляются')
+    except Exception as e:
+        check(False, '_cmd_audit_unpack (пустые опции) упал: %r' % e)
+    try:
+        cmd = app._cmd_shift_coords(['C:/M1', '10', '20'],
+                                    vars_=True, apply_=True)
+        ok = (cmd[2].endswith('tool_shift_coords.py')
+              and cmd[3:5] == ['C:/M1', '--dx']
+              and cmd[-2:] == ['--vars', '--apply'])
+        check(ok, '_cmd_shift_coords: CLI собран: %s' % cmd[2:])
+    except Exception as e:
+        check(False, '_cmd_shift_coords упал: %r' % e)
+    try:
+        cmd = app._cmd_w3o_to_json(['C:/a.w3o', 'C:/out'],
+                                   pretty=True, delta=True, base=False)
+        ok = (cmd[2].endswith('tool_w3o_to_json.py')
+              and cmd[3:] == ['C:/a.w3o', '-o', 'C:/out', '--pretty',
+                              '--delta', '--no-base'])
+        check(ok, '_cmd_w3o_to_json: CLI собран: %s' % cmd[2:])
+    except Exception as e:
+        check(False, '_cmd_w3o_to_json упал: %r' % e)
+    try:
+        cmd = app._cmd_j_eol_fix(['C:/M1'], lf_only=True, apply_=True)
+        ok = (cmd[2].endswith('tool_j_eol_fix.py')
+              and cmd[3:] == ['C:/M1', '--lf-only', '--apply'])
+        check(ok, '_cmd_j_eol_fix: CLI собран: %s' % cmd[2:])
+    except Exception as e:
+        check(False, '_cmd_j_eol_fix упал: %r' % e)
 
     # 6) E2E «Сравнить»
     print('=== смок GUI (репо): «Сравнить» ===')

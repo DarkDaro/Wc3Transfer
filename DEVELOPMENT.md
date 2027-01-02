@@ -490,7 +490,7 @@ UFS (`configs/ufs_config.json`, `--allow-naked-donor`, offset
       (TOOLS_MIN) или `.bat` (BATS/BATS_ANSI/BATS_OWNER) без регистрации —
       ПРОВАЛ; гейты GUI сверяются с `AUDITS` в `test_gui_audits.py`,
       вспомогательные `audit_`/`e2e_`/`smoke_gui` — в `GATES_AUX`.
-    - **Схема кнопок**: `docs/gui_buttons_map.md` — все 86 кнопок
+    - **Схема кнопок**: `docs/gui_buttons_map.md` — все 87 кнопок
       `self.b_*` по группам (grid: Проверка и чистка 0-14, Чистка и ремонт
       0-11, Бэкап 0-2, Триггеры и код 0-4, Отчёты 0-1; pack: Перенос-1/2,
       Геометрия, Сравнение, Верификация, Карты, Код, Набор выбора, Пресеты,

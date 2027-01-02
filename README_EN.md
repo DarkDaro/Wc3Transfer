@@ -21,7 +21,7 @@ checks and repairs a single map without a donor.
   `.ini`, braces, escapes and rawcodes; backup and restore.
 - **Map comparison:** diff of objects and files between two lni maps,
   target snapshots before/after a run.
-- **GUI:** CustomTkinter, 7 tabs, 86 buttons, 26 windows, section navigator,
+- **GUI:** CustomTkinter, 7 tabs, 87 buttons, 26 windows, section navigator,
   themes, path history, toast notifications.
 - **Reproducibility:** repeatable run scenarios, `--skip-stage`, stage and
   tool time limits, application integrity checks.

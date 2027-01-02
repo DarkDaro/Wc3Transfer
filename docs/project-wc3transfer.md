@@ -26,7 +26,7 @@
 - Этапы пайплайна: registry → deps → import → mapping → tables → code →
   code_cut → globals → geometry → testspawn → verify; режим раскладки
   кода: `code.folders` = "flat" | "folders".
-- Состояние (02.01.2027): GUI v6.30.1 (86 кнопок, 26 подокон), 71 тест;
+- Состояние (02.01.2027): GUI v6.31.0 (87 кнопок, 26 подокон), 71 тест;
   конвертер `.w3o -> JSON` (`tool_w3o_to_json.py`, окно GUI), звуки в
   `sound/`, `code.disable_triggers` (Disab), run-логи и `verify_counts.json`,
   сценарий чистого прогона `scripts/scenarios/lowwwwtest_clean.json`

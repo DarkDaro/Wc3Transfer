@@ -37,12 +37,12 @@ def _write(path, text):
 def main():
     tmp = tempfile.mkdtemp(prefix='gui_buttons_map_')
     try:
-        # A. рабочий комплект: 86 кнопок, 26 подокон, 0 расхождений
+        # A. рабочий комплект: 87 кнопок, 26 подокон, 0 расхождений
         problems, stats = A.check()
         _check('A1 0 расхождений на рабочем дереве', not problems,
                '; '.join(problems[:5]))
-        _check('A2 схема == код == 86 кнопок', stats['schema'] == 86
-               and stats['code'] == 86, repr(stats))
+        _check('A2 схема == код == 87 кнопок', stats['schema'] == 87
+               and stats['code'] == 87, repr(stats))
         _check('A3 подокон 26', stats['windows'] == 26, repr(stats))
 
         doc = open(DOC, encoding='utf-8').read()
@@ -77,7 +77,7 @@ def main():
 
         # E. устаревшее число кнопок в заголовке
         p = os.path.join(tmp, 'doc_count.md')
-        _write(p, doc.replace('## Группы и кнопки (86 шт.',
+        _write(p, doc.replace('## Группы и кнопки (87 шт.',
                               '## Группы и кнопки (85 шт.'))
         problems, _s = A.check(doc_path=p)
         _check('E1 неверное число кнопок в заголовке ловится',
@@ -96,7 +96,7 @@ def main():
         _check('F1 кнопка в коде вне схемы ловится',
                any('b_fake_unreg' in pr and 'НЕТ в схеме' in pr
                    for pr in problems), repr(problems[:3]))
-        _check('F2 счётчик кода вырос до 87', stats['code'] == 87,
+        _check('F2 счётчик кода вырос до 88', stats['code'] == 88,
                repr(stats))
 
         # G. селектор в коде разошёлся со схемой
