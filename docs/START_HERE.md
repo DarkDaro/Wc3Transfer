@@ -9,8 +9,9 @@
 ## 1. Что нужно установить и принести
 
 В репозитории уже лежат: код и тесты, `configs/`, `scripts/scenarios/`,
-`dictionaries/`, `CODE-UFS/` (53 `.j`, уже со сдвигом UFS), `template/`
-(включая `template/meta/*.slk` и `template/Custom`), `Parser/` (pjass).
+`dictionaries/`, `CODE-UFS/` (53 `.j`, уже со сдвигом UFS), `template/Custom`
+и `template/Melee` (пребылд-таблицы), `Parser/` (pjass). Каталог
+`template/meta/*.slk` в git не входит (см. таблицу ниже).
 
 Вне репозитория нужны (большие файлы и карты в git не входят):
 
@@ -21,6 +22,7 @@
 | Донор NoobLife | `C:/AgentLetta/NoobLife_v2.7f_final` | 5.6 МБ | шаг 5, `configs/LIA.json` |
 | Донор LG (SG) | `C:/AgentLetta/LG_v_0.9112dev` | 12.6 МБ | шаг 6, `configs/transfer_config2.json` |
 | prebuilt Custom | `G:\w3x2lni_enUS_v2.7.2\data\ruRU-1.26.0\prebuilt\Custom` | - | `mapping.prebuilt_dir` всех конфигов |
+| Мета-таблицы `.w3o` | `C:/AgentLetta/scripts/transfer/template/meta` (6 `*MetaData.slk`) | 0.3 МБ | только `tool_w3o_to_json.py`; скопировать из `data/ruRU-1.26.0/mpq/Units` (Ability, Abilitybuff, Destructable, Unit, Upgrade) и `mpq/Doodads` (Doodad) |
 | Чистая база LOWWWWTEST | `C:/AgentLetta/LOWWWWTEST_backups/20270102-021501_00_clean` | 109.9 МБ | восстановление приёмника перед прогоном |
 | Приёмник | `C:/AgentLetta/LOWWWWTEST` | 117.3 МБ | рабочая lni-карта после прогона |
 | w3x2lni 2.7.2 | `C:/w3x2lni_enUS_v2.7.2` или `G:/w3x2lni_enUS_v2.7.2` | - | доноры/prebuilt и сборка `.w3x` пользователем |

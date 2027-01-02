@@ -21,8 +21,8 @@ JASS-код, ассеты и геометрию между картами, а т
   `.ini`, скобок, эскейпов и равкодов; бэкап и восстановление.
 - **Сравнение карт:** дифф объектов и файлов двух lni-карт, снапшоты
   приёмника до/после прогона.
-- **GUI:** CustomTkinter, 7 вкладок, 81 кнопка, навигатор секций, темы,
-  история путей, toast-уведомления.
+- **GUI:** CustomTkinter, 7 вкладок, 86 кнопок, 26 подокон, навигатор
+  секций, темы, история путей, toast-уведомления.
 - **Воспроизводимость:** повторяемые сценарии прогона, `--skip-stage`,
   лимиты времени этапов и инструментов, проверка целостности приложения.
 - **Обновление и словари:** YAML-словари с пользовательскими оверлеями,
@@ -59,7 +59,8 @@ python transfer_run.py --plan       # план без изменений
 | `python transfer_run.py --all` | боевой прогон с докаткой |
 | `python transfer_run.py --stage code` | один этап |
 | `python transfer_run.py --loop\|--remap\|--rollback\|--status` | цикл, пересчёт маппинга, откат, статус |
-| `python scripts/run_scenario.py lowwww_clean` | повторяемый сценарий |
+| `python scripts/run_scenario.py lowwwwtest_clean` | чистый прогон LOWWWWTEST |
+| `python scripts/run_scenario.py lowwww_clean` | исторический сценарий LOWWWW |
 | `python tool_preflight.py <карта>` | префлайт перед сборкой |
 | `python build_exe.py` | сборка `dist/Wc3Transfer.exe` |
 
@@ -118,26 +119,28 @@ py -3.14 transfer_run.py --config configs/transfer_config2.json --reset --remap 
 
 ```bash
 # 1. Проверить конфиг и показать план
-python transfer_run.py --config transfer_config.json --check
-python transfer_run.py --config transfer_config.json --plan
+python transfer_run.py --config configs/transfer_config.json --check
+python transfer_run.py --config configs/transfer_config.json --plan
 
 # 2. Сухой прогон, затем боевой
-python transfer_run.py --config transfer_config.json --dry-run
-python transfer_run.py --config transfer_config.json --all
+python transfer_run.py --config configs/transfer_config.json --dry-run
+python transfer_run.py --config configs/transfer_config.json --all
 
 # 3. Один этап и верификация
-python transfer_run.py --config transfer_config.json --stage code
-python transfer_run.py --config transfer_config.json --verify
+python transfer_run.py --config configs/transfer_config.json --stage code
+python transfer_run.py --config configs/transfer_config.json --verify
 
-# 4. Повторяемый сценарий карты LOWWWW
+# 4. Повторяемые сценарии (текущий LOWWWWTEST и исторический LOWWWW)
+python scripts/run_scenario.py lowwwwtest_clean --skip-heavy
 python scripts/run_scenario.py lowwww_clean --skip-heavy
 
 # 5. Префлайт и обслуживание
 python tool_preflight.py C:/AgentLetta/LOWWWW
 python tool_map_diag.py C:/AgentLetta/LOWWWW
 
-# 6. Справка и пересборка exe
+# 6. Справка, .w3o -> JSON и пересборка exe
 python tool_then_fix.py --help
+python tool_w3o_to_json.py --help
 python build_exe.py --help
 ```
 

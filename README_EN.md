@@ -21,8 +21,8 @@ checks and repairs a single map without a donor.
   `.ini`, braces, escapes and rawcodes; backup and restore.
 - **Map comparison:** diff of objects and files between two lni maps,
   target snapshots before/after a run.
-- **GUI:** CustomTkinter, 7 tabs, 81 buttons, section navigator, themes,
-  path history, toast notifications.
+- **GUI:** CustomTkinter, 7 tabs, 86 buttons, 26 windows, section navigator,
+  themes, path history, toast notifications.
 - **Reproducibility:** repeatable run scenarios, `--skip-stage`, stage and
   tool time limits, application integrity checks.
 - **Updates and dictionaries:** YAML dictionaries with user overlays,
@@ -104,16 +104,16 @@ agent never runs w3x2lni.
 
 ```bash
 # 1. Check config and show the plan
-python transfer_run.py --config transfer_config.json --check
-python transfer_run.py --config transfer_config.json --plan
+python transfer_run.py --config configs/transfer_config.json --check
+python transfer_run.py --config configs/transfer_config.json --plan
 
 # 2. Dry run, then live run
-python transfer_run.py --config transfer_config.json --dry-run
-python transfer_run.py --config transfer_config.json --all
+python transfer_run.py --config configs/transfer_config.json --dry-run
+python transfer_run.py --config configs/transfer_config.json --all
 
 # 3. Single stage and verification
-python transfer_run.py --config transfer_config.json --stage code
-python transfer_run.py --config transfer_config.json --verify
+python transfer_run.py --config configs/transfer_config.json --stage code
+python transfer_run.py --config configs/transfer_config.json --verify
 
 # 4. Repeatable scenarios
 python scripts/run_scenario.py lowwwwtest_clean --skip-heavy
@@ -123,8 +123,9 @@ python scripts/run_scenario.py lowwww_clean --skip-heavy
 python tool_preflight.py C:/AgentLetta/LOWWWW
 python tool_map_diag.py C:/AgentLetta/LOWWWW
 
-# 6. Help and exe rebuild
+# 6. Help, .w3o -> JSON and exe rebuild
 python tool_then_fix.py --help
+python tool_w3o_to_json.py --help
 python build_exe.py --help
 ```
 

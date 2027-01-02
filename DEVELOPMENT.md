@@ -38,7 +38,7 @@ python transfer_run.py --status      # состояние
 python transfer_run.py --reset       # сброс прогресса для текущей пары
 python transfer_run.py --config X.json   # другой конфиг (другая пара карт)
 python transfer_run.py --skip-stage verify --all   # отключить этап на один прогон (можно несколько)
-python scripts/run_scenario.py lowwww_clean --skip-heavy   # повторяемый сценарий (--list, --only, --from, --keep-going)
+python scripts/run_scenario.py lowwwwtest_clean --skip-heavy   # чистый прогон LOWWWWTEST (--list, --only, --from, --keep-going)
 ```
 
 ### GUI
@@ -148,6 +148,7 @@ destructable-нативы дают destructable-ID; при неопознанн�
 | `tool_trigger_check.py` | единая проверка сборки триггеров: баланс, дубли, `InitTrig`, сверка с `catalog.lml`, опциональный pjass («Сборка: проверить триггеры...») |
 | `tool_gg_null.py` | конверт битых `gg_*` в `null` только в кодовой зоне, с бэкапом; сироты пропускаются («gg_ null: починить...») |
 | `tool_map_backup.py` | полный бэкап/восстановление/откат монолита без конфига («Бэкап карты...», «Восстановить из бэкапа...») |
+| `tool_w3o_to_json.py` | `.w3o`/одиночный объектный файл -> каталог JSON по таблицам; полные поля по `*MetaData.slk` (`template/meta`) и базе `template/Custom/*.ini`; только чтение («Объекты .w3o -> JSON...») |
 | `make_manifest.py` | отчёт-манифест переноса; остальные одноразовые утилиты — в карантине (машинная папка `tools_once_24.10`, в гит не входит; правила — `archive/README.md`) |
 
 ### 5а. Обслуживание .lml-слоя и символов (v6.4.4–v6.5.0)
@@ -483,12 +484,12 @@ UFS (`configs/ufs_config.json`, `--allow-naked-donor`, offset
       (TOOLS_MIN) или `.bat` (BATS/BATS_ANSI/BATS_OWNER) без регистрации —
       ПРОВАЛ; гейты GUI сверяются с `AUDITS` в `test_gui_audits.py`,
       вспомогательные `audit_`/`e2e_`/`smoke_gui` — в `GATES_AUX`.
-    - **Схема кнопок**: `docs/gui_buttons_map.md` — все 81 кнопка
+    - **Схема кнопок**: `docs/gui_buttons_map.md` — все 86 кнопок
       `self.b_*` по группам (grid: Проверка и чистка 0-14, Чистка и ремонт
       0-11, Бэкап 0-2, Триггеры и код 0-4, Отчёты 0-1; pack: Перенос-1/2,
       Геометрия, Сравнение, Верификация, Карты, Код, Набор выбора, Пресеты,
       Настройки, Статусбар, Аудит) с pos, селектором и описанием; плюс все
-      25 подокон.
+      26 подокон.
     - **Гейт**: `tests/audit_gui_buttons_map.py` (23.12 v6.19.0, AST)
       сверяет схему, док и код — каждая кнопка `self.b_*` есть в схеме и
       доке (и наоборот), группа/pos/селектор совпадают, pos уникален в

@@ -26,15 +26,15 @@ description: "МАСТЕР-заметка по Утилите Трансфер (
   `python transfer_gui_ctk.py` или лаунчер `Утилита переноса.bat`
   (сверяется с GitHub и обновляет копию); CLI — `transfer_run.py`.
 
-## Состояние (24.12, v6.20.0)
+## Состояние (02.01.2027, v6.30.0)
 
 - 71 файл `tests/test_*.py` (CI — матрица 3.10–3.13), полный прогон —
   `bash scripts/run_tests.sh` или `python scripts/run_tests.py`; счётчик
   в README RU/ENG и доках сверяет гейт `test_integrity_registry` F2,
   покрытие корневых `.py` тестами — F1 (25.12); аудит покрытия/уроков —
   `docs/audit-2026-12-24-coverage-lessons.md`.
-- GUI v6.20.0: 7 вкладок (Ctrl+1…7, включая «Аудит»), 81 кнопка
-  `self.b_*` / 25 подокон (гейт `tests/audit_gui_buttons_map.py` на AST),
+- GUI v6.30.0: 7 вкладок (Ctrl+1…7, включая «Аудит»), 86 кнопок
+  `self.b_*` / 26 подокон (гейт `tests/audit_gui_buttons_map.py` на AST),
   все галочки подокон и главного окна читаются из конфига карты и
   пишутся в него; окно «Обновить с GitHub...» сохраняет файлы
   пользователя через `app_update` и шагом 7/7 проверяет `tool_integrity.py`.
@@ -77,8 +77,11 @@ description: "МАСТЕР-заметка по Утилите Трансфер (
   `docs/audit-2026-12-23-scripts-consistency.md`,
   `docs/audit-2026-12-24-coverage-lessons.md`,
   `docs/audit-2026-12-20-scripts-consistency-plan.md`.
-- Открыто: пересохранение LOWWWW в World Editor и сборка JASSHelper,
-  проверка в игре (TD-09); TD-10 и TD-26 — контроль.
+- Конвертер `.w3o -> JSON` (02.01): `tool_w3o_to_json.py`, окно GUI
+  «Объекты .w3o -> JSON...», `code.disable_triggers` (Disab), звуки в
+  `sound/`, run-логи и `verify_counts.json`.
+- Открыто: сборка `.w3x` из `LOWWWWTEST` пользователем и проверка в
+  редакторе/игре (TD-09); TD-10 и TD-26 — контроль.
 
 ## Состояние (по CHANGELOG репо, 25.10 — история)
 
@@ -107,7 +110,8 @@ description: "МАСТЕР-заметка по Утилите Трансфер (
 | --- | --- |
 | `python transfer_run.py --all` | Весь пайплайн; флаги `--plan --dry-run --stage X --loop --rollback --status --reset --remap --skip-stage STAGE` |
 | `python stage_<имя>.py <конфиг>` | Одиночный этап |
-| `python scripts/run_scenario.py lowwww_clean` | Повторяемый сценарий прогона (`--skip-heavy`, `--list`, `--only`, `--from`) |
+| `python scripts/run_scenario.py lowwwwtest_clean` | Чистый прогон LOWWWWTEST (`--skip-heavy`, `--list`, `--only`, `--from`) |
+| `python scripts/run_scenario.py lowwww_clean` | Исторический сценарий LOWWWW |
 
 CLI-нюансы: рабочие файлы живут рядом с конфигом (`cfg_dir()`), пары карт
 разводятся копиями конфига (`--config имя.json`). Dry-run НЕ меняет

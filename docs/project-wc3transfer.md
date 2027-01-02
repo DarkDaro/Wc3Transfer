@@ -25,19 +25,23 @@
 - Этапы пайплайна: registry → deps → import → mapping → tables → code →
   code_cut → globals → geometry → testspawn → verify; режим раскладки
   кода: `code.folders` = "flat" | "folders".
-- Состояние (25.12): GUI v6.20.0; 71 тест; `we_autogen.py` (префикс
-  автоген-функций World Editor при импорте/переносе кода), `tool_mapj_sync.py`
-  (синк `war3map.j` с w3r/doo), сценарий прогона `scripts/run_scenario.py`
-  + `scripts/scenarios/lowwww_clean.json`, `--skip-stage`; справка
-  `-h/--help` у всех пользовательских/служебных CLI; гейты покрытия
-  корневых модулей и счётчика тестов; прогон LOWWWW выполнен (verify
-  0 ошибок, 9 предупреждений), ждёт пересохранения в WE (подробности —
-  docs/roadmap.md, docs/overview.md, CHANGELOG.md,
-  docs/audit-2026-12-24-coverage-lessons.md).
+- Состояние (02.01.2027): GUI v6.30.0 (86 кнопок, 26 подокон), 71 тест;
+  конвертер `.w3o -> JSON` (`tool_w3o_to_json.py`, окно GUI), звуки в
+  `sound/`, `code.disable_triggers` (Disab), run-логи и `verify_counts.json`,
+  сценарий чистого прогона `scripts/scenarios/lowwwwtest_clean.json`
+  (UFS -> `CODE-UFS` -> лёд -> FW -> LIA -> SG -> контроль); живьём
+  проверен свежий прогон SG (verify 0 ошибок, 1611/1611 объектов, 875
+  ссылок), `LOWWWWTEST` готов к сборке пользователем. Перенос на другой
+  ПК: `docs/START_HERE.md` + `scripts/check_clean_setup.py`,
+  `scripts/prepare_clean_receiver.py`, `scripts/set_clean_paths.py`.
+  Подробности — `docs/roadmap.md`, `docs/overview.md`, `CHANGELOG.md`,
+  `docs/session-2027-01-02-clean-lowwwwtest.md`.
 - Редактор триггеров WC3 НЕ поддерживает вложенные папки, но поддерживает
   несколько папок верхнего уровня.
 - Диагностические скрипты (`_diag_*`, `_t_*`, `_patch_*`) — под gitignore,
-  не коммитятся. `template/` (32 МБ пребылд-таблиц) в репо, нужен пайплайну.
+  не коммитятся. `template/` (32 МБ пребылд-таблиц Custom/Melee) в репо,
+  нужен пайплайну; `template/meta/*.slk` в git не входит (нужен только
+  `tool_w3o_to_json.py`, копируется из w3x2lni).
 
 ## Порядок работы по Wc3Transfer (закреплено 27.10.2026)
 
