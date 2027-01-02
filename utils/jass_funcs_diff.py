@@ -13,7 +13,10 @@ import io
 import re
 import sys
 
-FUNC_RE = re.compile(r'\bfunction\s+([A-Za-z0-9_][A-Za-z0-9_]*)\s*\(')
+# 02.01: в JASS за именем функции идёт 'takes', а не '(' — старый
+# шаблон не находил ни одной настоящей функции
+FUNC_RE = re.compile(
+    r'\bfunction\s+([A-Za-z0-9_][A-Za-z0-9_]*)\s*(?:takes\b|\()')
 
 
 def func_names(path):
