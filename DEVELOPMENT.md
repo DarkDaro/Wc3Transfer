@@ -330,6 +330,37 @@ Fast-движок меняет внутреннюю обработку, но н�
 `os.replace`. Откат: вернуть `tables_engine` в `legacy` или убрать ключ.
 Старый код и данные при этом не меняются.
 
+### 7в. Чистый прогон LOWWWWTEST в свежий приёмник (02.01.2027)
+
+Полный разбор и проверки: `docs/session-2027-01-02-clean-lowwwwtest.md`,
+машинный сценарий: `scripts/scenarios/lowwwwtest_clean.json` (старый
+`lowwww_clean.json` относится к прежней карте LOWWWW).
+
+Порядок установлен 02.01.2027 и для `C:/AgentLetta/LOWWWWTEST` такой:
+UFS (`configs/ufs_config.json`, `--allow-naked-donor`, offset
+`[13696,512]`) -> импорт `C:/AgentLetta/CODE-UFS` в `210-UFS` с
+`--disabled` (файлы уже со сдвигом, повторно не сдвигать) -> ледяные
+острова `tool_move_area.py --config configs/transfer_config.json --apply
+--force` -> FW (`configs/transfer_config.json`, offset `[-14848,-13056]`)
+-> LIA (`configs/LIA.json`, offset `[10752,-14080]`) -> SG
+(`configs/transfer_config2.json`, offset `[-18944,7424]`, последним).
+
+- Каждый конфиг запускается с `--reset --remap --all`.
+- Чистую базу восстанавливать из
+  `LOWWWWTEST_backups/20270102-021501_00_clean`; текущий приёмник и
+  старые `configs/*_work` убирать в бэкап, старый `deploy_manifest.json`
+  не оставлять.
+- SG последним: `code.disable_triggers=true` пишет `Disab` нашим секциям
+  и header, TestSpawn дописывается после code и тоже с `Disab`.
+- `stage_code` пересобирает свою секцию `deploy_to`, поэтому после него
+  TestSpawn восстанавливается этапом testspawn.
+- Звуки `.mp3/.wav/.ogg` идут в `sound/`, остальные ассеты в `resource/`;
+  при отсутствии `table/imp.ini` реестр создаётся.
+- `tool_move_area` пропускает `applied=true`, поэтому в чистом прогоне
+  нужен `--force`.
+- Запуск одной командой: `py -3.14 scripts/run_scenario.py
+  lowwwwtest_clean`; сборку `.w3x` делает только пользователь.
+
 ## 8. Основные правила (нарушение ломало карту)
 
 1. **Каталог и триггеры приёмника НЕ сканировать.** Автодописка catalog.lml
@@ -594,8 +625,10 @@ Fast-движок меняет внутреннюю обработку, но н�
   `scripts\run_tests.bat`; фильтр по имени теста — лишний аргумент.
   Повторяемый регрессионный прогон пары карт — `scripts/run_scenario.py`
   + `scripts/scenarios/*.json` (23.12): шаги с командами, логом, тегами
-  и `soft`/`fatal`; для LOWWWW — `scripts/scenarios/lowwww_clean.json`,
-  тяжёлые шаги отключаются `--skip-heavy`/`--skip`/`--skip-stage`.
+  и `soft`/`fatal`; текущий полный прогон LOWWWWTEST —
+  `scripts/scenarios/lowwwwtest_clean.json` (см. 7в), исторический
+  LOWWWW — `scripts/scenarios/lowwww_clean.json`; тяжёлые шаги
+  отключаются `--skip-heavy`/`--skip`/`--skip-stage`.
   Универсального сценария для произвольной пары карт нет — копия JSON
   с путями и конфигами под нужную пару.
 

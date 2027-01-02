@@ -60,12 +60,36 @@ python transfer_run.py --plan       # plan without changes
 | `python transfer_run.py --all` | live run with incremental catch-up |
 | `python transfer_run.py --stage code` | a single stage |
 | `python transfer_run.py --loop\|--remap\|--rollback\|--status` | loop, remap, rollback, status |
-| `python scripts/run_scenario.py lowwww_clean` | repeatable scenario |
+| `python scripts/run_scenario.py lowwwwtest_clean` | clean run scenario (current LOWWWWTEST) |
+| `python scripts/run_scenario.py lowwww_clean` | legacy scenario (LOWWWW) |
 | `python tool_preflight.py <map>` | preflight before build |
 | `python build_exe.py` | build `dist/Wc3Transfer.exe` |
 
 GUI workflow and buttons — [`GUI_GUIDE.md`](GUI_GUIDE.md), safety rules and
 config — [`DEVELOPMENT.md`](DEVELOPMENT.md) (Russian).
+
+## Clean run into a fresh receiver
+
+Canonical LOWWWWTEST chain (02.01.2027): UFS -> CODE-UFS import -> ice
+islands -> FW -> LIA -> SG. Full recipe, checks and pitfalls are in
+[`docs/session-2027-01-02-clean-lowwwwtest.md`](docs/session-2027-01-02-clean-lowwwwtest.md)
+(Russian).
+
+1. Restore the clean base into `C:/AgentLetta/LOWWWWTEST` from
+   `C:/AgentLetta/LOWWWWTEST_backups/20270102-021501_00_clean`; back up
+   the current receiver and old `configs/*_work` directories. Update
+   `target` in all four configs when using another receiver.
+2. Run `py -3.14 scripts/run_scenario.py lowwwwtest_clean` (`--list` for
+   steps, `--skip-heavy` to skip audit checks).
+3. Check `configs/<name>_work/logs/run_<name>_<stamp>.log`,
+   `verify_counts.json`, `verify_objects_<stamp>.txt` and final verify.
+
+Notes: CODE-UFS files are already shifted (do not shift again);
+`tool_move_area` needs `--force` because blocks are marked
+`applied=true`; SG goes last (`code.disable_triggers=true` writes `Disab`
+and TestSpawn is added after code with `Disab`); sounds go to `sound/`,
+`table/imp.ini` is created when missing. The user builds `.w3x`; the
+agent never runs w3x2lni.
 
 ## Examples
 
@@ -82,7 +106,8 @@ python transfer_run.py --config transfer_config.json --all
 python transfer_run.py --config transfer_config.json --stage code
 python transfer_run.py --config transfer_config.json --verify
 
-# 4. Repeatable scenario for the LOWWWW map
+# 4. Repeatable scenarios
+python scripts/run_scenario.py lowwwwtest_clean --skip-heavy
 python scripts/run_scenario.py lowwww_clean --skip-heavy
 
 # 5. Preflight and maintenance

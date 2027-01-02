@@ -68,17 +68,40 @@ python transfer_run.py --plan       # план без изменений
 
 ## Чистый прогон в свежий приёмник
 
-1. Распаковать чистую базу карты (w3x2lni) в НОВУЮ папку и прописать её
-   в `target` конфигов цепочки (порядок: `ufs_config.json`, `LIA.json`,
-   `transfer_config.json`, `transfer_config2.json`; для SG
-   `code.disable_triggers=true`, чтобы триггеры SG переносились с Disab).
-2. Для каждого конфига: `transfer_run.py --config <cfg> --reset --remap --all`
-   (сброс состояния, свежий маппинг и все этапы за один запуск).
-3. Проверить лог прогона `logs/run_<конфиг>_<штамп>.log`, счётчик объектов
-   `verify_counts.json` и финальный `stage_verify`.
+Каноническая цепочка LOWWWWTEST (установлена 02.01.2027): UFS -> импорт
+CODE-UFS -> ледяные острова -> FW -> LIA -> SG. Подробный разбор сессии
+и проверки: [`docs/session-2027-01-02-clean-lowwwwtest.md`](docs/session-2027-01-02-clean-lowwwwtest.md).
 
-Звуки (`.mp3/.wav/.ogg`) кладутся в `sound/`, остальные ассеты в
-`resource/`; при отсутствии `table/imp.ini` реестр импорта создаётся.
+1. Восстановить чистую базу в `C:/AgentLetta/LOWWWWTEST` из
+   `C:/AgentLetta/LOWWWWTEST_backups/20270102-021501_00_clean`; текущий
+   приёмник и старые `configs/*_work` убрать в бэкап (не удалять). Для
+   другого приёмника прописать его в `target` всех четырёх конфигов.
+2. Запустить сценарий целиком:
+   `py -3.14 scripts/run_scenario.py lowwwwtest_clean`
+   (`--list` покажет шаги, `--skip-heavy` уберёт контрольные проверки).
+3. Проверить логи `configs/<имя>_work/logs/run_<имя>_<штамп>.log`,
+   `verify_counts.json`, `verify_objects_<штамп>.txt` и финальный verify.
+
+Порядок шагов вручную (из корня репозитория):
+
+```powershell
+py -3.14 transfer_run.py --config configs/ufs_config.json --reset --remap --all --allow-naked-donor
+py -3.14 stage_import_trig.py C:/AgentLetta/CODE-UFS C:/AgentLetta/LOWWWWTEST --deploy-to 210-UFS --config configs/ufs_config.json --disabled
+py -3.14 tool_move_area.py C:/AgentLetta/LOWWWWTEST --config configs/transfer_config.json --apply --force
+py -3.14 transfer_run.py --config configs/transfer_config.json --reset --remap --all
+py -3.14 transfer_run.py --config configs/LIA.json --reset --remap --all
+py -3.14 transfer_run.py --config configs/transfer_config2.json --reset --remap --all
+```
+
+- `CODE-UFS/` в репозитории уже со сдвигом координат UFS: повторно
+  `tool_shift_coords` не запускать.
+- У `tool_move_area` в конфиге блоки `applied=true`, поэтому нужен
+  `--force`.
+- SG строго последним: `code.disable_triggers=true` пишет `Disab`, а
+  TestSpawn дописывается после этапа code и тоже получает `Disab`.
+- Звуки (`.mp3/.wav/.ogg`) кладутся в `sound/`, остальные ассеты в
+  `resource/`; при отсутствии `table/imp.ini` реестр импорта создаётся.
+- Сборку `.w3x` делает пользователь; агент w3x2lni не запускает.
 
 ## Examples
 

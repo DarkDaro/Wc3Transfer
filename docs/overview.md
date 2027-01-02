@@ -54,13 +54,18 @@ description: "МАСТЕР-заметка по Утилите Трансфер (
   (`tool_mapj_sync.py`); после фикса автогена переимпорт дал
   `UFS_CreateBuildingsForPlayer0..9`, сдвиги повторены. Отчёт —
   `docs/run-2026-12-23-clean-4runs.md`.
-- `scripts/run_scenario.py` + `scripts/scenarios/lowwww_clean.json`:
-  повторяемый сценарий прогона; `transfer_run.py --skip-stage STAGE` и
+- `scripts/run_scenario.py` + `scripts/scenarios/*.json`: повторяемые
+  сценарии прогона; `lowwwwtest_clean.json` (02.01.2027) — полный чистый
+  прогон LOWWWWTEST: UFS -> импорт CODE-UFS (`--disabled`) -> ледяные
+  острова (`--force`) -> FW -> LIA -> SG -> контроль, разбор в
+  `docs/session-2027-01-02-clean-lowwwwtest.md`; `lowwww_clean.json` —
+  исторический сценарий LOWWWW. `transfer_run.py --skip-stage STAGE` и
   `--skip-heavy`/`--skip` отключают этапы/шаги без правки конфига.
 - `defaults.yaml` и `appdicts.FALLBACK_DEFAULTS` совпадают по значениям
   (`include_monolith=false`, `test_dicts`); `tool_region_refs.py` и
   `tool_mapj_sync.py` синхронизируют w3r/doo/`war3map.j`.
 - Детали и история — `CHANGELOG.md`, `docs/roadmap.md`,
+  `docs/session-2027-01-02-clean-lowwwwtest.md`,
   `docs/run-2026-12-23-clean-4runs.md`,
   `docs/audit-2026-12-23-project-map.md`,
   `docs/audit-2026-12-23-scripts-consistency.md`,

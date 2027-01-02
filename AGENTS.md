@@ -79,6 +79,25 @@
 - Диагностические скрипты (`_diag_*`, `_t_*`, `_patch_*`) — под gitignore,
   не коммитятся. `template/` (32 МБ пребылд-таблиц) в репо, нужен пайплайну.
 
+## Чистый прогон LOWWWWTEST (быстрый вход)
+
+Полный чистый прогон собирается по порядку: UFS -> импорт `CODE-UFS`
+(`stage_import_trig.py ... --deploy-to 210-UFS --disabled`) -> ледяные
+острова (`tool_move_area.py --config configs/transfer_config.json --apply
+--force`) -> FW (`transfer_config.json`) -> LIA (`LIA.json`) -> SG
+(`transfer_config2.json`, последним). Каждый конфиг: `--reset --remap
+--all`; UFS дополнительно `--allow-naked-donor`.
+
+- Одной командой: `py -3.14 scripts/run_scenario.py lowwwwtest_clean`
+  (`--list`, `--skip-heavy`, `--only`, `--from`).
+- Чистая база: `C:/AgentLetta/LOWWWWTEST_backups/20270102-021501_00_clean`;
+  текущий приёмник и старые `configs/*_work` убирать в бэкап, не
+  оставлять старый `deploy_manifest.json`.
+- Подробный разбор, проверки и грабли:
+  `docs/session-2027-01-02-clean-lowwwwtest.md`; раздел README
+  «Чистый прогон в свежий приёмник».
+- Сборку `.w3x` делает только пользователь; агент w3x2lni не запускает.
+
 ## Git: ветки, префиксы, версия
 
 - Ветка `main`. Напрямую — документация, `.gitignore`, `AGENTS.md`,

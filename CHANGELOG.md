@@ -1,5 +1,24 @@
 # Список изменений Wc3Transfer
 
+## 02.01 - мета: сценарий и итоги чистого прогона LOWWWWTEST
+
+- `scripts/scenarios/lowwwwtest_clean.json`: полный чистый прогон
+  LOWWWWTEST одной командой в установленном порядке UFS -> импорт
+  CODE-UFS (`--disabled`) -> ледяные острова (`--force`) -> FW -> LIA ->
+  SG -> контроль; `lowwww_clean.json` оставлен историческим.
+- `docs/session-2027-01-02-clean-lowwwwtest.md`: итоги сессии, таблица
+  конфигов/offset, подготовка приёмника, проверки и грабли.
+- `README.md`, `README_EN.md`, `DEVELOPMENT.md` (7в), `AGENTS.md`,
+  `PROJECT_MAP.md`: вход в чистый прогон для нового агента, ссылки на
+  сценарий и разбор.
+- На `LOWWWWTEST` запись `SG 90-TestSpawn` дописана с `Disab` (бэкап
+  `LOWWWWTEST_backups/20270102-062636_14_sg_testspawn_disab`).
+- `dictionaries/defaults.yaml`, `configs/{fw_config,transfer_config,ufs_config}.json`:
+  добавлен отсутствовавший ключ фолбэка `code.disable_triggers=false`
+  (гейт `test_dicts` снова зелёный).
+- `tests/test_tool_selftests.py`: явная регистрация `tool_w3o_to_json.py`
+  в гейте покрытия корневых модулей (`test_integrity_registry` F1).
+
 ## 02.01 - доки: чистый прогон в свежий приёмник
 
 - `README.md`: раздел «Чистый прогон в свежий приёмник» — цепочка
