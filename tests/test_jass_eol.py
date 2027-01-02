@@ -124,6 +124,24 @@ def main():
           and lines3[lines3.index(
               "    'SG 90-TestSpawn': 'SG 90-TestSpawn'") + 1]
           == '        Disab')
+    # запись уже была без Disab — дописывается, повтор не дублирует
+    cat4_p = os.path.join(tgtt3, 'trigger', 'catalog.lml')
+    io.open(cat4_p, 'wb').write(
+        (b"SG: SG\r\n    SG 01-Foo: Foo\r\n        Disab\r\n"
+         b"    'SG 90-TestSpawn': 'SG 90-TestSpawn'\r\n"))
+    ok4 = stage_testspawn._cat_register(cat4_p, 'SG', 'SG 90-TestSpawn',
+                                        disabled=True)
+    l4 = io.open(cat4_p, 'rb').read().decode('utf-8').splitlines()
+    ok5 = stage_testspawn._cat_register(cat4_p, 'SG', 'SG 90-TestSpawn',
+                                        disabled=True)
+    l5 = io.open(cat4_p, 'rb').read().decode('utf-8').splitlines()
+    check('stage_testspawn: существующей записи дописан Disab без дубля',
+          ok4 and not ok5 and l5.count('        Disab') == 2
+          and l4.index("    'SG 90-TestSpawn': 'SG 90-TestSpawn'") + 1
+          < len(l4)
+          and l4[l4.index(
+              "    'SG 90-TestSpawn': 'SG 90-TestSpawn'") + 1]
+          == '        Disab')
 
     print('ВСЕ ПРОВЕРКИ ПРОЙДЕНЫ' if OK else 'ЕСТЬ ПРОВАЛЫ')
     return 0 if OK else 1

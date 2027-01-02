@@ -41,12 +41,27 @@ def _cat_register(cat_p, deploy_to, stem, disabled=False):
         return False
     raw = io.open(cat_p, 'rb').read()
     cat = raw.decode('utf-8', errors='surrogateescape')
-    if re.search(r"(?m)^[ \t]*'?" + re.escape(stem.replace("'", "''"))
-                 + r"'?\s*:", cat):
-        return False
     crlf = cat.count(chr(13) + chr(10))
     lf = cat.count(chr(10)) - crlf
     nl = (chr(13) + chr(10)) if crlf * 2 >= lf and lf else chr(10)
+    exist_re = re.compile(r"^[ \t]*'?" + re.escape(stem.replace("'", "''"))
+                          + r"'?\s*:")
+    if re.search(r"(?m)^[ \t]*'?" + re.escape(stem.replace("'", "''"))
+                 + r"'?\s*:", cat):
+        # 02.01: запись уже есть — при disabled гарантируем Disab под ней
+        if not disabled:
+            return False
+        lines = cat.splitlines()
+        for i, l in enumerate(lines):
+            if exist_re.match(l):
+                if i + 1 < len(lines) and lines[i + 1].strip() == 'Disab':
+                    return False
+                lines.insert(i + 1, '        Disab')
+                io.open(cat_p, 'wb').write(
+                    (nl.join(lines) + nl).encode(
+                        'utf-8', errors='surrogateescape'))
+                return True
+        return False
     lines = cat.splitlines()
     entry = _cat_kv(stem, stem, '    ')
     if disabled:
