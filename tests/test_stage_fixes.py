@@ -74,6 +74,38 @@ for mod, label in ((stage_tables, 'legacy'), (stage_tables_fast, 'fast')):
         {'B000': 'Ba01'})
     check('%s ref_map: плоская карта (совместимость)' % label,
           out2 == ['BuffID = "Ba01"'], repr(out2))
+    # 02.01: поля ссылок магазинов/таверн/производства и переменного типа
+    refs2 = {
+        'item': {'I00K': 'IM80', 'X000': 'IX00'},
+        'unit': {'H002': 'H900', 'n00X': 'n350'},
+        'ability': {'A006': 'Ak10'},
+        'upgrade': {'R000': 'R9Z0'},
+        'buff': {'X000': 'BX00'},
+    }
+    out3 = mod.replace_refs_in_body([
+        'Sellitems = "I00K,I00K"',
+        'Sellunits = "H002"',
+        'upgrades = "R000"',
+        'cooldownID = "A006"',
+        'UnitID = "A006"',
+        'DataA = "n00X"',
+        'DataB = "X000"',
+        'Sellitems = "X000"',
+        'Name = "I00K"',
+    ], refs2)
+    exp3 = [
+        'Sellitems = "IM80,IM80"',
+        'Sellunits = "H900"',
+        'upgrades = "R9Z0"',
+        'cooldownID = "Ak10"',
+        'UnitID = "Ak10"',
+        'DataA = "n350"',
+        'DataB = "X000"',
+        'Sellitems = "IX00"',
+        'Name = "I00K"',
+    ]
+    check('%s ref_map: Sellunits/Sellitems/upgrades/cooldownID/UnitID/DataA'
+          % label, out3 == exp3, repr(out3))
     art_in = 'Art = "ReplaceableTextures\\\\CommandButtons\\\\BTNBlackArrows.blp"'
     art_out = mod.replace_asset_paths([art_in], RENAMES)[0]
     check('%s asset: регистр пути заменён на _v2' % label,

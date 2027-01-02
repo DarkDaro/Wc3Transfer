@@ -1,5 +1,17 @@
 # Список изменений Wc3Transfer
 
+## 02.01 - перенос: маппинг ссылочных полей таблиц (магазины, таверны)
+
+- `stage_tables.py`, `stage_tables_fast.py`: `_REF_FIELD_TABLES` дополнен
+  `Sellitems`/`Makeitems` (item), `Sellunits`/`DependencyOr` (unit),
+  `upgrades`/`Researches` (upgrade), `cooldownID`/`auto` (ability);
+  `UnitID` и `DataA..E` заменяются по однозначным целям маппинга.
+  Раньше у донорских юнитов и предметов оставались сырые равкоды донора
+  (например `n420` продавал `H002,H006` вместо `H900,H110`).
+- `tests/test_stage_fixes.py`: проверки обоих движков на новых полях.
+- На `LOWWWWTEST` восстановлены значения в уже перенесённых секциях
+  UFS/FW/SG (backup `LOWWWWTEST_backups/20270102-054023_11_pre_fieldfix_tables`).
+
 ## 02.01 - перенос: TestSpawn регистрируется в catalog.lml
 
 - `stage_testspawn.py`: после записи `<deploy_to> 90-TestSpawn.j` триггер

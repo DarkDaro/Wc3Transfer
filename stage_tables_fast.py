@@ -46,7 +46,10 @@ def write_bytes_atomic(path, data):
 _SECTION_RE = re.compile(r'^\[([^\]]+)\]')
 _FIELD_RE = re.compile(r'^([A-Za-z_][A-Za-z0-9_]*)\s*=')
 _LIST_FIELD_RE = re.compile(r'^(\w+)\s*=')
-_LIST_FIELDS = ('abilList', 'heroAbilList', 'buffList', 'BuffID', 'buffs', 'ResearchList')
+_LIST_FIELDS = ('abilList', 'heroAbilList', 'buffList', 'BuffID', 'buffs',
+                'ResearchList', 'Sellitems', 'Sellunits', 'Makeitems',
+                'upgrades', 'Researches', 'cooldownID', 'DependencyOr',
+                'auto', 'UnitID', 'DataA', 'DataB', 'DataC', 'DataD', 'DataE')
 _REF_FIELD_TABLES = {
     'abilList': 'ability',
     'heroAbilList': 'ability',
@@ -54,7 +57,19 @@ _REF_FIELD_TABLES = {
     'BuffID': 'buff',
     'buffs': 'buff',
     'ResearchList': 'ability',
+    # 02.01: ссылки в остальных полях-равкодах (магазины, таверны,
+    # производство, исследования, кулдаун предмета, зависимости).
+    'Sellitems': 'item',
+    'Sellunits': 'unit',
+    'Makeitems': 'item',
+    'upgrades': 'upgrade',
+    'Researches': 'upgrade',
+    'cooldownID': 'ability',
+    'DependencyOr': 'unit',
+    'auto': 'ability',
 }
+# 02.01: поля с равкодом переменного типа — заменяем только однозначные.
+_REF_AMBIGUOUS_FIELDS = ('UnitID', 'DataA', 'DataB', 'DataC', 'DataD', 'DataE')
 
 def parse_sections_text(s):
     """Секции с сырыми строками (сохранение форматирования)."""
@@ -126,13 +141,23 @@ class RefRewriter(object):
 
 class RefRewriters(object):
     """22.12: отдельный RefRewriter на тип таблицы — равкоды разных
-    типов совпадают (buff:B000 и destructable:B000)."""
-    __slots__ = ('by_field',)
+    типов совпадают (buff:B000 и destructable:B000). 02.01: ambig —
+    однозначные ID из полей переменного типа (UnitID, DataA..E)."""
+    __slots__ = ('by_field', 'ambig')
     def __init__(self, ref_maps):
         self.by_field = {
             f: RefRewriter((ref_maps or {}).get(t, {}))
             for f, t in _REF_FIELD_TABLES.items()
         }
+        cand = {}
+        for m in (ref_maps or {}).values():
+            if not isinstance(m, dict):
+                continue
+            for old, new in m.items():
+                cand.setdefault(old, set()).add(new)
+        self.ambig = RefRewriter({old: next(iter(news))
+                                  for old, news in cand.items()
+                                  if len(news) == 1})
 
 def replace_refs_in_body(lines, ref_map):
     """Замена равкодов в полях-списках (abilList, buffList и т.п.)."""
@@ -145,6 +170,8 @@ def replace_refs_in_body(lines, ref_map):
             m = _LIST_FIELD_RE.match(l)
             if m:
                 rw = ref_map.by_field.get(m.group(1))
+                if rw is None and m.group(1) in _REF_AMBIGUOUS_FIELDS:
+                    rw = ref_map.ambig
                 if rw is not None and rw.pat is not None:
                     l = rw.sub(l)
             out.append(l)

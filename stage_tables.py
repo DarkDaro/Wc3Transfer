@@ -54,18 +54,45 @@ _REF_FIELD_TABLES = {
     'BuffID': 'buff',
     'buffs': 'buff',
     'ResearchList': 'ability',
+    # 02.01: ссылки в остальных полях-равкодах (магазины, таверны,
+    # производство, исследования, кулдаун предмета, зависимости).
+    'Sellitems': 'item',
+    'Sellunits': 'unit',
+    'Makeitems': 'item',
+    'upgrades': 'upgrade',
+    'Researches': 'upgrade',
+    'cooldownID': 'ability',
+    'DependencyOr': 'unit',
+    'auto': 'ability',
 }
+# 02.01: поля с равкодом переменного типа (UnitID у способности — юнит
+# или способность; DataA..E — способность/юнит/предмет/бафф/улучшение).
+# Заменяем только однозначные ID (в маппинге ровно одна цель).
+_REF_AMBIGUOUS_FIELDS = ('UnitID', 'DataA', 'DataB', 'DataC', 'DataD', 'DataE')
+
+def _ambiguous_ref_map(ref_map):
+    cand = {}
+    for m in ref_map.values():
+        if not isinstance(m, dict):
+            continue
+        for old, new in m.items():
+            cand.setdefault(old, set()).add(new)
+    return {old: next(iter(news)) for old, news in cand.items()
+            if len(news) == 1}
 
 def replace_refs_in_body(lines, ref_map):
     """Замена равкодов в полях-списках (abilList, buffList и т.п.).
     22.12: карта по типам таблиц — равкоды разных типов совпадают
     (buff:B000 и destructable:B000), раньше плоский ref_map заменял
-    BuffID на ID деструктибла. Плоский dict по-прежнему принимается."""
+    BuffID на ID деструктибла. Плоский dict по-прежнему принимается.
+    02.01: добавлены Sellitems/Sellunits/upgrades/Researches/cooldownID
+    и поля переменного типа UnitID/DataA..E."""
     nested = bool(ref_map) and any(isinstance(v, dict)
                                    for v in ref_map.values())
     if nested and not any(ref_map.get(t) for t in
                           set(_REF_FIELD_TABLES.values())):
         return list(lines)
+    amb = _ambiguous_ref_map(ref_map) if nested else None
     out = []
     for l in lines:
         m = re.match(r'^(\w+)\s*=', l)
@@ -75,6 +102,10 @@ def replace_refs_in_body(lines, ref_map):
             else:
                 rm = ref_map
             for old, new in rm.items():
+                l = re.sub(r"(?<![0-9A-Za-z])" + re.escape(old)
+                           + r"(?![0-9A-Za-z])", new, l)
+        elif m and nested and m.group(1) in _REF_AMBIGUOUS_FIELDS:
+            for old, new in amb.items():
                 l = re.sub(r"(?<![0-9A-Za-z])" + re.escape(old)
                            + r"(?![0-9A-Za-z])", new, l)
         out.append(l)
