@@ -1,5 +1,14 @@
 # Список изменений Wc3Transfer
 
+## 02.01 - доки: конфликты сохранения LOWWWWTEST в редакторе 1.26
+
+- `docs/save-conflicts-2026-01-02.md`: долгое сохранение вызвано
+  смешанными EOL и `if`/`elseif` без `then`; после `tool_j_eol_fix`,
+  `tool_then_fix` и `tool_gg_null` редактор сохраняет быстро. Save
+  докомпилирует FW-код в монолит (4707 функций, дублей 0), не трогает
+  исправления EOL/`then`, перенумеровывает секции каталога и
+  выбрасывает триггеры вне `catalog.lml`.
+
 ## 02.01 - фикс: CreateAllDestructables в словаре автогена WE
 
 - `we_autogen.EXACT`: добавлена `CreateAllDestructables` (генерируется
