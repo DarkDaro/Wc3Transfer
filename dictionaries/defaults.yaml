@@ -97,6 +97,7 @@ code:
   func_prefix: ""
   func_prefix_enabled: false
   update_catalog: true
+  disable_triggers: false
   null_broken_gguits: true
 
 geometry:

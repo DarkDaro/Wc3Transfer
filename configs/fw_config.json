@@ -67,6 +67,7 @@
     "header_mode": "append",
     "func_prefix": "FW",
     "update_catalog": true,
+    "disable_triggers": false,
     "null_broken_gguits": true,
     "func_prefix_enabled": true
   },
