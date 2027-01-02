@@ -1,5 +1,27 @@
 # Список изменений Wc3Transfer
 
+## 02.01 - доки: пути configs/ в доках, батниках и справках
+
+- `PROJECT_MAP.md`, `docs/overview.md`, `docs/project-wc3transfer.md`,
+  `DEVELOPMENT.md`, `GUI_GUIDE.md`, `AGENTS.md`: актуальные счётчики
+  `tool_integrity.py` (CORE 17, TOOLS_MIN 34, AUX_STAGES 6, BATS 18,
+  BATS_ANSI 4, GATES 6, GATES_AUX 4, 37 правил согласованности), 7
+  вкладок GUI (Ctrl+1..7), пути конфигов `configs/`, журналов и бэкапов
+  `configs/<имя>_work/logs|transfer_backup/`; в списке документов карты -
+  `docs/START_HERE.md`, `utils/README.md`, `scripts/once/README.md`.
+- `utils/README.md`, `utils/gg_unit_refs.py`, `utils/place_offset.py`,
+  `tool_lni_escape_fix.py`, `tool_shift_coords.py`: примеры запуска с
+  `configs/...` и приёмником `LOWWWWTEST`.
+- `check_garbage.bat`, `receiver_repair.bat`, `fix_paren_donor.bat`,
+  `backup_map.bat`, `check_lml.bat`, `check_pjass.bat`, `fix_gg_null.bat`,
+  `preflight_map.bat`, `restore_map.bat`, `restore_monolith.bat`: пути
+  `configs\transfer_config.json` и `configs\transfer_config_work\...`
+  в подсказках и комментариях.
+- `scripts/once/README.md`: оборот «Директива 01.12» заменён на
+  «Принятое решение 01.12».
+- `README.md`, `README_EN.md`: примеры префлайта и диагностики на
+  `LOWWWWTEST`.
+
 ## 02.01 - фикс: place_offset учитывает автоподбор тайлсетов
 
 - `utils/place_offset.py`: `analyze_tiles` получил `auto=True` (как

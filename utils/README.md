@@ -19,15 +19,15 @@
 Примеры:
 
 ```
-py -3.14 utils/gg_unit_refs.py C:\AgentLetta\LOWWWW --config transfer_config.json --config transfer_config2.json --config ufs_config.json
-py -3.14 utils/gg_unit_refs.py C:\AgentLetta\LOWWWW --config transfer_config.json --apply
+py -3.14 utils/gg_unit_refs.py C:\AgentLetta\LOWWWWTEST --config configs/transfer_config.json --config configs/transfer_config2.json --config configs/ufs_config.json
+py -3.14 utils/gg_unit_refs.py C:\AgentLetta\LOWWWWTEST --config configs/transfer_config.json --apply
 py -3.14 utils/gg_unit_refs.py --selftest
 py -3.14 utils/mapdiff.py C:\AgentLetta\LOWWWW C:\AgentLetta\LOWWWW_backup --sub trigger
 py -3.14 utils/jass_funcs_diff.py before.j after.j
 py -3.14 utils/jass_strings.py C:\AgentLetta\LOWWWW\map\war3map.j
 py -3.14 utils/cjass_diag.py C:\AgentLetta\LOWWWW
-py -3.14 utils/place_offset.py --config LIA.json --top 10
-py -3.14 utils/place_offset.py C:\AgentLetta\LOWWWW C:\AgentLetta\NoobLife_v2.7f_final --offset -11264,-14080
+py -3.14 utils/place_offset.py --config configs/LIA.json --top 10
+py -3.14 utils/place_offset.py C:\AgentLetta\LOWWWWTEST C:\AgentLetta\NoobLife_v2.7f_final --offset -11264,-14080
 py -3.14 utils/place_offset.py --selftest
 ```
 

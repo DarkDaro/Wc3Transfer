@@ -120,8 +120,8 @@ python scripts/run_scenario.py lowwwwtest_clean --skip-heavy
 python scripts/run_scenario.py lowwww_clean --skip-heavy
 
 # 5. Preflight and maintenance
-python tool_preflight.py C:/AgentLetta/LOWWWW
-python tool_map_diag.py C:/AgentLetta/LOWWWW
+python tool_preflight.py C:/AgentLetta/LOWWWWTEST
+python tool_map_diag.py C:/AgentLetta/LOWWWWTEST
 
 # 6. Help, .w3o -> JSON and exe rebuild
 python tool_then_fix.py --help

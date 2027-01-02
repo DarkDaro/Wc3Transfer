@@ -23,9 +23,9 @@
      Preset: UnitNull, в остальном тексте (.j, custom script) -> null.
 
 Использование:
-  py -3.14 utils/gg_unit_refs.py <карта> --config transfer_config.json
-  py -3.14 utils/gg_unit_refs.py <карта> --config transfer_config.json --apply
-  py -3.14 utils/gg_unit_refs.py <карта> --workdir transfer_config_work
+  py -3.14 utils/gg_unit_refs.py <карта> --config configs/transfer_config.json
+  py -3.14 utils/gg_unit_refs.py <карта> --config configs/transfer_config.json --apply
+  py -3.14 utils/gg_unit_refs.py <карта> --workdir configs/transfer_config_work
   py -3.14 utils/gg_unit_refs.py --selftest
 """
 import argparse

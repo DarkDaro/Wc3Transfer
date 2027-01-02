@@ -14,7 +14,7 @@ rem  monolith is regenerated from the tree), resave in the editor
 rem  (rebuilds the monolith), then rerun this check to verify.
 rem
 rem  Usage:
-rem    check_pjass.bat                          - default target from transfer_config.json
+rem    check_pjass.bat                          - default target from configs/transfer_config.json
 rem    check_pjass.bat C:\path\to\lni-map       - custom map path
 rem
 rem  Requires: Parser\ subfolder next to this bat with

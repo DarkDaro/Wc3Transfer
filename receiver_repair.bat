@@ -6,7 +6,7 @@ rem  (e.g. "JASS syntax error, line 1: library cjLib..." - a
 rem  dialect source got into the monolith, diagnosis 05.11).
 rem  Menu = repair presets; engine is tool_map_backup.py.
 rem  Usage:
-rem    receiver_repair.bat                 - default map (target from transfer_config.json)
+rem    receiver_repair.bat                 - default map (target from configs/transfer_config.json)
 rem    receiver_repair.bat C:\path\to\map  - custom lni map folder
 rem  Rule of thumb: BACKUP FIRST (item 2), then repair.
 rem ============================================================
@@ -88,7 +88,7 @@ echo.
 echo Scans map\war3map.j + trigger\...  (read-only). Files with
 echo errors are listed TOPMOST = likely crash cause.
 echo To see WHAT a cleanup changed, compare with a backup:
-echo   python tool_trig_scan.py "%MAP%" --vs "%~dp0transfer_config_work\transfer_backup\globals"
+echo   python tool_trig_scan.py "%MAP%" --vs "%~dp0configs\transfer_config_work\transfer_backup\globals"
 echo.
 python tool_trig_scan.py "%MAP%"
 set RC=%errorlevel%

@@ -38,8 +38,9 @@ description: "МАСТЕР-заметка по Утилите Трансфер (
   все галочки подокон и главного окна читаются из конфига карты и
   пишутся в него; окно «Обновить с GitHub...» сохраняет файлы
   пользователя через `app_update` и шагом 7/7 проверяет `tool_integrity.py`.
-- `tool_integrity.py`: полные регистры CORE (15) / TOOLS_MIN (31) /
-  AUX_STAGES / BATS / BATS_ANSI / BATS_OWNER / GATES / GATES_AUX; карта
+- `tool_integrity.py`: полные регистры CORE (17) / TOOLS_MIN (34) /
+  AUX_STAGES (6) / BATS (18) / BATS_ANSI (4) / BATS_OWNER / GATES (6) /
+  GATES_AUX (4), 37 правил согласованности; карта
   `PROJECT_MAP.md` обязана упоминать все корневые скрипты и `tool_*.py`,
   битая ссылка на скрипт и расхождение версии карты с `APP_VERSION` =
   ПРОВАЛ; самотест 13/13, `tests/test_integrity_registry.py`.
@@ -120,8 +121,10 @@ mapping) — если маппинг правился руками, сохран
 Смена набора переноса после прогона: `--reset` → `--stage mapping` → `--all`
 или просто `--remap`.
 
-Конфиги: `transfer_config.json` (основной), `transfer_config_set.json`
-(выборочный набор). State и логи живут РЯДОМ С КОНФИГОМ.
+Конфиги: `configs/transfer_config.json` (основной),
+`configs/transfer_config_set.json` (выборочный набор); все конфиги
+приложения лежат в `configs/`. State и логи живут РЯДОМ С КОНФИГОМ
+(`configs/<имя>_work/`).
 Карта файлов репо: `C:\AgentLetta\scripts\transfer\PROJECT_MAP.md`.
 
 ## Боевой порядок (DEVELOPMENT п.7)
@@ -134,8 +137,9 @@ mapping) — если маппинг правился руками, сохран
    конфликты ассетов), после — вернуть false.
 7б. `tables_engine: "fast"` — только явно, сверка md5 table/*.ini с legacy.
 
-GUI (GUI_GUIDE): вкладки «Перенос» / «Обслуживание» / «Геометрия» /
-«Журнал», Ctrl+1..4, Ctrl+S. Кнопки: «План» → «Dry-run всего» →
+GUI (GUI_GUIDE): 7 вкладок «Перенос» / «Обслуживание» / «Геометрия» /
+«Сравнение» / «Журнал» / «Настройки» / «Аудит», Ctrl+1..7, Ctrl+S.
+Кнопки: «План» → «Dry-run всего» →
 «ЗАПУСК (запись!)» (пишет всегда) / «Полный цикл (повторы)».
 У verify снапшота нет: после полного прогона «Откат» скажет
 «бэкап verify не найден» — тогда только «Сброс прогресса» + прогон.
@@ -220,8 +224,9 @@ registry → deps → import → mapping → tables → code → globals → ver
   `stage_rawconv.py` (hex/десятичные/$ → 'RAWC').
 - Profile: heroes/objects/items/full/custom (`stage_enabled` — главный ключ,
   geometry.enabled/testspawn.enabled только зеркалят).
-- Безопасность: снапшоты этапов в transfer_backup/<этап>/, state привязан
-  к паре карт, лимит этапа `safety.stage_timeout_min` (0 = без лимита).
+- Безопасность: снапшоты этапов в `<конфиг>_work/transfer_backup/<этап>/`,
+  state привязан к паре карт, лимит этапа `safety.stage_timeout_min`
+  (0 = без лимита).
 
 ## TODO репо (DEVELOPMENT п.9)
 
@@ -230,6 +235,7 @@ pjass-верификация (`check_triggers.bat`, `get_pjass.bat`), загол
 ver 11 (формат единый для 7/11, `parse_w3e`), null-конверт `gg_unit`
 (`tool_gg_null.py`), сборка `.exe` (`build_exe.py`, `dist\Wc3Transfer.exe`),
 регрессионный прогон сценарием (`scripts/run_scenario.py` +
+`scripts/scenarios/lowwwwtest_clean.json`, исторический
 `scripts/scenarios/lowwww_clean.json`).
 
 Открыто: контрольный прогон чистки Comment-заглушек на тестовой карте

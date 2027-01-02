@@ -185,14 +185,16 @@ LmlParse.h; script/core/slk/frontend_lml.lua).
 тестами (`_t_parsers.py`, `_t_gg_null.py`, `_t_w3e.py`, `_t_flags.py`,
 `_t_tsp_center.py`). Не часть пайплайна; трогать не нужно.
 
-`transfer_backup/` хранит снапшоты этапов (по датам), `logs/transfer.log`
-(для прочих конфигов `<имя>.log`) представляет накопительный журнал.
-Каждый прогон дополнительно пишет отдельный файл
-`logs/run_<имя-конфига>_<штамп>.log` (заголовок с конфигом/парой/режимом,
-полный ход прогона без примеси прошлых запусков; хранить последние N —
-`safety.run_log_keep`, по умолчанию 0 = не удалять), а этап verify —
-отчёт-счётчик объектов `logs/verify_objects_<штамп>.txt` и
-`verify_counts.json` в рабочей папке конфига.
+`configs/<имя>_work/transfer_backup/` хранит снапшоты этапов (по датам),
+`configs/<имя>_work/logs/transfer.log` (для прочих конфигов `<имя>.log`)
+представляет накопительный журнал. Каждый прогон дополнительно пишет
+отдельный файл `configs/<имя>_work/logs/run_<имя-конфига>_<штамп>.log`
+(заголовок с
+конфигом/парой/режимом, полный ход прогона без примеси прошлых запусков;
+хранить последние N — `safety.run_log_keep`, по умолчанию 0 = не удалять),
+а этап verify — отчёт-счётчик объектов
+`configs/<имя>_work/logs/verify_objects_<штамп>.txt` и `verify_counts.json`
+в рабочей папке конфига.
 
 `table_refs.py` — единый источник типизированной схемы ссылочных полей
 таблиц (`REF_FIELDS`, разбор `iter_fields`/`iter_refs`, замена
@@ -201,7 +203,7 @@ LmlParse.h; script/core/slk/frontend_lml.lua).
 импортируют его, своих списков полей не держат (гейт согласованности в
 `tool_integrity.py`).
 
-## 6. Конфиг transfer_config.json: шпаргалка
+## 6. Конфиг configs/transfer_config.json: шпаргалка
 
 Ключевые секции:
 
@@ -250,7 +252,7 @@ null_broken_gguits, map_units (true: юниты донора
   (префикс автоген-функций редактора; пусто = из deploy_to, `210-UFS`
   -> `UFS_`); `map/war3map.j` приёмника не изменяется; `CODE-UFS/` в
   репо уже со сдвигом координат UFS (`(640,544)`, RunesLib `(14080,512)`),
-  импорт копирует готовые значения; в `ufs_config.json` `code`/`globals`
+  импорт копирует готовые значения; в `configs/ufs_config.json` `code`/`globals`
   выключены, т.к. `code` при `deploy_to=UFS` затирает секцию `210-UFS`;
 - `geometry`: enabled, offset [dx,dy], recount_z; `types.decor_oncliffs`
   (02.01): без ключа декор с `oncliffs=1` переносится только при одинаковых
@@ -282,7 +284,7 @@ null_broken_gguits, map_units (true: юниты донора
 - `gui`: тема, звук, лог, путь_история.
 
 Пустое значение пути в GUI убирает ключ из конфига, и этап берёт дефолт
-(каталог `logs/` и `transfer_backup/` рядом с конфигом).
+(`<имя>_work/logs/` и `<имя>_work/transfer_backup/` рядом с конфигом).
 
 ## 7. Проверенный порядок работы (боевой)
 
@@ -321,7 +323,7 @@ null_broken_gguits, map_units (true: юниты донора
 Или запуском отдельного файла:
 
 ```bash
-python stage_tables_fast.py transfer_config.json --dry-run
+python stage_tables_fast.py configs/transfer_config.json --dry-run
 ```
 
 Fast-движок меняет внутреннюю обработку, но не формат результата. Перед
@@ -675,7 +677,7 @@ UFS (`configs/ufs_config.json`, `--allow-naked-donor`, offset
   оставался true при false в коде и всех конфигах), исправлено.
 - 23.12 (аудит скриптов): каждый `*config*.json` карты обязан содержать
   все ключи `FALLBACK_DEFAULTS` (сверяет `tests/test_dicts.py`;
-  локальные extra-ключи допустимы). `fw_config.json` и `code.only_dirs`
+  локальные extra-ключи допустимы). `configs/fw_config.json` и `code.only_dirs`
   были неполными — дописаны значения фолбэка.
 - 23.12 (аудит скриптов, дополнение): у каждого `tool_*.py` и этапа
   `stage_*.py` есть отдельный `tests/test_*.py` (10 новых файлов, всего

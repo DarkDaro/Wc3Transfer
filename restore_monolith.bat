@@ -6,7 +6,7 @@ rem  crashes on the map code ("JASS syntax error, line 1:
 rem  library cjLib..."): put back the receiver's OWN monolith.
 rem  Does NOT touch the trigger tree, tables, imports.
 rem  Usage:
-rem    restore_monolith.bat                 - default map (target from transfer_config.json)
+rem    restore_monolith.bat                 - default map (target from configs/transfer_config.json)
 rem    restore_monolith.bat C:\path\to\map  - custom lni map folder
 rem  Typical sources (choose when asked):
 rem    - a backup made by backup_map.bat / receiver_repair.bat [2]

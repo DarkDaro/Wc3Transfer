@@ -6,7 +6,7 @@ rem  carries 31 extra ")" in 1-Init.j + 1 in portals/HandleCounter
 rem  from its own past as a transfer receiver; every re-transfer
 rem  faithfully ships the damage into the new receiver).
 rem  Usage:
-rem    fix_paren_donor.bat                        - default donor (source from transfer_config.json), report + optional apply
+rem    fix_paren_donor.bat                        - default donor (source from configs/transfer_config.json), report + optional apply
 rem    fix_paren_donor.bat C:\path\to\donor\map   - custom lni map folder
 rem  Safety: report first (read-only); apply only after Y confirm;
 rem  every changed file is backed up next to itself (.bak_parenN).
@@ -62,7 +62,7 @@ python tool_paren_repair.py "%MAP%" --fix
 set RC=%errorlevel%
 echo.
 if "%RC%"=="0" (
-    echo [OK] repaired. Now re-run the transfer: --config transfer_config2.json --reset then --all.
+    echo [OK] repaired. Now re-run the transfer: --config configs\transfer_config2.json --reset then --all.
 ) else (
     echo [WARN] some files are still unbalanced - see list above.
 )

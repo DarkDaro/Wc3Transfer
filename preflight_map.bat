@@ -5,12 +5,12 @@ rem  map (tool_preflight.py, REWORK_PLAN R-01 / TD-12).
 rem  One run = one verdict: READY / NOT READY.
 rem  Steps: tool_lml_check (lml grammar), tool_trigger_check
 rem  (code balance) and - if a w3x2lni base is found via
-rem  transfer_config.json or the second argument - a full
+rem  configs/transfer_config.json or the second argument - a full
 rem  lni->w3x build into a TEMP folder (sources untouched).
 rem  PF-E* codes block the map, PF-W* are warnings only.
 rem  Read-only: no files of the map are modified.
 rem  Usage:
-rem    preflight_map.bat                      - default map (target from transfer_config.json)
+rem    preflight_map.bat                      - default map (target from configs/transfer_config.json)
 rem    preflight_map.bat C:\path\to\map       - custom lni map folder
 rem    preflight_map.bat C:\map C:\w3x2lni    - map + explicit base
 rem    preflight_map.bat --selftest           - tool selftest

@@ -6,7 +6,7 @@ rem  Interactive: shows a plan first; writes only after confirm;
 rem  keeps an undo point in ^<map^>_backups\undo_^<stamp^>.
 rem  Restores ADD/OVERWRITE only - nothing is deleted from the map.
 rem  Usage:
-rem    restore_map.bat                 - default map (target from transfer_config.json)
+rem    restore_map.bat                 - default map (target from configs/transfer_config.json)
 rem    restore_map.bat C:\path\to\map  - custom lni map folder
 rem ============================================================
 setlocal enabledelayedexpansion

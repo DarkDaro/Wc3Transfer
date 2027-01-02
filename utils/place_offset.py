@@ -18,8 +18,8 @@
 считаются занятыми (использовать бэкап приёмника). Запуск вручную из корня:
   py -3.14 utils/place_offset.py <приёмник> <донор>
   py -3.14 utils/place_offset.py <приёмник> <донор> --offset -11264,-14080
-  py -3.14 utils/place_offset.py --config LIA.json
-  py -3.14 utils/place_offset.py --config LIA.json --json
+  py -3.14 utils/place_offset.py --config configs/LIA.json
+  py -3.14 utils/place_offset.py --config configs/LIA.json --json
   py -3.14 utils/place_offset.py --selftest
 Коды выхода: 0 - отчёт построен, 1 - проверка offset нашла наложения/выход,
 2 - ошибка аргументов/чтения.

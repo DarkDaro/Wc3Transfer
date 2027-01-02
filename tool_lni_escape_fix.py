@@ -12,8 +12,8 @@
 # приёмнике, to_move их пропускает), поэтому текущий приёмник чинится
 # этим инструментом:
 #
-#   python tool_lni_escape_fix.py transfer_config2.json           # чинить
-#   python tool_lni_escape_fix.py transfer_config2.json --dry-run # показать
+#   python tool_lni_escape_fix.py configs/transfer_config2.json           # чинить
+#   python tool_lni_escape_fix.py configs/transfer_config2.json --dry-run # показать
 #   python tool_lni_escape_fix.py C:/AgentLetta/LOWWWW222         # по каталогу
 #
 # 21.11 (v6.8.0): перед записью оригинал бэкапится рядом как
@@ -49,8 +49,8 @@ ability:93973: invalid escape sequence near '\\В'
 приёмнике, to_move их пропускает), поэтому текущий приёмник чинится
 этим инструментом:
 
-python tool_lni_escape_fix.py transfer_config2.json           # чинить
-python tool_lni_escape_fix.py transfer_config2.json --dry-run # показать
+python tool_lni_escape_fix.py configs/transfer_config2.json           # чинить
+python tool_lni_escape_fix.py configs/transfer_config2.json --dry-run # показать
 python tool_lni_escape_fix.py C:/AgentLetta/LOWWWW222         # по каталогу
 
 21.11 (v6.8.0): перед записью оригинал бэкапится рядом как

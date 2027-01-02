@@ -30,7 +30,7 @@
 # Режимы:
 #   python tool_shift_coords.py <папка|файл.j> --dx N --dy N            отчёт
 #   python tool_shift_coords.py <папка|файл.j> --dx N --dy N --apply    запись
-#   python tool_shift_coords.py <папка|файл.j> --config ufs_config.json [--apply]
+#   python tool_shift_coords.py <папка|файл.j> --config configs/ufs_config.json [--apply]
 #   python tool_shift_coords.py --map <lni-карта> --config ... [--apply]
 #
 # Флаги: --dx, --dy, --config, --map, --backup-dir, --vars, --apply,

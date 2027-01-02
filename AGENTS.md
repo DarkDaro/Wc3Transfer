@@ -62,9 +62,9 @@
 - Лаунчер пинится на `pyw -3.14`: цепочка `pyw/py -3.14` → дефолт →
   `python`. `*.bat` = CRLF (закреплено в `.gitattributes`).
 - Журнал прогона ведётся НА КОНФИГ: `transfer.log` для
-  `transfer_config.json`, `<имя>.log` для остальных, в `logs/` рядом с
-  конфигом (`configs/<имя>_work/logs/`); state и рабочие файлы тоже
-  рядом с конфигом (мультиконфиг).
+  `configs/transfer_config.json`, `<имя>.log` для остальных, в `logs/`
+  внутри рабочей папки рядом с конфигом (`configs/<имя>_work/logs/`);
+  state и рабочие файлы тоже рядом с конфигом (мультиконфиг).
   Ошибки старта GUI — в `logs/gui_crash.log`.
 - Этапы: mapping → registry → deps → tables → import → code → code_cut →
   globals → geometry → testspawn → verify; раскладка кода
@@ -84,8 +84,9 @@
 Полный чистый прогон собирается по порядку: UFS -> импорт `CODE-UFS`
 (`stage_import_trig.py ... --deploy-to 210-UFS --disabled`) -> ледяные
 острова (`tool_move_area.py --config configs/transfer_config.json --apply
---force`) -> FW (`transfer_config.json`) -> LIA (`LIA.json`) -> SG
-(`transfer_config2.json`, последним). Каждый конфиг: `--reset --remap
+--force`) -> FW (`configs/transfer_config.json`) -> LIA
+(`configs/LIA.json`) -> SG (`configs/transfer_config2.json`, последним).
+Каждый конфиг: `--reset --remap
 --all`; UFS дополнительно `--allow-naked-donor`.
 
 - Новый ПК / новый агент: сначала `docs/START_HERE.md` (окружение,

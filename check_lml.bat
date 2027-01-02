@@ -12,7 +12,7 @@ rem  records/values (InitTrig collisions), records without
 rem  files on disk, unknown flags, bad names in variable.lml.
 rem  Read-only: no files of the map are modified.
 rem  Usage:
-rem    check_lml.bat                       - default map (target from transfer_config.json)
+rem    check_lml.bat                       - default map (target from configs/transfer_config.json)
 rem    check_lml.bat C:\path\to\map        - custom lni map folder
 rem    check_lml.bat C:\map\trigger\x.lml  - single .lml/.txt file
 rem    check_lml.bat --selftest            - tool selftest

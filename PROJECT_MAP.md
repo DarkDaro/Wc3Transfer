@@ -9,7 +9,9 @@
 обзор и карта заметок — `docs/overview.md`; технические долги —
 `TECHNICAL_DEBT.md`; разведка диалектов и форматов —
 `DIALECT_RESEARCH.md`, `FORMAT_RESEARCH.md`; исторический план правок —
-`REWORK_PLAN.md`; правила агента — `AGENTS.md`; методы проверки и
+`REWORK_PLAN.md`; правила агента — `AGENTS.md`; чистый прогон в свежий
+приёмник — `docs/START_HERE.md`; утилиты `utils/` — `utils/README.md`;
+архив разовых скриптов — `scripts/once/README.md`; методы проверки и
 переносимый опыт — `docs/qa-methods.md`; исторические передаточные
 документы — `docs/HANDOFF-*.md`; отчёты прогонов и аудитов — `docs/run-*.md`,
 `docs/audit-*.md`, `docs/session-*.md`.
@@ -45,8 +47,8 @@
 
 - Интерпретатор пинить: `py -3.14` (на машине также есть пустой 3.15).
 - Один фоновый прогон за раз; запуск с `python -u` и редиректом в лог.
-- Журналы и state пишутся РЯДОМ С КОНФИГОМ (`configs/logs/transfer.log`
-  для `transfer_config.json`; `<имя>.log` для остальных конфигов).
+- Журналы и state пишутся РЯДОМ С КОНФИГОМ (`configs/transfer_config_work/logs/transfer.log`
+  для `transfer_config.json`; `configs/<имя>_work/logs/transfer.log` для остальных конфигов).
 - 02.01 (v6.26.0): все конфиги приложения лежат в подпапке `configs/`
   (там же их `*_work/`, `.bak`, `*_set.json`, `last_config.txt`);
   `cfgwork.migrate_root_configs()` переносит старые конфиги из корня.
@@ -68,8 +70,8 @@
 | `import_created.txt`, `mapping_pair.json`, `replace_std.json` | Рабочие файлы этапов (импорт, пара карт, замены стандартных полей) |
 | `std_ids.json`, `tables_upd_key.json` | Служебные справочники в корне (трекнуты): стандартные ID и ключ идемпотентности update-ветки tables (не рабочий файл, при чистке не трогается) |
 | `template/` | Пребылд-таблицы w3x2lni (Custom/Melee, 32 МБ) — нужны этапу tables |
-| `logs/` | Журналы прогонов и этапов |
-| `transfer_backup/` | Бэкапы при возвратах |
+| `logs/` | Журналы сценариев (`scenario_*.log`) и ошибки старта GUI (`gui_crash.log`); логи и бэкапы прогонов лежат в `configs/<имя>_work/logs/` и `configs/<имя>_work/transfer_backup/` |
+| `transfer_backup/` | Legacy-бэкапы возвратов в корне (рабочие бэкапы конфигов — в `configs/<имя>_work/transfer_backup/`) |
 | `archive/old_gui_22.10/` | Старая GUI (до CustomTkinter) |
 | `test/` | Одноразовые диагностические/патчевые скрипты прошлых сессий и их артефакты; в гит-игноре, не часть пайплайна |
 | `docs/` | Заметки разработки, аудиты, отчёты прогонов, схемы и планы (в гите): карта кнопок `docs/gui_buttons_map.md`, план `docs/roadmap.md`, обзор `docs/overview.md`, аудиты `docs/audit-*.md`, отчёты `docs/run-*.md`, уроки `docs/agent-lessons.md`, журнал граблей `docs/grabli.md` |
@@ -88,7 +90,7 @@
 | `table_quotes.py` | 05.11: санитайзер прямых кавычек в значениях ini-таблиц (этап tables): поля с запятой и кавычкой не уводить в бинарник w3x2lni `TEXT_CANT_ESCAPE_IN_TXT` |
 | `tileset_ref.py` | 09.11 (v6.4.3): справочник тайлсетов и ground-плиток WC3 для окна «Словарь...» на вкладке «Геометрия» (`b_tileref`) |
 | `dev_save.sh` | 06.11: агентский цикл «шаг → быстрый тест → коммит → пуш» (инцидент соседнего чата: откат песочницы съел незапушенные локальные коммиты — защита только пушем). py_compile изменённых .py → git add -A → commit → push сразу; токен из /home/z/my-project/.gt через askpass (автовосстановление restore_token.sh из scripts/token.bak), вне песочницы — обычный git push. Лежит в репо, поэтому переживает пересборку среды. Правило — docs/agent-lessons.md «Инцидент 06.11» |
-| `tool_integrity.py` | 06.11 (вечер): валидатор целостности приложения (по образцу doctor из TextTools). Read-only, коды 0/1/2, `--selftest`. 23.12 (v6.19.0): полные списки — CORE (16 базовых модулей), TOOLS_MIN (все 29 tool_*.py), AUX_STAGES (6 вспомогательных stage-модулей), BATS (18 ASCII+CRLF), BATS_ANSI (4 cp1251+CRLF), BATS_OWNER; новый `.py`/`stage_*.py`/`tool_*.py`/`.bat` вне списков = ПРОВАЛ; регистр PROJECT_MAP.md — все корневые скрипты (.py/.bat/.sh) и tool_*.py упомянуты, мёртвые ссылки на скрипты в карте = ПРОВАЛ, версия карты сверяется с APP_VERSION; гейты GUI — AUDITS из tests/test_gui_audits.py сверяются с GATES (6) + GATES_AUX (4), лишний audit_/e2e_/smoke_gui = ПРОВАЛ; согласованность (24 правила/контракта, включая app_update/wildcard-конфиги/проверку целостности после pull); словари dictionaries/*.yaml (битый = ПРОВАЛ, --repair), Parser/pjass, батники/кодировки, архив, тесты, доки, transfer_config.json, git-гигиена; самотест 13/13. Кнопка «Целостность приложения...» (b_integrity, 06.11 — «Проверка и чистка» поз. 16, с 07.11 — вкладка «Настройки», карточка «Программа», маркер ▸ авто) |
+| `tool_integrity.py` | 06.11 (вечер): валидатор целостности приложения (по образцу doctor из TextTools). Read-only, коды 0/1/2, `--selftest`. 23.12 (v6.19.0): полные списки — CORE (17 корневых модулей), TOOLS_MIN (все 34 tool_*.py), AUX_STAGES (6 вспомогательных stage-модулей), BATS (18 ASCII+CRLF), BATS_ANSI (4 cp1251+CRLF), BATS_OWNER; новый `.py`/`stage_*.py`/`tool_*.py`/`.bat` вне списков = ПРОВАЛ; регистр PROJECT_MAP.md — все корневые скрипты (.py/.bat/.sh) и tool_*.py упомянуты, мёртвые ссылки на скрипты в карте = ПРОВАЛ, версия карты сверяется с APP_VERSION; гейты GUI — AUDITS из tests/test_gui_audits.py сверяются с GATES (6) + GATES_AUX (4), лишний audit_/e2e_/smoke_gui = ПРОВАЛ; согласованность (37 правил/контрактов, включая app_update/wildcard-конфиги/проверку целостности после pull); словари dictionaries/*.yaml (битый = ПРОВАЛ, --repair), Parser/pjass, батники/кодировки, архив, тесты, доки, `configs/transfer_config.json`, git-гигиена; самотест 13/13. Кнопка «Целостность приложения...» (b_integrity, 06.11 — «Проверка и чистка» поз. 16, с 07.11 — вкладка «Настройки», карточка «Программа», маркер ▸ авто) |
 | `we_autogen.py` | 23.12: словарь стандартных автоген-функций World Editor (`main`, `config`, `InitGlobals`, `InitSounds`, `InitCustomPlayerSlots`, `InitCustomTeams`, `InitAllyPriorities`, `InitCustomTriggers`, `RunInitializationTriggers`, `CreateRegions`, `CreateCameras`, `CreatePlayerBuildings/Units`, `CreateAllUnits`, `CreateBuildingsForPlayerN`, `CreateUnitsForPlayerN`, `CreateNeutral*`): `is_autogen`, `declared_autogen`, `prefix_for(deploy_to)` (`210-UFS` -> `UFS_`), `rename_funcs`/`make_renamer` — префикс объявлений и вызовов, чтобы импортированный код не конфликтовал с автогеном редактора (`Function redeclared`); сам `map/war3map.j` не правится. Потребители — `stage_import_trig.py` (префикс из `import_trig.autogen_prefix` или `deploy_to`) и `stage_code.py` (когда общий `func_prefix` выключен). Тест `tests/test_we_autogen.py` |
 | `appdicts.py` | 30.11 (v6.9.0): загрузчик словарей приложения — словари GUI/пайплайна вынесены из кода в dictionaries/*.yaml (defaults/texts/theme/profiles). load() = yaml + оверлей пользователя *.local.yaml (вне гита, переживает обновление); файл отсутствует/бит/PyYAML не установлен → страховочная копия FALLBACK_* в модуле (GUI не падает, данные «на момент сборки»). Никогда не бросает исключений, только stdlib (+ PyYAML лениво). Докачка: download()/repair_all() с GitHub raw (fetch подменяем — самотест без сети); CLI --status/--repair, `-h/--help` (24.12); согласованность yaml/страховки/STAGES — tests/test_dicts.py; 01.12 (v6.9.1): словарь 'theme' выведен из реестра (FALLBACK_THEME удалён) — в yaml только выборы пользователя; 01.12 (v6.9.2): 'texts' заменён на 'presets' (FALLBACK_PRESETS — пресеты пользовательского выбора; подписи/тултипы этапов вернулись в код) |
 | `dictionaries/*.yaml` | 30.11 (v6.9.0): живые данные утилиты (править здесь, не в коде): defaults.yaml — каркас конфига переноса (бывший DEFAULT_CFG); texts.yaml — состав этапов, подписи/тултипы/короткие имена, типы таблиц, пресеты; theme.yaml — токены вида (пара светлый/тёмный) и пресеты акцента; profiles.yaml — состав профилей прогона (бывший PROFILES transfer_run; запасная копия PROFILE_FALLBACK удалена — источник один). Комментарии в файлах — документация ключей. Личные правки — в *.local.yaml; докачка эталона — Докачать_словари.bat; 01.12 (v6.9.1): theme.yaml удалён (палитра/акценты — переменные в transfer_gui_ctk.py); 01.12 (v6.9.2): texts.yaml переименован в presets.yaml (в файле остались только пресеты; состав этапов/подписи/тултипы — переменные в transfer_gui_ctk.py); обновляторы бэкапят presets.local.yaml |
@@ -189,8 +191,8 @@
 ## Заметки по сопровождению
 
 1. Запуски этапов: только через `py -3.14 -u ... <конфиг>`, по одному
-   за раз; логи редиректом в `logs/`. Пример: `logs\_full_run5.log`.
-2. Конфиг `transfer_config.json` после тестовых прогонов не сохранять
+   за раз; логи редиректом в `logs/` или `configs/<имя>_work/logs/`.
+2. Конфиг `configs/transfer_config.json` после тестовых прогонов не сохранять
    изменённым (откат git-чекаутом) — он в гите.
 3. Коммиты готовятся локально, push — со стороны рабочей машины; CHANGELOG
    обновлять при каждой правке.

@@ -9,7 +9,7 @@
 - Ключевые файлы: `transfer_gui_ctk.py` (GUI, CustomTkinter),
   `transfer_run.py` (оркестратор этапов), `stage_*.py` (этапы),
   `make_manifest.py`, `Утилита переноса.bat` (лаунчер),
-  `transfer_config.json` (реальный конфиг, НЕ заменять на example),
+  `configs/transfer_config.json` (реальный конфиг, НЕ заменять на example),
   `CHANGELOG.md` (список изменений — вести при каждой правке).
 - Конвенции: комментарии в коде с датой `# ДД.ММ:`, вся дока и README
   на русском, файла лицензии НЕТ (в README отметка «© Николай
@@ -18,10 +18,11 @@
 - Лаунчер пинится на `pyw -3.14` (машина с двумя Python, 3.15 чистый):
   цепочка pyw/py -3.14 → pyw/py дефолт → python. `*.bat` = CRLF
   (закреплено в .gitattributes, cmd с LF не работает).
-- Журнал прогона ведётся НА КОНФИГ: transfer.log для transfer_config.json,
-  `<имя>.log` для остальных, в logs/ рядом с конфигом; state и рабочие
-  файлы тоже рядом с конфигом (мультиконфиг). GUI пишет ошибки старта
-  в logs/gui_crash.log.
+- Журнал прогона ведётся НА КОНФИГ: transfer.log для
+  configs/transfer_config.json, `<имя>.log` для остальных, в
+  `configs/<имя>_work/logs/` рядом с конфигом; state и рабочие файлы тоже
+  рядом с конфигом (мультиконфиг). GUI пишет ошибки старта в
+  logs/gui_crash.log.
 - Этапы пайплайна: registry → deps → import → mapping → tables → code →
   code_cut → globals → geometry → testspawn → verify; режим раскладки
   кода: `code.folders` = "flat" | "folders".
