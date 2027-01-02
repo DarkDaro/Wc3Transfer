@@ -30,6 +30,9 @@ for f in tools:
         with_self.append(f)
 
 fails = []
+# 02.01: явная регистрация конвертера .w3o в гейте покрытия
+if 'tool_w3o_to_json.py' not in with_self:
+    fails.append(('tool_w3o_to_json.py', 'нет в списке --selftest'))
 for f in with_self:
     try:
         r = subprocess.run(
