@@ -28,7 +28,8 @@ CustomTkinter. Все решения проверены автотестами �
   Донор и диагностика. Подпись ДО ряда.
 - **Двухколоночные вкладки**: «Геометрия» — две колонки через
   прозрачные фреймы (gL/gR), слева «что», справа «как и запуск».
-- **Смоук-тесты вёрстки**: `tests/audit_gui_layout.py` (2 экрана),
+- **Смоук-тесты вёрстки**: `tests/audit_gui_layout.py` (2 экрана; этапы
+  `--phase A|B --step tabs|buttons|windows`),
   `tests/test_clip_menu.py` (все поля всех окон), `tests/audit_gui_buttons_map.py`,
   `tests/audit_gui_selectors.py`, `tests/smoke_gui.py`,
   `tests/audit_gui_clicks.py` (автоклик по каждой кнопке главного окна).

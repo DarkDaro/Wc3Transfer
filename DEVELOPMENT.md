@@ -484,6 +484,8 @@ UFS (`configs/ufs_config.json`, `--allow-naked-donor`, offset
          (селекторы ведут на существующие методы), `smoke_gui.py` (окна
          открываются), `audit_gui_layout.py` (вёрстка), `audit_gui_clicks.py`
          (кнопки нажимаются), `e2e_gui_repair.py` (сквозной прогон);
+         долгий `audit_gui_layout.py` делится на этапы:
+         `--phase A|B` (размер окна) и `--step tabs|buttons|windows`;
       7) коммит — только когда все 6 гейтов зелёные.
     - **Реестры `tool_integrity.py`** (23.12, v6.19.0): новый корневой
       `.py` (CORE), `stage_*.py` (STAGES/AUX_STAGES), `tool_*.py`

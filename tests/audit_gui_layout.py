@@ -5,6 +5,8 @@
 #   Xvfb :99 -screen 0 1600x1000x24;  DISPLAY=:99 python3 tests/audit_gui_layout.py
 #   Xvfb :99 -screen 0 1024x640x24;   DISPLAY=:99 python3 tests/audit_gui_layout.py
 # Отчёт: окно шире/выше 96% экрана или уехало за край = FAIL.
+# Этапы (02.01): --phase A|B (размер окна), --step tabs|buttons|windows
+# (вкладки/обрезка текста, кнопки, подокна); без флагов — всё подряд.
 import ast, io, os, sys, json, time, shutil, tempfile, traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -21,6 +23,23 @@ from audit_gui_buttons_map import SCHEMA
 
 TMP = tempfile.mkdtemp(prefix='audit_layout_')
 fails = []
+
+# 02.01: тест можно резать на этапы (долгий GUI-прогон не обязан идти
+# целиком): --phase A|B и --step tabs|buttons|windows. Без флагов — всё.
+ONLY_PHASE = None
+ONLY_STEP = None
+_argv = sys.argv[1:]
+for _i, _a in enumerate(_argv):
+    if _a == '--phase' and _i + 1 < len(_argv):
+        ONLY_PHASE = _argv[_i + 1].upper()
+    if _a == '--step' and _i + 1 < len(_argv):
+        ONLY_STEP = _argv[_i + 1].lower()
+if ONLY_PHASE not in (None, 'A', 'B'):
+    print('ОШИБКА: --phase только A или B')
+    sys.exit(2)
+if ONLY_STEP not in (None, 'tabs', 'buttons', 'windows'):
+    print('ОШИБКА: --step только tabs, buttons или windows')
+    sys.exit(2)
 
 # 02.01: все кнопки-окна главного окна (обновлять вместе с SCHEMA).
 # Полнота списка проверяется по коду GUI в check_openers_coverage().
@@ -428,13 +447,16 @@ def _overlaps(app, b, cr, leafs):
             continue
         if id(b) in set(map(id, _ancestors(w))):
             continue
+        rw = _rect(w)
+        if rw is None or _area(_intersect(cr, rw)) <= 4:
+            # 02.01: отсечение до _clip_of/winfo_viewable — иначе на
+            # каждой кнопке обходились все ~1000 листьев и тест шёл
+            # десятки минут вместо секунд.
+            continue
         try:
             if not w.winfo_viewable():
                 continue
         except Exception:
-            continue
-        rw = _rect(w)
-        if rw is None:
             continue
         cw = _clip_of(w, rw, app)
         if _area(cw) == 0:
@@ -476,7 +498,7 @@ def _click_ok(app, b, cb_errors):
 
 def probe_buttons(app, tag):
     """23.12: все видимые кнопки — видны целиком, не перекрыты, кликаются."""
-    print('\n=== %s: проверка кнопок ===' % tag)
+    print('\n=== %s: проверка кнопок ===' % tag, flush=True)
     show_ok = _show_app(app)
     if not show_ok:
         fails.append('%s: окно не удалось показать для проверки кнопок' % tag)
@@ -534,6 +556,8 @@ def probe_buttons(app, tag):
                             except Exception:
                                 pass
                         for b in group:
+                            if id(b) in tested:
+                                continue
                             _show_app(app)
                             if canv is not None:
                                 ok = _scroll_into_view(app, canv, b)
@@ -581,6 +605,8 @@ def probe_buttons(app, tag):
                 fails.append('%s/%s: сбой проверки кнопок: %s'
                              % (tag, t, traceback.format_exc(limit=1)))
                 print('  FAIL сбой на вкладке %s' % t)
+            print('  вкладка %s: проверено кнопок %d' % (t, len(tested)),
+                  flush=True)
         miss = [nm for nm in schema
                 if nm not in seen and nm not in disabled]
         for nm in miss:
@@ -617,86 +643,97 @@ def probe_windows(app, tag):
 
     # вкладки: проверяем, что контент вкладок доступен (скролл-фреймы)
     # и ни один текст не обрезан (сайдбары навигаторов, чипы, кнопки).
-    for t in ('Перенос', 'Обслуживание', 'Геометрия', 'Сравнение', 'Журнал',
-              'Настройки', 'Аудит'):
-        _show_app(app)
-        _set_tab(app, t)
-        nav = getattr(app, '_nav_by_tab', {}).get(t)
-        keys = nav.order if nav else [None]
-        for k in keys:
-            if k is not None:
-                nav.go(k)
-                pump(app, 2)
-            for msg in clip_problems(app):
-                fails.append('%s/%s/%s: обрезан текст: %s' % (tag, t, k, msg))
-                print('  ОБРЕЗ: %s/%s: %s' % (t, k, msg))
-    app.tabview.set('Перенос')
-    pump(app, 2)
-
-    probe_buttons(app, tag)
-
-    # подокна: открываем командами кнопок
-    before = []
-    stack = [app]
-
-    def walk(w, out):
-        out.append(w)
-        for ch in w.winfo_children():
-            walk(ch, out)
-
-    walk(app, before)
-    before = {w for w in before if isinstance(w, ctk.CTkToplevel)}
-    for attr, name in OPENERS:
-        btn = getattr(app, attr, None)
-        if btn is None:
-            print('  [SKIP] %s: кнопки нет' % name)
-            continue
-        try:
-            btn.cget('command')()
-            pump(app, 3)
-        except Exception:
-            fails.append('%s: окно %s не открылось: %s'
-                         % (tag, name, traceback.format_exc(limit=1)))
-            print('  FAIL окно %s не открылось' % name)
-            continue
-        now = []
-        walk(app, now)
-        new = [w for w in now
-               if isinstance(w, ctk.CTkToplevel) and w not in before]
-        before |= set(new)
-        for w in new:
-            try:
-                ww, wh = w.winfo_width(), w.winfo_height()
-                x, y = w.winfo_x(), w.winfo_y()
-                ok = (ww <= sw * 0.98) and (wh <= sh * 0.96) \
-                     and (x + ww <= sw + 8) and (y + wh <= sh + 8)
-                print('  %-22s %4dx%4d +%4d+%4d  %s'
-                      % (name, ww, wh, x, y, 'OK' if ok else 'НЕ УМЕЩАЕТСЯ'))
-                if not ok:
-                    fails.append('%s: окно %r %dx%d не умещается на %dx%d'
-                                 % (tag, name, ww, wh, sw, sh))
-                w.destroy()
-            except Exception:
-                pass
+    _t0 = time.time()
+    if ONLY_STEP in (None, 'tabs'):
+        for t in ('Перенос', 'Обслуживание', 'Геометрия', 'Сравнение',
+                  'Журнал', 'Настройки', 'Аудит'):
+            _show_app(app)
+            _set_tab(app, t)
+            nav = getattr(app, '_nav_by_tab', {}).get(t)
+            keys = nav.order if nav else [None]
+            for k in keys:
+                if k is not None:
+                    nav.go(k)
+                    pump(app, 2)
+                for msg in clip_problems(app):
+                    fails.append('%s/%s/%s: обрезан текст: %s'
+                                 % (tag, t, k, msg))
+                    print('  ОБРЕЗ: %s/%s: %s' % (t, k, msg))
+        app.tabview.set('Перенос')
         pump(app, 2)
+    print('  [%s] этап tabs: %.1f с' % (tag, time.time() - _t0), flush=True)
+
+    _t0 = time.time()
+    if ONLY_STEP in (None, 'buttons'):
+        probe_buttons(app, tag)
+    print('  [%s] этап buttons: %.1f с' % (tag, time.time() - _t0), flush=True)
+
+    if ONLY_STEP in (None, 'windows'):
+        _t0 = time.time()
+        # подокна: открываем командами кнопок
+        before = []
+        stack = [app]
+
+        def walk(w, out):
+            out.append(w)
+            for ch in w.winfo_children():
+                walk(ch, out)
+
+        walk(app, before)
+        before = {w for w in before if isinstance(w, ctk.CTkToplevel)}
+        for attr, name in OPENERS:
+            btn = getattr(app, attr, None)
+            if btn is None:
+                print('  [SKIP] %s: кнопки нет' % name)
+                continue
+            try:
+                btn.cget('command')()
+                pump(app, 3)
+            except Exception:
+                fails.append('%s: окно %s не открылось: %s'
+                             % (tag, name, traceback.format_exc(limit=1)))
+                print('  FAIL окно %s не открылось' % name)
+                continue
+            now = []
+            walk(app, now)
+            new = [w for w in now
+                   if isinstance(w, ctk.CTkToplevel) and w not in before]
+            before |= set(new)
+            for w in new:
+                try:
+                    ww, wh = w.winfo_width(), w.winfo_height()
+                    x, y = w.winfo_x(), w.winfo_y()
+                    ok = (ww <= sw * 0.98) and (wh <= sh * 0.96) \
+                         and (x + ww <= sw + 8) and (y + wh <= sh + 8)
+                    print('  %-22s %4dx%4d +%4d+%4d  %s'
+                          % (name, ww, wh, x, y,
+                             'OK' if ok else 'НЕ УМЕЩАЕТСЯ'))
+                    if not ok:
+                        fails.append('%s: окно %r %dx%d не умещается '
+                                     'на %dx%d' % (tag, name, ww, wh,
+                                                   sw, sh))
+                    w.destroy()
+                except Exception:
+                    pass
+            pump(app, 2)
+        print('  [%s] этап windows: %.1f с' % (tag, time.time() - _t0),
+              flush=True)
 
 
 try:
     check_openers_coverage()
-    app = tg.App()
-    pump(app)
-    probe_windows(app, 'A')
-    quiesce(app)
-    app.destroy()
-
-    # второй прогон: окно меньше минимума (мобильный/малый монитор)
-    app2 = tg.App()
-    pump(app2)
-    app2.geometry('900x540')
-    pump(app2, 2)
-    probe_windows(app2, 'B(900x540)')
-    quiesce(app2)
-    app2.destroy()
+    jobs = [('A', None), ('B', '900x540')]
+    if ONLY_PHASE:
+        jobs = [j for j in jobs if j[0] == ONLY_PHASE]
+    for ph, geom in jobs:
+        app = tg.App()
+        pump(app)
+        if geom:
+            app.geometry(geom)
+            pump(app, 2)
+        probe_windows(app, '%s%s' % (ph, '(%s)' % geom if geom else ''))
+        quiesce(app)
+        app.destroy()
 finally:
     shutil.rmtree(TMP, ignore_errors=True)
 
