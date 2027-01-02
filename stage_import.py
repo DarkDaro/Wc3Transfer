@@ -209,40 +209,46 @@ def main():
     # не копируют файл, но их пути должны быть в imp.ini
     if (copied or renamed) and not dry:
         imp_p = os.path.join(tgt, 'table', 'imp.ini')
+        # 02.01: свежий приёмник без imp.ini — создаём реестр, а не теряем
+        # записи импорта молча.
         if os.path.exists(imp_p):
             cur = io.open(imp_p, 'rb').read().decode('utf-8', errors='surrogateescape')
-            added = 0
-            add_lines = []
-            for a in assets:
-                al = a.lower().replace('\\', '/')
-                if is_excluded(al):
-                    continue
-                # 24.10: игровые пути пишутся как обычные (vN-рядом);
-                # allow_override=True теперь бессмысленно фильтрует
-                found = any(os.path.exists(os.path.join(d, a.replace('\\', os.sep))) for d in src_dirs)
-                if not found:
-                    continue
-                # имя в imp.ini: фактический путь (с учётом v2-переименований)
-                # 02.01: war3mapImported\\ больше не срезаем — имя должно
-                # совпадать с путём в архиве (war3mapImported\\x.mp3),
-                # иначе запись реестра не указывает на файл.
-                nm = renames.get(a, a)
-                # 20.09: imp.ini — Lua-экранирование: одиночный \ ломает
-                # парсер w3x2lni («invalid escape sequence near '\C'»).
-                # Родной формат — двойной \\.
-                nm = nm.replace('\\', '\\\\')
-                if ('"%s"' % nm) not in cur:
-                    add_lines.append('"%s",' % nm)
-                    added += 1
-            if added:
-                idx = cur.rfind('}')
-                # 20.10: без '}' вставка резала последний символ файла
-                if idx < 0:
-                    print('imp.ini: не найден закрывающий } — записи не добавлены')
-                else:
-                    cur = cur[:idx] + chr(10).join(add_lines) + chr(10) + cur[idx:]
-                    io.open(imp_p, 'wb').write(cur.encode('utf-8', errors='surrogateescape'))
-                    print('imp.ini: добавлено %d записей' % added)
+        else:
+            os.makedirs(os.path.dirname(imp_p), exist_ok=True)
+            cur = 'import = {\n}\n'
+            print('imp.ini: создан (в приёмнике реестра не было)')
+        added = 0
+        add_lines = []
+        for a in assets:
+            al = a.lower().replace('\\', '/')
+            if is_excluded(al):
+                continue
+            # 24.10: игровые пути пишутся как обычные (vN-рядом);
+            # allow_override=True теперь бессмысленно фильтрует
+            found = any(os.path.exists(os.path.join(d, a.replace('\\', os.sep))) for d in src_dirs)
+            if not found:
+                continue
+            # имя в imp.ini: фактический путь (с учётом v2-переименований)
+            # 02.01: war3mapImported\\ больше не срезаем — имя должно
+            # совпадать с путём в архиве (war3mapImported\\x.mp3),
+            # иначе запись реестра не указывает на файл.
+            nm = renames.get(a, a)
+            # 20.09: imp.ini — Lua-экранирование: одиночный \ ломает
+            # парсер w3x2lni («invalid escape sequence near '\C'»).
+            # Родной формат — двойной \\.
+            nm = nm.replace('\\', '\\\\')
+            if ('"%s"' % nm) not in cur:
+                add_lines.append('"%s",' % nm)
+                added += 1
+        if added:
+            idx = cur.rfind('}')
+            # 20.10: без '}' вставка резала последний символ файла
+            if idx < 0:
+                print('imp.ini: не найден закрывающий } — записи не добавлены')
+            else:
+                cur = cur[:idx] + chr(10).join(add_lines) + chr(10) + cur[idx:]
+                io.open(imp_p, 'wb').write(cur.encode('utf-8', errors='surrogateescape'))
+                print('imp.ini: добавлено %d записей' % added)
 
     mdl_autocopy(cfg, tgt, dry)
 

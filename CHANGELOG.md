@@ -1,5 +1,12 @@
 # Список изменений Wc3Transfer
 
+## 02.01 - фикс: stage_import создаёт imp.ini в свежем приёмнике
+
+- `stage_import.py`: если в свежем приёмнике нет `table/imp.ini`, реестр
+  импорта создаётся (`import = { }`) и записи копий/переименований
+  попадают в него; раньше регистрация молча пропускалась.
+- `tests/test_stage_import.py`: проверка свежего приёмника без `imp.ini`.
+
 ## 02.01 - фикс: TestSpawn пишется с Disab при code.disable_triggers
 
 - `stage_testspawn.py`: `_cat_register(..., disabled=...)` при

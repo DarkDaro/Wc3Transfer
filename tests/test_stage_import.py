@@ -174,6 +174,26 @@ try:
     check('mdl_autocopy=False не копирует',
           not os.path.exists(os.path.join(tgt3, 'resource',
                                           'war3mapImported', 'Tree.mdl')))
+
+    # 6. Свежий приёмник без table/imp.ini: реестр создаётся.
+    tgt4 = os.path.join(tmp, 'tgt4')
+    os.makedirs(tgt4)
+    cfg4 = dict(cfg)
+    cfg4['target'] = tgt4
+    cfg4p = os.path.join(tmp, 'c4.json')
+    io.open(cfg4p, 'w', encoding='utf-8').write(json.dumps(cfg4))
+    w_bytes(os.path.join(tmp, 'c4_work', 'deps_result.json'), json.dumps({
+        'assets': ['icon.blp', 'war3mapImported\\a.mp3'],
+        'objects': {}, 'assets_renames': {},
+    }).encode('utf-8'))
+    p6 = run_stage(cfg4p)
+    imp4_p = os.path.join(tgt4, 'table', 'imp.ini')
+    imp4 = (io.open(imp4_p, 'rb').read().decode('utf-8')
+            if os.path.exists(imp4_p) else '')
+    check('свежий приёмник: imp.ini создан с записями',
+          p6.returncode == 0 and '"icon.blp",' in imp4
+          and '"war3mapImported\\\\a.mp3",' in imp4,
+          p6.stdout + p6.stderr + imp4)
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 
