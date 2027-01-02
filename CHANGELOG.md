@@ -1,5 +1,19 @@
 # Список изменений Wc3Transfer
 
+## 02.01 - фикс: звуки .mp3/.wav в sound/, а не в resource/
+
+- `stage_import.py`: корень назначения по типу файла — звуки
+  (`.mp3`/`.wav`/`.ogg`) копируются в `sound/`, остальное в `resource/`;
+  раньше звуки из `sound/` донора (UFS) клались в `resource/`, в архиве
+  получался путь `resource\war3mapImported\*.mp3`, а код звал
+  `war3mapImported\*.mp3` — звуки в игре пропадали. Имя в `imp.ini`
+  пишется полным путём (`war3mapImported\\...`), без срезки.
+- На `LOWWWWTEST` 8 mp3 UFS перенесены из `sound/resource/war3mapImported`
+  в `sound/war3mapImported`, записи `imp.ini` исправлены (backup
+  `LOWWWWTEST_backups/20270102-061053_13_pre_sound_moves`).
+- `tests/test_stage_import.py`: проверки размещения звука и записи
+  `imp.ini`.
+
 ## 02.01 - перенос: code.disable_triggers (Disab для секций деплоя)
 
 - `stage_code.py`: опция `code.disable_triggers` (по умолчанию false) —

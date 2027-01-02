@@ -53,6 +53,7 @@ try:
     w_bytes(os.path.join(src, 'resource', 'same.blp'), b'SAME')
     w_bytes(os.path.join(src, 'resource', 'ui', 'x.blp'), b'UI')
     w_bytes(os.path.join(src, 'resource', 'dry.blp'), b'DRY')
+    w_bytes(os.path.join(src, 'sound', 'war3mapImported', 'a.mp3'), b'MP3')
     w_bytes(os.path.join(tgt, 'resource', 'conf.blp'), b'TARGET')
     w_bytes(os.path.join(tgt, 'resource', 'same.blp'), b'SAME')
     w_bytes(os.path.join(tgt, 'table', 'imp.ini'), b'local x = {\n}\n')
@@ -70,7 +71,7 @@ try:
     deps_p = os.path.join(wdir, 'deps_result.json')
     w_bytes(deps_p, json.dumps({
         'assets': ['icon.blp', 'conf.blp', 'same.blp', 'ui\\x.blp',
-                   'absent.blp'],
+                   'absent.blp', 'war3mapImported\\a.mp3'],
         'objects': {}, 'assets_renames': {},
     }).encode('utf-8'))
 
@@ -87,9 +88,14 @@ try:
           not os.path.exists(os.path.join(tgt, 'resource', 'ui', 'x.blp')))
     check('отсутствующий стандартный не создан',
           not os.path.exists(os.path.join(tgt, 'resource', 'absent.blp')))
-    check('сводка: копий 2 (новый + v2), идентичных 1, переименовано 1',
-          'копий: 2' in p.stdout and 'идентичных (пропуск): 1' in p.stdout
+    check('сводка: копий 3 (новый + v2 + звук), идентичных 1, переименовано 1',
+          'копий: 3' in p.stdout and 'идентичных (пропуск): 1' in p.stdout
           and 'переименовано v2+: 1' in p.stdout, p.stdout)
+    check('звук .mp3 во sound/war3mapImported, не в resource/',
+          r_bytes(os.path.join(tgt, 'sound', 'war3mapImported', 'a.mp3'))
+          == b'MP3'
+          and not os.path.exists(os.path.join(tgt, 'resource',
+                                              'war3mapImported', 'a.mp3')))
     d = json.load(io.open(deps_p, encoding='utf-8'))
     check('renames записан в deps_result.json',
           d.get('assets_renames') == {'conf.blp': 'conf_v2.blp'},
@@ -98,6 +104,8 @@ try:
         .decode('utf-8')
     check('imp.ini: icon.blp', '"icon.blp",' in imp, imp)
     check('imp.ini: conf_v2.blp', '"conf_v2.blp",' in imp, imp)
+    check('imp.ini: звук с путём war3mapImported',
+          '"war3mapImported\\\\a.mp3",' in imp, imp)
     check('imp.ini: исключённый не добавлен', 'x.blp' not in imp, imp)
     cpath = os.path.join(wdir, 'import_created.txt')
     check('import_created.txt создан', os.path.isfile(cpath))

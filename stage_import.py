@@ -67,8 +67,17 @@ def main():
     # True = копировать поверх (глобальная замена), False = пропускать
     allow_override = cfg['import'].get('allow_override', True)
     src_dirs = [os.path.join(src, d) for d in cfg['import'].get('copy_dirs', ['resource', 'sound'])]
-    # корень импорта приёмника (куда кладём)
-    imp_root = os.path.join(tgt, 'resource')
+    # 02.01: корень импорта приёмника по типу файла. w3x2lni lni хранит
+    # звуки (.mp3/.wav/.ogg) в sound/ (при сборке папка снимается, путь
+    # = war3mapImported\\x.mp3), остальное — в resource/. Раньше всё
+    # клали в resource/: звуки UFS попадали в архив как
+    # resource\\war3mapImported\\*.mp3, а код звал war3mapImported\\*.mp3 —
+    # звуки в игре пропадали.
+    _SND_EXT = ('.mp3', '.wav', '.ogg')
+
+    def imp_root_for(a):
+        return os.path.join(tgt, 'sound' if a.lower().endswith(_SND_EXT)
+                            else 'resource')
 
     copied = same = skipped = missing = renamed = 0
     renames = {}  # старый путь -> новый путь (v2)
@@ -118,6 +127,7 @@ def main():
         if al.startswith(('abilities/', 'units/', 'replaceabletextures/')) and not allow_override:
             print('  ВНИМАНИЕ (игровой путь, без перекрытия):', a)
             print('    -> донорский файл пойдёт рядом (_vN), родной остаётся')
+        imp_root = imp_root_for(a)
         dst = os.path.join(imp_root, a.replace('\\', os.sep))
         if os.path.exists(dst):
             if md5(dst) == md5(found):
@@ -213,8 +223,10 @@ def main():
                 if not found:
                     continue
                 # имя в imp.ini: фактический путь (с учётом v2-переименований)
+                # 02.01: war3mapImported\\ больше не срезаем — имя должно
+                # совпадать с путём в архиве (war3mapImported\\x.mp3),
+                # иначе запись реестра не указывает на файл.
                 nm = renames.get(a, a)
-                nm = nm.replace('war3mapImported\\', '').replace('war3mapImported/', '')
                 # 20.09: imp.ini — Lua-экранирование: одиночный \ ломает
                 # парсер w3x2lni («invalid escape sequence near '\C'»).
                 # Родной формат — двойной \\.
