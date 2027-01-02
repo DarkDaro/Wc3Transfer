@@ -88,11 +88,17 @@
 (`transfer_config2.json`, последним). Каждый конфиг: `--reset --remap
 --all`; UFS дополнительно `--allow-naked-donor`.
 
+- Новый ПК / новый агент: сначала `docs/START_HERE.md` (окружение,
+  внешние доноры и чистая база, проверка готовности и перенастройка
+  путей). Проверка: `py -3.14 scripts/check_clean_setup.py`; другие пути:
+  `scripts/set_clean_paths.py ... --dry-run`, затем `--apply`.
+- Подготовка приёмника: `py -3.14 scripts/prepare_clean_receiver.py
+  --dry-run`, затем `--apply` (текущий приёмник и `configs/*_work`
+  уносятся в бэкап, старый `deploy_manifest.json` не остаётся).
 - Одной командой: `py -3.14 scripts/run_scenario.py lowwwwtest_clean`
   (`--list`, `--skip-heavy`, `--only`, `--from`).
-- Чистая база: `C:/AgentLetta/LOWWWWTEST_backups/20270102-021501_00_clean`;
-  текущий приёмник и старые `configs/*_work` убирать в бэкап, не
-  оставлять старый `deploy_manifest.json`.
+- Чистая база: `C:/AgentLetta/LOWWWWTEST_backups/20270102-021501_00_clean`
+  (вне git, 109.9 МБ; в репо не входит).
 - Подробный разбор, проверки и грабли:
   `docs/session-2027-01-02-clean-lowwwwtest.md`; раздел README
   «Чистый прогон в свежий приёмник».

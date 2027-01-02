@@ -338,7 +338,7 @@ Fast-движок меняет внутреннюю обработку, но н�
 
 Порядок установлен 02.01.2027 и для `C:/AgentLetta/LOWWWWTEST` такой:
 UFS (`configs/ufs_config.json`, `--allow-naked-donor`, offset
-`[13696,512]`) -> импорт `C:/AgentLetta/CODE-UFS` в `210-UFS` с
+`[13696,512]`) -> импорт `CODE-UFS` из репозитория в `210-UFS` с
 `--disabled` (файлы уже со сдвигом, повторно не сдвигать) -> ледяные
 острова `tool_move_area.py --config configs/transfer_config.json --apply
 --force` -> FW (`configs/transfer_config.json`, offset `[-14848,-13056]`)
@@ -360,6 +360,10 @@ UFS (`configs/ufs_config.json`, `--allow-naked-donor`, offset
   нужен `--force`.
 - Запуск одной командой: `py -3.14 scripts/run_scenario.py
   lowwwwtest_clean`; сборку `.w3x` делает только пользователь.
+- Новый ПК: `docs/START_HERE.md`, `scripts/check_clean_setup.py`
+  (готовность и внешние зависимости), `scripts/set_clean_paths.py`
+  (перенастройка путей конфигов и сценария), `scripts/prepare_clean_receiver.py`
+  (бэкап текущего приёмника/`*_work` и копирование чистой базы).
 
 ## 8. Основные правила (нарушение ломало карту)
 

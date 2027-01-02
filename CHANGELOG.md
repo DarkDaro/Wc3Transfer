@@ -1,5 +1,28 @@
 # Список изменений Wc3Transfer
 
+## 02.01 - мета: перенос чистого прогона на новый ПК
+
+- `docs/START_HERE.md`: вход для нового агента/ПК - что установить,
+  какие внешние доноры, prebuilt и чистая база нужны (пути и размеры),
+  порядок первого запуска, подготовка приёмника, проверки, подводные
+  камни и что читать дальше.
+- `scripts/check_clean_setup.py`: проверка готовности ПК (только чтение):
+  Python и пакеты, ресурсы репо, доноры, prebuilt, target, пути
+  сценария, чистая база `*_clean` (не `*_cleanup`), старые `*_work`,
+  свободное место; `--json`.
+- `scripts/prepare_clean_receiver.py`: план (`--dry-run` или без флага)
+  и `--apply`: перенос текущего приёмника и `configs/*_work` в
+  `<target>_backups/<штамп>_before_clean|_old_work`, копирование чистой
+  базы; ничего не удаляет.
+- `scripts/set_clean_paths.py`: перенастройка `source`/`target`/
+  `mapping.prebuilt_dir` в четырёх конфигах цепочки и путь приёмника в
+  шагах сценария; по умолчанию план, запись с `--apply`.
+- `scripts/scenarios/lowwwwtest_clean.json`: импорт `CODE-UFS` из
+  репозитория относительным путём (работает из любого клона).
+- `README.md`, `README_EN.md`, `AGENTS.md`, `DEVELOPMENT.md` (7в),
+  `PROJECT_MAP.md`, `docs/overview.md`: ссылки на `docs/START_HERE.md`
+  и новые скрипты.
+
 ## 02.01 - мета: сценарий и итоги чистого прогона LOWWWWTEST
 
 - `scripts/scenarios/lowwwwtest_clean.json`: полный чистый прогон

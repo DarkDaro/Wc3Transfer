@@ -61,6 +61,12 @@ description: "МАСТЕР-заметка по Утилите Трансфер (
   `docs/session-2027-01-02-clean-lowwwwtest.md`; `lowwww_clean.json` —
   исторический сценарий LOWWWW. `transfer_run.py --skip-stage STAGE` и
   `--skip-heavy`/`--skip` отключают этапы/шаги без правки конфига.
+- Перенос на другой ПК (02.01.2027): `docs/START_HERE.md` (что
+  установить, внешние доноры/prebuilt/чистая база, порядок запуска);
+  `scripts/check_clean_setup.py` (проверка готовности),
+  `scripts/prepare_clean_receiver.py` (бэкап приёмника/work и
+  копирование чистой базы), `scripts/set_clean_paths.py` (пути в
+  четырёх конфигах и сценарии).
 - `defaults.yaml` и `appdicts.FALLBACK_DEFAULTS` совпадают по значениям
   (`include_monolith=false`, `test_dicts`); `tool_region_refs.py` и
   `tool_mapj_sync.py` синхронизируют w3r/doo/`war3map.j`.

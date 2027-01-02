@@ -69,13 +69,24 @@ python transfer_run.py --plan       # план без изменений
 ## Чистый прогон в свежий приёмник
 
 Каноническая цепочка LOWWWWTEST (установлена 02.01.2027): UFS -> импорт
-CODE-UFS -> ледяные острова -> FW -> LIA -> SG. Подробный разбор сессии
-и проверки: [`docs/session-2027-01-02-clean-lowwwwtest.md`](docs/session-2027-01-02-clean-lowwwwtest.md).
+CODE-UFS -> ледяные острова -> FW -> LIA -> SG. Для переноса на другой
+ПК и нового агента: [`docs/START_HERE.md`](docs/START_HERE.md). Подробный
+разбор сессии и проверки:
+[`docs/session-2027-01-02-clean-lowwwwtest.md`](docs/session-2027-01-02-clean-lowwwwtest.md).
 
+0. На новом ПК установить Python 3.14 и зависимости
+   (`py -3.14 -m pip install -r requirements.txt`), принести доноры,
+   prebuilt и чистую базу (таблица путей и размеров в `docs/START_HERE.md`).
+   Проверка готовности (только чтение):
+   `py -3.14 scripts/check_clean_setup.py`.
+   Если пути другие:
+   `py -3.14 scripts/set_clean_paths.py --target ... --dry-run`, затем
+   `--apply`.
 1. Восстановить чистую базу в `C:/AgentLetta/LOWWWWTEST` из
-   `C:/AgentLetta/LOWWWWTEST_backups/20270102-021501_00_clean`; текущий
-   приёмник и старые `configs/*_work` убрать в бэкап (не удалять). Для
-   другого приёмника прописать его в `target` всех четырёх конфигов.
+   `C:/AgentLetta/LOWWWWTEST_backups/20270102-021501_00_clean`:
+   `py -3.14 scripts/prepare_clean_receiver.py --dry-run`, затем
+   `--apply` (текущий приёмник и старые `configs/*_work` уносятся в
+   бэкап, ничего не удаляется).
 2. Запустить сценарий целиком:
    `py -3.14 scripts/run_scenario.py lowwwwtest_clean`
    (`--list` покажет шаги, `--skip-heavy` уберёт контрольные проверки).
@@ -86,7 +97,7 @@ CODE-UFS -> ледяные острова -> FW -> LIA -> SG. Подробный
 
 ```powershell
 py -3.14 transfer_run.py --config configs/ufs_config.json --reset --remap --all --allow-naked-donor
-py -3.14 stage_import_trig.py C:/AgentLetta/CODE-UFS C:/AgentLetta/LOWWWWTEST --deploy-to 210-UFS --config configs/ufs_config.json --disabled
+py -3.14 stage_import_trig.py CODE-UFS C:/AgentLetta/LOWWWWTEST --deploy-to 210-UFS --config configs/ufs_config.json --disabled
 py -3.14 tool_move_area.py C:/AgentLetta/LOWWWWTEST --config configs/transfer_config.json --apply --force
 py -3.14 transfer_run.py --config configs/transfer_config.json --reset --remap --all
 py -3.14 transfer_run.py --config configs/LIA.json --reset --remap --all
@@ -134,6 +145,7 @@ python build_exe.py --help
 
 | Файл | Что внутри |
 | --- | --- |
+| [`docs/START_HERE.md`](docs/START_HERE.md) | вход для нового ПК и агента: зависимости, пути, подготовка приёмника, запуск |
 | [`docs/overview.md`](docs/overview.md) | подробные возможности: этапы переноса, инструменты обслуживания, сравнение, сервис |
 | [`DEVELOPMENT.md`](DEVELOPMENT.md) | архитектура, конфиг, установка/обновление, безопасность, ограничения, CI |
 | [`GUI_GUIDE.md`](GUI_GUIDE.md) | интерфейс и работа в GUI: вкладки, кнопки, порядок действий |

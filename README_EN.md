@@ -71,14 +71,23 @@ config — [`DEVELOPMENT.md`](DEVELOPMENT.md) (Russian).
 ## Clean run into a fresh receiver
 
 Canonical LOWWWWTEST chain (02.01.2027): UFS -> CODE-UFS import -> ice
-islands -> FW -> LIA -> SG. Full recipe, checks and pitfalls are in
+islands -> FW -> LIA -> SG. New PC / new agent entry point:
+[`docs/START_HERE.md`](docs/START_HERE.md) (Russian). Full recipe,
+checks and pitfalls are in
 [`docs/session-2027-01-02-clean-lowwwwtest.md`](docs/session-2027-01-02-clean-lowwwwtest.md)
 (Russian).
 
+0. On a new PC install Python 3.14 and dependencies
+   (`py -3.14 -m pip install -r requirements.txt`), bring the donors,
+   prebuilt data and clean base (paths and sizes in `docs/START_HERE.md`).
+   Readiness check (read-only): `py -3.14 scripts/check_clean_setup.py`.
+   Different paths: `py -3.14 scripts/set_clean_paths.py ... --dry-run`,
+   then `--apply`.
 1. Restore the clean base into `C:/AgentLetta/LOWWWWTEST` from
-   `C:/AgentLetta/LOWWWWTEST_backups/20270102-021501_00_clean`; back up
-   the current receiver and old `configs/*_work` directories. Update
-   `target` in all four configs when using another receiver.
+   `C:/AgentLetta/LOWWWWTEST_backups/20270102-021501_00_clean`:
+   `py -3.14 scripts/prepare_clean_receiver.py --dry-run`, then `--apply`
+   (current receiver and old `configs/*_work` are moved to backup,
+   nothing is deleted).
 2. Run `py -3.14 scripts/run_scenario.py lowwwwtest_clean` (`--list` for
    steps, `--skip-heavy` to skip audit checks).
 3. Check `configs/<name>_work/logs/run_<name>_<stamp>.log`,

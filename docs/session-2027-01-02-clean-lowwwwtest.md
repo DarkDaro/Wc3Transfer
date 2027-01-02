@@ -63,7 +63,7 @@
 | Шаг | Конфиг / инструмент | Донор | Offset (клетки) | Особенности |
 | --- | --- | --- | --- | --- |
 | 1 | `configs/ufs_config.json` | `G:/w3x2lni_enUS_v2.7.2/UFS10` | `[13696,512]` (283,144) | `--allow-naked-donor`, code выкл, TestSpawn |
-| 2 | `stage_import_trig.py` | `C:/AgentLetta/CODE-UFS` | - | `--deploy-to 210-UFS --disabled`; файлы уже со сдвигом |
+| 2 | `stage_import_trig.py` | `CODE-UFS/` в репозитории | - | `--deploy-to 210-UFS --disabled`; файлы уже со сдвигом |
 | 3 | `tool_move_area.py` | `configs/transfer_config.json` | - | `--apply --force`; льдины вверх-вправо |
 | 4 | `configs/transfer_config.json` | `C:/w3x2lni_enUS_v2.7.2/ForestWarriors2` | `[-14848,-13056]` (28,6) | FW, code+globals |
 | 5 | `configs/LIA.json` | `C:/AgentLetta/NoobLife_v2.7f_final` | `[10752,-14080]` (260,30) | LIA, code+globals |
@@ -71,16 +71,23 @@
 
 ### Подготовка приёмника
 
-1. Сохранить текущий приёмник и старые рабочие каталоги в бэкап (не
-   удалять), например:
-   `C:/AgentLetta/LOWWWWTEST_backups/<штамп>_before_clean` и
-   `<штамп>_old_work` для `configs/*_work`.
-2. Восстановить чистую базу из
-   `C:/AgentLetta/LOWWWWTEST_backups/20270102-021501_00_clean` в
-   `C:/AgentLetta/LOWWWWTEST` (robocopy /MIR).
-3. Для другого приёмника прописать его путь в `target` всех четырёх
-   конфигов (`ufs_config.json`, `transfer_config.json`, `LIA.json`,
-   `transfer_config2.json`).
+На новом ПК сначала прочитать `docs/START_HERE.md`: там таблица внешних
+доноров, prebuilt и чистой базы (в git не входят).
+
+```powershell
+py -3.14 scripts/check_clean_setup.py
+py -3.14 scripts/prepare_clean_receiver.py --dry-run
+py -3.14 scripts/prepare_clean_receiver.py --apply
+```
+
+`prepare_clean_receiver.py --apply` сам переносит текущий приёмник и
+старые `configs/*_work` в `<target>_backups/<штамп>_before_clean` и
+`<штамп>_old_work` (ничего не удаляет) и копирует чистую базу
+`C:/AgentLetta/LOWWWWTEST_backups/20270102-021501_00_clean` в приёмник.
+Для другого приёмника или базы: `--target PATH`, `--base PATH`.
+Перенастройка путей в четырёх конфигах и сценарии:
+`py -3.14 scripts/set_clean_paths.py --target ... --dry-run`, затем
+`--apply`.
 
 ### Запуск
 
@@ -97,7 +104,7 @@ py -3.14 scripts/run_scenario.py lowwwwtest_clean
 
 ```powershell
 py -3.14 transfer_run.py --config configs/ufs_config.json --reset --remap --all --allow-naked-donor
-py -3.14 stage_import_trig.py C:/AgentLetta/CODE-UFS C:/AgentLetta/LOWWWWTEST --deploy-to 210-UFS --config configs/ufs_config.json --disabled
+py -3.14 stage_import_trig.py CODE-UFS C:/AgentLetta/LOWWWWTEST --deploy-to 210-UFS --config configs/ufs_config.json --disabled
 py -3.14 tool_move_area.py C:/AgentLetta/LOWWWWTEST --config configs/transfer_config.json --apply --force
 py -3.14 transfer_run.py --config configs/transfer_config.json --reset --remap --all
 py -3.14 transfer_run.py --config configs/LIA.json --reset --remap --all
