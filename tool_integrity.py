@@ -187,6 +187,13 @@ CONSIST = [
      'починка ссылочных полей repair — единый источник table_refs'),
     ('stage_verify.py', 'import table_refs',
      'проверка ссылок verify — единый источник ссылочных полей table_refs'),
+    # 02.01: галочка GUI и ключ config2/конфига для переноса отключёнными
+    ('transfer_gui_ctk.py', 'v_trigdisab',
+     'галочка GUI переноса триггеров отключёнными (code.disable_triggers)'),
+    ('stage_code.py', "get('disable_triggers')",
+     'этап code читает code.disable_triggers для флага Disab'),
+    ('configs/transfer_config2.json', '"disable_triggers": true',
+     'SG-конфиг переносит триггеры отключёнными (Disab)'),
     # 23.12 (v6.19.0): контракты обновления приложения — app_update
     # сохраняет все конфиги/оверлеи, после pull проверяется целостность
     ('transfer_gui_ctk.py', 'app_update.backup(',

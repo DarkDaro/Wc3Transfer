@@ -46,7 +46,7 @@ import tool_move_area as tma  # 31.12 (v6.23.0): перенос блоков и�
 # 07.11: версия приложения — в заголовке окна, шапке и на вкладке
 # «Настройки». Правило: любое изменение transfer_gui_ctk.py повышает
 # версию (фича — второй разряд, фикс/правка — третий) в том же коммите.
-APP_VERSION = '6.29.0'
+APP_VERSION = '6.30.0'
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # 02.01 (v6.26.0): конфиги приложения — в подпапке configs/
@@ -2930,6 +2930,19 @@ class App(ctk.CTk):
                               font=FONT_SMALL, checkbox_width=18, checkbox_height=18)
         c11.pack(anchor="w")
         Tooltip(c11, "Переносить монолит map/war3map.j донора как триггер (редко).\nПо умолчанию выключено: весь код дублирует папки триггеров.\nОставляй выключенным, если переносишь папки триггеров.")
+        # 02.01: перенос триггеров отключёнными — флаг Disab под каждой
+        # записью наших секций catalog.lml (code.disable_triggers).
+        self.v_trigdisab = tk.BooleanVar(value=False)
+        c11b = ctk.CTkCheckBox(colL, text="Переносить триггеры отключёнными (Disab)",
+                               variable=self.v_trigdisab, font=FONT_SMALL,
+                               checkbox_width=18, checkbox_height=18)
+        c11b.pack(anchor="w")
+        Tooltip(c11b, "Каждая запись наших секций catalog.lml пишется с\n"
+                      "флагом Disab: редактор и карта триггеры не\n"
+                      "компилируют и не запускают (code.disable_triggers).\n"
+                      "Удобно для последних волн (SG): код на месте,\n"
+                      "но игру не ломает; снять флаг — выключить галочку\n"
+                      "и повторить этап code.")
         # 25.10 (T8): галочка этапа «Вырезка из монолита» раньше не включала
         # code_cut (stage_code_cut без enabled/entries уходил в no-op).
         # Теперь точки входа видны и пишутся в code_cut.entries.
@@ -5863,6 +5876,7 @@ class App(ctk.CTk):
         # по умолчанию), эффекта «выключить и перезапустить» не было
         cfg['code']['update_catalog'] = bool(self.v_updcatalog.get())
         cfg['code']['include_monolith'] = self.v_monolith.get()
+        cfg['code']['disable_triggers'] = bool(self.v_trigdisab.get())
         # 20.10: раскладка папок триггеров — конфиг↔UI вместе
         # 26.10: 3 режима триггеров: flat / folders / folders_rename
         v = self.folders_seg.get()
@@ -6285,6 +6299,7 @@ class App(ctk.CTk):
         uc = self.cfg.get('code', {}).get('update_catalog')
         self.v_updcatalog.set(True if uc is None else bool(uc))
         self.v_monolith.set(self.cfg.get('code', {}).get('include_monolith', False))
+        self.v_trigdisab.set(bool(self.cfg.get('code', {}).get('disable_triggers', False)))
         # 20.10: раскладка папок триггеров — восстановление из конфига
         _fm = self.cfg.get('code', {}).get('folders', 'flat')
         self.folders_seg.set({

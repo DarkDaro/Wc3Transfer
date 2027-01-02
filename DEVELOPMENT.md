@@ -220,7 +220,8 @@ LmlParse.h; script/core/slk/frontend_lml.lua).
   (по умолчанию false), allow_b, only_dirs, header_mode (append),
   func_prefix, func_prefix_enabled (галочка «Префикс функций»),
   update_catalog, disable_triggers (true: все наши записи секций
-каталога пишутся с флагом Disab — редактор их не компилирует),
+каталога пишутся с флагом Disab — редактор их не компилирует; в GUI
+вкладки кода галочка «Переносить триггеры отключёнными (Disab)»),
 null_broken_gguits, map_units (true: юниты донора
   планируются и вставляются в `map/war3mapUnits.doo` приёмника, карта
   `gg_unit` пишется в `<конфиг>_work/unit_ref_map.json`),
